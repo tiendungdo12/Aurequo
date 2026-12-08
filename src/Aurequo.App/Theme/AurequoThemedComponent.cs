@@ -1,17 +1,29 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Aurequo.Core.Models;
-using Microsoft.UI.Composition;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Reactor;
+using Microsoft.UI.Reactor.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
+using static Microsoft.UI.Reactor.Factories;
 
 namespace Aurequo.App.Styling;
+
+/// <summary>
+/// Declarative render snapshot produced by <see cref="AurequoThemedComponent.UseAurequoBackdrop"/>
+/// so windows and transition veils update purely through Reactor state without imperative refs.
+/// </summary>
+public readonly record struct BackdropRenderState(
+    Func<SystemBackdrop> BackdropFactory,
+    BackdropPreset VisualPreset,
+    bool IsVeilVisible,
+    double VeilOpacity,
+    TimeSpan VeilOpacityTransitionDuration,
+    Brush VeilBrush);
 
 /// <summary>
 /// Base component exposing Reactor custom hooks that keep a window's theme, DWM immersive dark mode,
@@ -19,9 +31,29 @@ namespace Aurequo.App.Styling;
 /// </summary>
 public abstract class AurequoThemedComponent : Component
 {
+    private enum BackdropTransitionPhase
+    {
+        Idle,
+        Covering,
+        Swapped,
+        Revealing
+    }
+
+    private readonly record struct BackdropMachineState(
+        BackdropPreset AppliedPreset,
+        SeasonalThemeKind AppliedSeasonal,
+        BackdropTransitionPhase Phase);
+
     private const int DwmwaUseImmersiveDarkMode = 20;
+    private const int CoverCommitDelayMs = 28;
+    private const int SolidCommitDelayMs = 24;
+    private const int DwmWarmupDelayMs = 100;
+    private const int VeilRevealDurationMs = 125;
+    private const int VeilRevealSettleDelayMs = 135;
     private static readonly object[] NoDeps = [];
     private static readonly ConditionalWeakTable<ComboBox, object> s_hookedComboBoxes = new();
+    private static readonly ConditionalWeakTable<Popup, StrongBox<int>> s_popupSyncedEpoch = new();
+    private static int s_themeResourceEpoch;
 
     [DllImport("dwmapi.dll", PreserveSig = true)]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
@@ -44,6 +76,11 @@ public abstract class AurequoThemedComponent : Component
             bool isDark = resolved == ElementTheme.Dark;
             bool isRuntimeSwitch = prevResolvedThemeRef.Current is { } prev && prev != resolved;
             prevResolvedThemeRef.Current = resolved;
+
+            if (isRuntimeSwitch)
+            {
+                Interlocked.Increment(ref s_themeResourceEpoch);
+            }
 
             if (window?.NativeWindow?.Content is FrameworkElement root)
             {
@@ -122,9 +159,8 @@ public abstract class AurequoThemedComponent : Component
                 && window?.NativeWindow?.Content is FrameworkElement root
                 && resolvedTheme != ElementTheme.Default)
             {
-                ElementTheme opposite = resolvedTheme == ElementTheme.Dark ? ElementTheme.Light : ElementTheme.Dark;
-                root.RequestedTheme = opposite;
-                root.RequestedTheme = resolvedTheme;
+                Interlocked.Increment(ref s_themeResourceEpoch);
+                PulseThemeRoots(root, resolvedTheme);
                 SyncVisualTreeTheme(root, resolvedTheme, forceControlRefresh: true);
 
                 if (root.DispatcherQueue is { } dq)
@@ -154,24 +190,24 @@ public abstract class AurequoThemedComponent : Component
     }
 
     /// <summary>
-    /// Returns a render-stable backdrop factory bound to one <see cref="AurequoSystemBackdrop"/> per window.
-    /// Preset, inactive-lit, theme, and seasonal changes are pushed into that live instance via
-    /// <see cref="AurequoSystemBackdrop.Update"/> instead of swapping <c>Window.SystemBackdrop</c>.
-    /// Cross-family switches (Acrylic ↔ Mica ↔ None) or Mica seasonal clears are sequenced across
-    /// rendered frames behind a solid DirectComposition veil so no DWM black/white frame flash appears.
+    /// Returns a declarative <see cref="BackdropRenderState"/> bound to one <see cref="AurequoSystemBackdrop"/>
+    /// instance per window. Same-family switches update the live controller in place, while cross-family switches
+    /// (Acrylic ↔ Mica ↔ None) and Mica seasonal clears sequence through pure Reactor state so the transition veil
+    /// covers on frame 0 and fades out only after DWM warms up the new material.
     /// </summary>
-    protected Func<SystemBackdrop> UseAurequoBackdrop(
+    protected BackdropRenderState UseAurequoBackdrop(
         BackdropPreset preset,
         bool keepLitWhenInactive,
         ElementTheme theme,
-        SeasonalThemeKind seasonalTheme = SeasonalThemeKind.None,
-        Func<Border?>? getTransitionVeil = null)
+        SeasonalThemeKind seasonalTheme = SeasonalThemeKind.None)
     {
         var window = UseWindow();
         var backdropRef = UseRef<AurequoSystemBackdrop?>(null);
-        var prevStateRef = UseRef<(BackdropPreset Preset, SeasonalThemeKind Seasonal)?>(null);
-        var transitionVersionRef = UseRef(0);
-        var cancelPendingRef = UseRef<Action?>(null);
+        var initializedRef = UseRef(false);
+        var (machine, setMachine) = UseState(new BackdropMachineState(
+            preset,
+            seasonalTheme,
+            BackdropTransitionPhase.Idle));
 
         if (backdropRef.Current is null)
         {
@@ -186,238 +222,205 @@ public abstract class AurequoThemedComponent : Component
             return () => current.Current!;
         }, NoDeps);
 
+        bool familyChanged = AurequoSystemBackdrop.IsFamilyChange(machine.AppliedPreset, preset);
+        bool micaResettingSeasonal = AurequoSystemBackdrop.GetFamily(machine.AppliedPreset) == 1
+            && AurequoSystemBackdrop.GetFamily(preset) == 1
+            && machine.AppliedSeasonal != SeasonalThemeKind.None
+            && seasonalTheme == SeasonalThemeKind.None;
+        bool needsCrossFamilyTransition = familyChanged || micaResettingSeasonal;
+
+        BackdropTransitionPhase effectivePhase = needsCrossFamilyTransition
+            ? BackdropTransitionPhase.Covering
+            : machine.Phase;
+        BackdropPreset visualPreset = needsCrossFamilyTransition
+            ? machine.AppliedPreset
+            : preset;
+
+        Color veilColor = AurequoSystemBackdrop.GetSolidBridgeColor(
+            theme == ElementTheme.Dark,
+            seasonalTheme);
+        SolidColorBrush veilBrush = UseMemo(() => new SolidColorBrush(veilColor), veilColor);
+
+        bool animationsEnabled = AreAnimationsEnabled();
+        bool isVeilVisible = effectivePhase != BackdropTransitionPhase.Idle;
+        double veilOpacity = effectivePhase == BackdropTransitionPhase.Revealing ? 0.0 : 1.0;
+        TimeSpan veilTransitionDuration = effectivePhase switch
+        {
+            BackdropTransitionPhase.Swapped => preset != BackdropPreset.None && animationsEnabled
+                ? TimeSpan.FromMilliseconds(VeilRevealDurationMs)
+                : TimeSpan.Zero,
+            BackdropTransitionPhase.Revealing => animationsEnabled
+                ? TimeSpan.FromMilliseconds(VeilRevealDurationMs)
+                : TimeSpan.Zero,
+            _ => TimeSpan.Zero
+        };
+
         UseEffect(() =>
         {
-            int version = ++transitionVersionRef.Current;
-            cancelPendingRef.Current?.Invoke();
-            cancelPendingRef.Current = null;
-
             var backdrop = backdropRef.Current;
             if (backdrop is null)
             {
                 return static () => { };
             }
 
-            if (prevStateRef.Current is not { } prev)
+            if (!initializedRef.Current)
             {
-                prevStateRef.Current = (preset, seasonalTheme);
+                initializedRef.Current = true;
                 backdrop.Update(preset, keepLitWhenInactive, theme, seasonalTheme);
-                return () =>
+                return static () => { };
+            }
+
+            DispatcherQueue? dispatcherQueue = window?.NativeWindow?.DispatcherQueue ?? DispatcherQueue.GetForCurrentThread();
+
+            if (needsCrossFamilyTransition)
+            {
+                int coverDelayMs = machine.Phase == BackdropTransitionPhase.Revealing
+                    ? VeilRevealDurationMs
+                    : CoverCommitDelayMs;
+
+                return ScheduleTimer(dispatcherQueue, coverDelayMs, () =>
                 {
-                    transitionVersionRef.Current++;
-                    cancelPendingRef.Current?.Invoke();
-                    cancelPendingRef.Current = null;
-                };
+                    backdrop.Update(preset, keepLitWhenInactive, theme, seasonalTheme);
+                    setMachine(new BackdropMachineState(
+                        preset,
+                        seasonalTheme,
+                        BackdropTransitionPhase.Swapped));
+                });
             }
 
-            bool familyChanged = AurequoSystemBackdrop.IsFamilyChange(prev.Preset, preset);
-            bool micaResettingSeasonal = AurequoSystemBackdrop.GetFamily(prev.Preset) == 1
-                && AurequoSystemBackdrop.GetFamily(preset) == 1
-                && prev.Seasonal != SeasonalThemeKind.None
-                && seasonalTheme == SeasonalThemeKind.None;
-            prevStateRef.Current = (preset, seasonalTheme);
+            backdrop.Update(preset, keepLitWhenInactive, theme, seasonalTheme);
 
-            Border? veil = getTransitionVeil?.Invoke();
-            if (!(familyChanged || micaResettingSeasonal) || veil is null)
+            if (machine.AppliedPreset != preset || machine.AppliedSeasonal != seasonalTheme)
             {
-                backdrop.Update(preset, keepLitWhenInactive, theme, seasonalTheme);
-                return () =>
+                setMachine(machine with
                 {
-                    transitionVersionRef.Current++;
-                    cancelPendingRef.Current?.Invoke();
-                    cancelPendingRef.Current = null;
-                };
+                    AppliedPreset = preset,
+                    AppliedSeasonal = seasonalTheme
+                });
+                return static () => { };
             }
 
-            // Stage 0 (before swapping controllers): lock opaque veil over the window.
-            Visual? veilVisual = null;
-            try
+            if (machine.Phase == BackdropTransitionPhase.Swapped)
             {
-                veilVisual = ElementCompositionPreview.GetElementVisual(veil);
-                veilVisual.StopAnimation("Opacity");
-                veilVisual.Opacity = 1.0f;
-            }
-            catch
-            {
-                veilVisual = null;
+                if (preset == BackdropPreset.None)
+                {
+                    return ScheduleTimer(dispatcherQueue, SolidCommitDelayMs, () =>
+                        setMachine(machine with { Phase = BackdropTransitionPhase.Idle }));
+                }
+
+                return ScheduleTimer(dispatcherQueue, DwmWarmupDelayMs, () =>
+                    setMachine(machine with
+                    {
+                        Phase = AreAnimationsEnabled()
+                            ? BackdropTransitionPhase.Revealing
+                            : BackdropTransitionPhase.Idle
+                    }));
             }
 
-            Color bridgeColor = AurequoSystemBackdrop.GetSolidBridgeColor(
-                theme == ElementTheme.Dark,
-                seasonalTheme);
-            veil.Background = new SolidColorBrush(bridgeColor);
-            veil.Visibility = Visibility.Visible;
-
-            // Stage 1: after the veil frame commits to screen, swap the DWM backdrop controller.
-            cancelPendingRef.Current = ScheduleAfterRenderedFrames(veil.DispatcherQueue, frameCount: 1, timeoutMs: 45, () =>
+            if (machine.Phase == BackdropTransitionPhase.Revealing)
             {
-                if (transitionVersionRef.Current != version)
+                return ScheduleTimer(dispatcherQueue, VeilRevealSettleDelayMs, () =>
+                    setMachine(machine with { Phase = BackdropTransitionPhase.Idle }));
+            }
+
+            return static () => { };
+        },
+        preset,
+        keepLitWhenInactive,
+        theme,
+        seasonalTheme,
+        machine.AppliedPreset,
+        machine.AppliedSeasonal,
+        machine.Phase);
+
+        return new BackdropRenderState(
+            factory,
+            visualPreset,
+            isVeilVisible,
+            veilOpacity,
+            veilTransitionDuration,
+            veilBrush);
+    }
+
+    /// <summary>
+    /// Renders a pure Reactor solid veil behind transparent shell surfaces to mask DWM controller swaps.
+    /// </summary>
+    protected static Element RenderBackdropVeil(
+        BackdropRenderState state,
+        string automationId,
+        double cornerRadius = 0)
+    {
+        BorderElement veil = Border(Empty())
+            .Background(state.VeilBrush)
+            .Opacity(state.VeilOpacity)
+            .OpacityTransition(state.VeilOpacityTransitionDuration)
+            .IsVisible(state.IsVeilVisible)
+            .IsHitTestVisible(false)
+            .AutomationId(automationId);
+
+        if (cornerRadius > 0)
+        {
+            veil = veil.CornerRadius(cornerRadius);
+        }
+
+        return veil;
+    }
+
+    private static Action ScheduleTimer(
+        DispatcherQueue? dispatcherQueue,
+        int delayMs,
+        Action callback)
+    {
+        if (dispatcherQueue is null)
+        {
+            callback();
+            return static () => { };
+        }
+
+        bool cancelled = false;
+        DispatcherQueueTimer? timer = null;
+
+        try
+        {
+            timer = dispatcherQueue.CreateTimer();
+            timer.IsRepeating = false;
+            timer.Interval = TimeSpan.FromMilliseconds(Math.Max(1, delayMs));
+            timer.Tick += (_, _) =>
+            {
+                if (cancelled)
                 {
                     return;
                 }
 
-                backdrop.Update(preset, keepLitWhenInactive, theme, seasonalTheme);
-
-                // Stage 2: wait for the new DWM controller surface to settle, then reveal smoothly.
-                cancelPendingRef.Current = ScheduleAfterRenderedFrames(veil.DispatcherQueue, frameCount: 2, timeoutMs: 65, () =>
-                {
-                    if (transitionVersionRef.Current != version)
-                    {
-                        return;
-                    }
-
-                    cancelPendingRef.Current = null;
-
-                    if (preset == BackdropPreset.None || veilVisual is null || !AreAnimationsEnabled())
-                    {
-                        if (veilVisual is not null)
-                        {
-                            try { veilVisual.Opacity = 0.0f; } catch { }
-                        }
-                        veil.Visibility = Visibility.Collapsed;
-                        return;
-                    }
-
-                    try
-                    {
-                        var compositor = veilVisual.Compositor;
-                        var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
-                        var easing = compositor.CreateCubicBezierEasingFunction(
-                            new System.Numerics.Vector2(0.1f, 0.9f),
-                            new System.Numerics.Vector2(0.2f, 1.0f));
-
-                        var opacityAnim = compositor.CreateScalarKeyFrameAnimation();
-                        opacityAnim.InsertKeyFrame(0.0f, 1.0f);
-                        opacityAnim.InsertKeyFrame(1.0f, 0.0f, easing);
-                        opacityAnim.Duration = TimeSpan.FromMilliseconds(140);
-
-                        veilVisual.StartAnimation("Opacity", opacityAnim);
-                        batch.Completed += (_, _) =>
-                        {
-                            if (transitionVersionRef.Current == version)
-                            {
-                                veil.Visibility = Visibility.Collapsed;
-                            }
-                        };
-                        batch.End();
-                    }
-                    catch
-                    {
-                        veil.Visibility = Visibility.Collapsed;
-                    }
-                });
-            });
-
-            return () =>
-            {
-                transitionVersionRef.Current++;
-                cancelPendingRef.Current?.Invoke();
-                cancelPendingRef.Current = null;
+                cancelled = true;
+                callback();
             };
-        }, preset, keepLitWhenInactive, theme, seasonalTheme);
-
-        return factory;
-    }
-
-    private static Action ScheduleAfterRenderedFrames(
-        DispatcherQueue? dispatcherQueue,
-        int frameCount,
-        int timeoutMs,
-        Action callback)
-    {
-        bool completed = false;
-        int remaining = Math.Max(1, frameCount);
-        EventHandler<object>? renderingHandler = null;
-        DispatcherQueueTimer? fallbackTimer = null;
-
-        void Complete()
-        {
-            if (completed)
-            {
-                return;
-            }
-            completed = true;
-
-            if (renderingHandler is not null)
-            {
-                try { CompositionTarget.Rendering -= renderingHandler; } catch { }
-                renderingHandler = null;
-            }
-
-            if (fallbackTimer is not null)
-            {
-                try { fallbackTimer.Stop(); } catch { }
-                fallbackTimer = null;
-            }
-
-            callback();
-        }
-
-        void Cancel()
-        {
-            if (completed)
-            {
-                return;
-            }
-            completed = true;
-
-            if (renderingHandler is not null)
-            {
-                try { CompositionTarget.Rendering -= renderingHandler; } catch { }
-                renderingHandler = null;
-            }
-
-            if (fallbackTimer is not null)
-            {
-                try { fallbackTimer.Stop(); } catch { }
-                fallbackTimer = null;
-            }
-        }
-
-        renderingHandler = (_, _) =>
-        {
-            if (completed)
-            {
-                return;
-            }
-
-            if (--remaining <= 0)
-            {
-                Complete();
-            }
-        };
-
-        try
-        {
-            CompositionTarget.Rendering += renderingHandler;
+            timer.Start();
         }
         catch
         {
-            renderingHandler = null;
-        }
-
-        if (dispatcherQueue is not null)
-        {
-            try
+            if (!cancelled)
             {
-                fallbackTimer = dispatcherQueue.CreateTimer();
-                fallbackTimer.IsRepeating = false;
-                fallbackTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(16, timeoutMs));
-                fallbackTimer.Tick += (_, _) => Complete();
-                fallbackTimer.Start();
+                cancelled = true;
+                callback();
             }
-            catch
-            {
-                fallbackTimer = null;
-            }
+            return static () => { };
         }
 
-        if (renderingHandler is null && fallbackTimer is null)
+        return () =>
         {
-            Complete();
-        }
+            if (cancelled)
+            {
+                return;
+            }
 
-        return Cancel;
+            cancelled = true;
+            if (timer is not null)
+            {
+                try { timer.Stop(); } catch { }
+                timer = null;
+            }
+        };
     }
 
     private static void SyncVisualTreeTheme(FrameworkElement? root, ElementTheme resolved, bool forceControlRefresh)
@@ -568,13 +571,16 @@ public abstract class AurequoThemedComponent : Component
 
         if (combo.XamlRoot is { } xamlRoot)
         {
+            int epoch = Volatile.Read(ref s_themeResourceEpoch);
             try
             {
                 foreach (Popup openPopup in VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot))
                 {
                     openPopup.RequestedTheme = target;
-                    if (openPopup.Child is FrameworkElement child && child.ActualTheme != target)
+                    StrongBox<int> box = s_popupSyncedEpoch.GetOrCreateValue(openPopup);
+                    if (openPopup.Child is FrameworkElement child && (child.ActualTheme != target || box.Value != epoch))
                     {
+                        box.Value = epoch;
                         child.RequestedTheme = opposite;
                         child.RequestedTheme = target;
                         SyncVisualTreeTheme(child, target, forceControlRefresh: true);
@@ -584,6 +590,56 @@ public abstract class AurequoThemedComponent : Component
             catch
             {
             }
+        }
+    }
+
+    private static void PulseThemeRoots(FrameworkElement root, ElementTheme resolvedTheme)
+    {
+        if (resolvedTheme == ElementTheme.Default)
+        {
+            return;
+        }
+
+        ElementTheme opposite = resolvedTheme == ElementTheme.Dark ? ElementTheme.Light : ElementTheme.Dark;
+        var targets = new List<FrameworkElement>();
+        var queue = new Queue<(DependencyObject Node, int Depth)>();
+        queue.Enqueue((root, 0));
+
+        while (queue.Count > 0)
+        {
+            var (node, depth) = queue.Dequeue();
+            if (node is FrameworkElement fe && fe.RequestedTheme == resolvedTheme)
+            {
+                targets.Add(fe);
+            }
+
+            if (depth >= 4)
+            {
+                continue;
+            }
+
+            try
+            {
+                int childCount = VisualTreeHelper.GetChildrenCount(node);
+                for (int i = 0; i < childCount; i++)
+                {
+                    queue.Enqueue((VisualTreeHelper.GetChild(node, i), depth + 1));
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        if (targets.Count == 0)
+        {
+            targets.Add(root);
+        }
+
+        foreach (FrameworkElement target in targets)
+        {
+            target.RequestedTheme = opposite;
+            target.RequestedTheme = resolvedTheme;
         }
     }
 

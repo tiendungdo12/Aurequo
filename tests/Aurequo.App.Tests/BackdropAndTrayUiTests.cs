@@ -1574,6 +1574,559 @@ public sealed class BackdropAndTrayUiTests
         Assert.AreEqual(SeasonalThemeKind.None, (Program.TestWindow.NativeWindow.SystemBackdrop as AurequoSystemBackdrop)?.SeasonalTheme);
     }
 
+    [UITestMethod]
+    public async Task DarkToLightRuntimeSwitch_AllSixBackdrops_AppAndWidget_AfterSeasonalOff_UpdateSurfacesCardsAndPopups()
+    {
+        using var scope = new IsolatedStoreScope(configureSettings: s => s with
+        {
+            Theme = "Dark",
+            Backdrop = AurequoTokens.BackdropMicaAltLabel,
+            WidgetBackdrop = AurequoTokens.BackdropAcrylicBaseLabel,
+            Language = "en-US",
+            UseSystemAccentColor = true,
+            SeasonalTheme = SeasonalThemeResolver.ChristmasMode,
+            EnableSeasonalEffects = true
+        });
+        using var paths = new TestPathsScope();
+        using var mcpFixture = new HermeticMcpFixtureScope();
+
+        await MountAsync(CreateHermeticShell(scope.Store, paths), settleMs: 320);
+        scope.Store.RequestNavigate(AppRoute.Settings);
+        var settingsPage = await WaitForElementAsync<FrameworkElement>("SettingsPage");
+        await WaitForRouteVisualSettledAsync(settingsPage);
+
+        var widget = ReactorApp.OpenWindow(
+            new WindowSpec
+            {
+                Title = "Widget Dark->Light After Seasonal Off Probe",
+                Width = 420,
+                Height = 620,
+                Style = WindowStyle.None,
+                Backdrop = scope.Store.GetSnapshot().Settings.ToWidgetBackdropChoice(),
+                ActivateOnOpen = false
+            },
+            () => new TrayQuickFlyoutComponent(
+                scope.Store,
+                () => { },
+                () => { },
+                () => { },
+                scanner: mcpFixture.Scanner,
+                sync: mcpFixture.Sync));
+
+        try
+        {
+            await WaitForUiAsync(350);
+            await widget.Host.WaitForIdleAsync();
+
+            // Realize ComboBox popups in Dark + Christmas mode first
+            var backdropCombo = FindByAutomationId<ComboBox>("Setting_Backdrop");
+            backdropCombo.IsDropDownOpen = true;
+            await WaitForUiAsync(160);
+            backdropCombo.IsDropDownOpen = false;
+            await WaitForUiAsync(100);
+
+            var widgetFilterCombo = Tree(widget.NativeWindow.Content)
+                .OfType<ComboBox>()
+                .FirstOrDefault(c => AutomationProperties.GetAutomationId(c) == "Tray_McpAgentFilter");
+            Assert.IsNotNull(widgetFilterCombo, "Tray_McpAgentFilter ComboBox must be mounted in TrayQuickFlyoutComponent.");
+            widgetFilterCombo.IsDropDownOpen = true;
+            await WaitForUiAsync(160);
+            await widget.Host.WaitForIdleAsync();
+            widgetFilterCombo.IsDropDownOpen = false;
+            await WaitForUiAsync(100);
+
+            // Turn Seasonal theme Off while still in Dark mode (exact user sequence before switching Dark -> Light)
+            await SelectComboAsync(FindByAutomationId<ComboBox>("Setting_SeasonalTheme"), 1, 280);
+            Assert.AreEqual(SeasonalThemeResolver.NoneMode, scope.Store.GetSnapshot().Settings.SeasonalTheme);
+
+            // Switch App theme Dark -> Light
+            await SelectComboAsync(FindByAutomationId<ComboBox>("Setting_ThemeMode"), 0, 380);
+            await widget.Host.WaitForIdleAsync();
+            Assert.AreEqual("Light", scope.Store.GetSnapshot().Settings.Theme);
+
+            await AssertAllSixBackdropsThemeParityAsync(scope, widget, expectDark: false, scenario: "AfterSeasonalOff -> Light");
+
+            // Switch back Light -> Dark and verify clean reversal as well
+            await SelectComboAsync(FindByAutomationId<ComboBox>("Setting_ThemeMode"), 1, 380);
+            await widget.Host.WaitForIdleAsync();
+            Assert.AreEqual("Dark", scope.Store.GetSnapshot().Settings.Theme);
+
+            await AssertAllSixBackdropsThemeParityAsync(scope, widget, expectDark: true, scenario: "AfterSeasonalOff -> Light -> Dark");
+        }
+        finally
+        {
+            widget.Close();
+        }
+    }
+
+    [UITestMethod]
+    public async Task DarkToLightRuntimeSwitch_AllSixBackdrops_AppAndWidget_WithoutSeasonal_AndWithCustomAccent()
+    {
+        using var scope = new IsolatedStoreScope(configureSettings: s => s with
+        {
+            Theme = "Dark",
+            Backdrop = AurequoTokens.BackdropMicaAltLabel,
+            WidgetBackdrop = AurequoTokens.BackdropAcrylicBaseLabel,
+            Language = "en-US",
+            UseSystemAccentColor = true,
+            SeasonalTheme = SeasonalThemeResolver.NoneMode,
+            EnableSeasonalEffects = true
+        });
+        using var paths = new TestPathsScope();
+        using var mcpFixture = new HermeticMcpFixtureScope();
+
+        await MountAsync(CreateHermeticShell(scope.Store, paths), settleMs: 320);
+        scope.Store.RequestNavigate(AppRoute.Settings);
+        var settingsPage = await WaitForElementAsync<FrameworkElement>("SettingsPage");
+        await WaitForRouteVisualSettledAsync(settingsPage);
+
+        var widget = ReactorApp.OpenWindow(
+            new WindowSpec
+            {
+                Title = "Widget Dark->Light Pure + Custom Accent Probe",
+                Width = 420,
+                Height = 620,
+                Style = WindowStyle.None,
+                Backdrop = scope.Store.GetSnapshot().Settings.ToWidgetBackdropChoice(),
+                ActivateOnOpen = false
+            },
+            () => new TrayQuickFlyoutComponent(
+                scope.Store,
+                () => { },
+                () => { },
+                () => { },
+                scanner: mcpFixture.Scanner,
+                sync: mcpFixture.Sync));
+
+        try
+        {
+            await WaitForUiAsync(350);
+            await widget.Host.WaitForIdleAsync();
+
+            // Sub-case A: Pure Dark -> Light (Seasonal never turned on)
+            await SelectComboAsync(FindByAutomationId<ComboBox>("Setting_ThemeMode"), 0, 380);
+            await widget.Host.WaitForIdleAsync();
+            Assert.AreEqual("Light", scope.Store.GetSnapshot().Settings.Theme);
+            await AssertAllSixBackdropsThemeParityAsync(scope, widget, expectDark: false, scenario: "PureNoSeasonal Dark -> Light");
+
+            // Sub-case B: Custom accent + Christmas -> None in Dark, then Dark -> Light
+            scope.Store.UpdateSettings(s => s with
+            {
+                Theme = "Dark",
+                UseSystemAccentColor = false,
+                CustomAccentColor = "#7C3AED",
+                SeasonalTheme = SeasonalThemeResolver.ChristmasMode
+            });
+            await WaitForUiAsync(300);
+            await widget.Host.WaitForIdleAsync();
+
+            scope.Store.UpdateSettings(s => s with
+            {
+                SeasonalTheme = SeasonalThemeResolver.NoneMode
+            });
+            await WaitForUiAsync(280);
+            await widget.Host.WaitForIdleAsync();
+
+            await SelectComboAsync(FindByAutomationId<ComboBox>("Setting_ThemeMode"), 0, 380);
+            await widget.Host.WaitForIdleAsync();
+            Assert.AreEqual("Light", scope.Store.GetSnapshot().Settings.Theme);
+            await AssertAllSixBackdropsThemeParityAsync(scope, widget, expectDark: false, scenario: "CustomAccent + Seasonal Off Dark -> Light");
+        }
+        finally
+        {
+            widget.Close();
+        }
+    }
+
+    private static async Task AssertAllSixBackdropsThemeParityAsync(
+        IsolatedStoreScope scope,
+        ReactorWindow widget,
+        bool expectDark,
+        string scenario)
+    {
+        var backdropCombo = FindByAutomationId<ComboBox>("Setting_Backdrop");
+        var widgetBackdropCombo = FindByAutomationId<ComboBox>("Setting_WidgetBackdrop");
+        ElementTheme expectedTheme = expectDark ? ElementTheme.Dark : ElementTheme.Light;
+
+        for (int index = 0; index < 6; index++)
+        {
+            string expectedLabel = AurequoTokens.BackdropPresets[index];
+            BackdropPreset expectedPreset = AurequoTokens.ParseBackdropPreset(expectedLabel);
+
+            await SelectComboAsync(backdropCombo, index, 260);
+            await SelectComboAsync(widgetBackdropCombo, index, 220);
+            await widget.Host.WaitForIdleAsync();
+            (widget.NativeWindow.Content as FrameworkElement)?.UpdateLayout();
+
+            // 1. Main app backdrop & root solid fill (when None)
+            var mainBackdrop = Program.TestWindow.NativeWindow.SystemBackdrop as AurequoSystemBackdrop;
+            Assert.IsNotNull(mainBackdrop, $"[{scenario}/{expectedLabel}] Main SystemBackdrop must remain mounted.");
+            Assert.AreEqual(expectedPreset, mainBackdrop.Preset, $"[{scenario}/{expectedLabel}] Main preset mismatch.");
+            Assert.AreEqual(expectedTheme, mainBackdrop.ThemeOverride, $"[{scenario}/{expectedLabel}] Main backdrop ThemeOverride mismatch.");
+
+            // 2. Shell_ContentSurface must carry Light or Dark Fluent surface brush
+            var contentSurface = FindByAutomationId<Border>("Shell_ContentSurface");
+            var contentBg = contentSurface.Background as SolidColorBrush;
+            Assert.IsNotNull(contentBg, $"[{scenario}/{expectedLabel}] Shell_ContentSurface.Background must be a SolidColorBrush.");
+            AssertSurfaceColorMatchesTheme(contentBg.Color, expectDark, $"[{scenario}/{expectedLabel}] Shell_ContentSurface");
+
+            if (expectedPreset == BackdropPreset.None)
+            {
+                var shellRootPanel = Tree(Program.TestWindow.NativeWindow.Content)
+                    .OfType<Panel>()
+                    .FirstOrDefault(p => p.Background is SolidColorBrush scb && scb.Color.A == 0xFF);
+                Assert.IsNotNull(shellRootPanel?.Background as SolidColorBrush,
+                    $"[{scenario}/{expectedLabel}] Main shell root solid background must be set when Backdrop == None.");
+                var rootColor = ((SolidColorBrush)shellRootPanel!.Background!).Color;
+                AssertSolidBaseMatchesTheme(rootColor, expectDark, $"[{scenario}/{expectedLabel}] Main shell root solid base");
+            }
+
+            // 3. SettingsCard must match target Light/Dark theme
+            var backdropCard = FindByAutomationId<CommunityToolkit.WinUI.Controls.SettingsCard>("Setting_Backdrop_Card");
+            var cardBrush = backdropCard.Background as SolidColorBrush
+                ?? Tree(backdropCard).OfType<Border>().Select(b => b.Background).OfType<SolidColorBrush>().FirstOrDefault(b => b.Color.A > 0);
+            Assert.IsNotNull(cardBrush, $"[{scenario}/{expectedLabel}] Setting_Backdrop_Card must resolve a Background brush.");
+            AssertSurfaceColorMatchesTheme(cardBrush.Color, expectDark, $"[{scenario}/{expectedLabel}] Setting_Backdrop_Card");
+
+            // 4. Open Window backdrop ComboBox popup and verify popup background & item ink contrast
+            backdropCombo.IsDropDownOpen = true;
+            await WaitForUiAsync(180);
+            AssertComboBoxPopupContrast(
+                Program.TestWindow.NativeWindow.Content?.XamlRoot,
+                expectDark,
+                $"[{scenario}/{expectedLabel}] Main Setting_Backdrop popup");
+            backdropCombo.IsDropDownOpen = false;
+            await WaitForUiAsync(100);
+
+            // 5. Widget backdrop, card row, root solid fill (when None), and ComboBox popup
+            var widgetBackdrop = widget.NativeWindow.SystemBackdrop as AurequoSystemBackdrop;
+            Assert.IsNotNull(widgetBackdrop, $"[{scenario}/{expectedLabel}] Widget SystemBackdrop must remain mounted.");
+            Assert.AreEqual(expectedPreset, widgetBackdrop.Preset, $"[{scenario}/{expectedLabel}] Widget preset mismatch.");
+            Assert.AreEqual(expectedTheme, widgetBackdrop.ThemeOverride, $"[{scenario}/{expectedLabel}] Widget backdrop ThemeOverride mismatch.");
+
+            var widgetTree = Tree(widget.NativeWindow.Content).ToArray();
+            var widgetCard = widgetTree.OfType<Border>()
+                .FirstOrDefault(b => AutomationProperties.GetAutomationId(b).StartsWith("Tray_McpRow_", StringComparison.Ordinal));
+            Assert.IsNotNull(widgetCard, $"[{scenario}/{expectedLabel}] Widget must contain at least one Tray_McpRow_* card.");
+            var widgetCardBg = widgetCard.Background as SolidColorBrush;
+            Assert.IsNotNull(widgetCardBg, $"[{scenario}/{expectedLabel}] Widget card must have a SolidColorBrush background.");
+            AssertSurfaceColorMatchesTheme(widgetCardBg.Color, expectDark, $"[{scenario}/{expectedLabel}] Widget Tray_McpRow card");
+
+            if (expectedPreset == BackdropPreset.None)
+            {
+                var widgetRootBorder = widgetTree.OfType<Border>()
+                    .FirstOrDefault(b => b.CornerRadius.TopLeft >= 7.5 && b.Background is SolidColorBrush scb && scb.Color.A == 0xFF);
+                Assert.IsNotNull(widgetRootBorder?.Background as SolidColorBrush,
+                    $"[{scenario}/{expectedLabel}] Widget root solid background must be set when WidgetBackdrop == None.");
+                var widgetRootColor = ((SolidColorBrush)widgetRootBorder!.Background!).Color;
+                AssertSolidBaseMatchesTheme(widgetRootColor, expectDark, $"[{scenario}/{expectedLabel}] Widget root solid base");
+            }
+
+            var widgetFilterCombo = widgetTree.OfType<ComboBox>()
+                .FirstOrDefault(c => AutomationProperties.GetAutomationId(c) == "Tray_McpAgentFilter");
+            Assert.IsNotNull(widgetFilterCombo, $"[{scenario}/{expectedLabel}] Tray_McpAgentFilter ComboBox must be mounted.");
+            widgetFilterCombo.IsDropDownOpen = true;
+            await WaitForUiAsync(180);
+            await widget.Host.WaitForIdleAsync();
+            AssertComboBoxPopupContrast(
+                widget.NativeWindow.Content?.XamlRoot,
+                expectDark,
+                $"[{scenario}/{expectedLabel}] Widget Tray_McpAgentFilter popup");
+            widgetFilterCombo.IsDropDownOpen = false;
+            await WaitForUiAsync(100);
+        }
+    }
+
+    private static void AssertComboBoxPopupContrast(XamlRoot? xamlRoot, bool expectDark, string context)
+    {
+        Assert.IsNotNull(xamlRoot, $"{context}: XamlRoot must not be null.");
+        var popups = VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot);
+        Assert.IsTrue(popups.Count > 0, $"{context}: Expected at least 1 open ComboBox popup.");
+
+        var popupBorders = popups
+            .SelectMany(p => Tree(p.Child))
+            .OfType<Border>()
+            .ToArray();
+        Border? popupBgBorder = popupBorders.FirstOrDefault(b =>
+                string.Equals(b.Name, "PopupBorder", StringComparison.OrdinalIgnoreCase)
+                && b.Background is SolidColorBrush or AcrylicBrush)
+            ?? popupBorders.FirstOrDefault(b =>
+                (b.Background is SolidColorBrush scb && scb.Color.A >= 200)
+                || b.Background is AcrylicBrush);
+        Assert.IsNotNull(popupBgBorder, $"{context}: PopupBorder with SolidColorBrush or AcrylicBrush background must be present.");
+
+        if (popupBgBorder.Background is AcrylicBrush acrylicBg)
+        {
+            Windows.UI.Color fallback = acrylicBg.FallbackColor;
+            Windows.UI.Color tint = acrylicBg.TintColor;
+            if (expectDark)
+            {
+                Assert.IsTrue(
+                    fallback.R < 90 && fallback.G < 90 && fallback.B < 90
+                    && tint.R < 90 && tint.G < 90 && tint.B < 90,
+                    $"{context}: Expected Dark Acrylic popup background, got Fallback={fallback}, Tint={tint}.");
+            }
+            else
+            {
+                Assert.IsTrue(
+                    fallback.R >= 225 && fallback.G >= 225 && fallback.B >= 225
+                    && tint.R >= 225 && tint.G >= 225 && tint.B >= 225,
+                    $"{context}: Expected Light Acrylic popup background, got Fallback={fallback}, Tint={tint}.");
+            }
+        }
+        else
+        {
+            var popupBgColor = ((SolidColorBrush)popupBgBorder.Background!).Color;
+            if (expectDark)
+            {
+                Assert.IsTrue(
+                    popupBgColor.R < 90 && popupBgColor.G < 90 && popupBgColor.B < 90 && popupBgColor.A >= 200,
+                    $"{context}: Expected Dark popup background, got {popupBgColor}.");
+            }
+            else
+            {
+                Assert.IsTrue(
+                    popupBgColor.R >= 235 && popupBgColor.G >= 235 && popupBgColor.B >= 235 && popupBgColor.A >= 200,
+                    $"{context}: Expected Light popup background (not dark #2C2C2C), got {popupBgColor}.");
+            }
+        }
+
+        ComboBoxItem[] items = popups.SelectMany(p => Tree(p.Child)).OfType<ComboBoxItem>().ToArray();
+        Assert.IsTrue(items.Length > 0, $"{context}: Expected realized ComboBoxItems inside open popup.");
+        foreach (ComboBoxItem item in items)
+        {
+            TextBlock? tb = Tree(item).OfType<TextBlock>().FirstOrDefault();
+            Assert.IsNotNull(tb, $"{context}: ComboBoxItem must contain a TextBlock.");
+            if (tb.Foreground is SolidColorBrush fg)
+            {
+                if (expectDark)
+                {
+                    Assert.IsTrue(fg.Color.R > 180 && fg.Color.G > 180 && fg.Color.B > 180,
+                        $"{context}: Item '{tb.Text}' had non-light foreground {fg.Color} in Dark mode.");
+                }
+                else
+                {
+                    Assert.IsTrue(fg.Color.R < 80 && fg.Color.G < 80 && fg.Color.B < 80,
+                        $"{context}: Item '{tb.Text}' had non-dark foreground {fg.Color} in Light mode.");
+                }
+            }
+        }
+    }
+
+    private static void AssertSurfaceColorMatchesTheme(Windows.UI.Color color, bool expectDark, string surfaceName)
+    {
+        if (expectDark)
+        {
+            bool isDarkSurface = (color.R < 90 && color.G < 90 && color.B < 90)
+                || (color.R >= 220 && color.G >= 220 && color.B >= 220 && color.A <= 0x20);
+            Assert.IsTrue(isDarkSurface, $"{surfaceName}: Expected Dark Fluent surface color, got {color}.");
+        }
+        else
+        {
+            bool isLightSurface = color.R >= 230 && color.G >= 230 && color.B >= 230 && color.A >= 0x28;
+            Assert.IsTrue(isLightSurface, $"{surfaceName}: Expected bright Light Fluent surface color (never stuck Dark gray), got {color}.");
+        }
+    }
+
+    private static void AssertSolidBaseMatchesTheme(Windows.UI.Color color, bool expectDark, string surfaceName)
+    {
+        if (expectDark)
+        {
+            Assert.IsTrue(color.R < 60 && color.G < 60 && color.B < 60 && color.A == 0xFF,
+                $"{surfaceName}: Expected Dark solid base color, got {color}.");
+        }
+        else
+        {
+            Assert.IsTrue(color.R >= 235 && color.G >= 235 && color.B >= 235 && color.A == 0xFF,
+                $"{surfaceName}: Expected Light solid base color, got {color}.");
+        }
+    }
+
+    [UITestMethod]
+    public async Task CrossFamilyBackdropTransitions_PureReactorVeil_CoversSynchronously_AndSettlesCleanly_OnAppAndWidget()
+    {
+        using var scope = new IsolatedStoreScope(configureSettings: s => s with
+        {
+            Theme = "Dark",
+            Backdrop = AurequoTokens.BackdropMicaLabel,
+            WidgetBackdrop = AurequoTokens.BackdropAcrylicBaseLabel,
+            Language = "en-US",
+            UseSystemAccentColor = true,
+            SeasonalTheme = SeasonalThemeResolver.NoneMode
+        });
+        using var paths = new TestPathsScope();
+        using var mcpFixture = new HermeticMcpFixtureScope();
+
+        await MountAsync(CreateHermeticShell(scope.Store, paths), settleMs: 320);
+        scope.Store.RequestNavigate(AppRoute.Settings);
+        var settingsPage = await WaitForElementAsync<FrameworkElement>("SettingsPage");
+        await WaitForRouteVisualSettledAsync(settingsPage);
+
+        var widget = ReactorApp.OpenWindow(
+            new WindowSpec
+            {
+                Title = "Widget Pure-Reactor Veil Probe",
+                Width = 420,
+                Height = 620,
+                Style = WindowStyle.None,
+                Backdrop = scope.Store.GetSnapshot().Settings.ToWidgetBackdropChoice(),
+                ActivateOnOpen = false
+            },
+            () => new TrayQuickFlyoutComponent(
+                scope.Store,
+                () => { },
+                () => { },
+                () => { },
+                scanner: mcpFixture.Scanner,
+                sync: mcpFixture.Sync));
+
+        static Border FindVeil(DependencyObject? root, string id) =>
+            TreeIncludingCollapsed(root)
+                .OfType<Border>()
+                .FirstOrDefault(b => AutomationProperties.GetAutomationId(b) == id)
+            ?? throw new AssertFailedException(
+                $"Veil '{id}' not found in visual tree. Borders=[{string.Join(", ", TreeIncludingCollapsed(root).OfType<Border>().Select(b => $"{AutomationProperties.GetAutomationId(b)}(vis={b.Visibility},op={b.Opacity})").Take(10))}], " +
+                $"RootGrids=[{string.Join("; ", TreeIncludingCollapsed(root).OfType<Grid>().Take(3).Select(g => $"Grid({string.Join(",", g.Children.Select(c => c.GetType().Name + ":" + AutomationProperties.GetAutomationId(c)))})"))}]");
+
+        static async Task WaitForVeilSettledAsync(
+            ReactorWindow hostWindow,
+            DependencyObject? root,
+            string veilId,
+            BackdropPreset expectedPreset,
+            int timeoutMs = 800)
+        {
+            long deadline = Environment.TickCount64 + timeoutMs;
+            while (Environment.TickCount64 < deadline)
+            {
+                await hostWindow.Host.WaitForIdleAsync();
+                Border veil = FindVeil(root, veilId);
+                var backdrop = hostWindow.NativeWindow.SystemBackdrop as AurequoSystemBackdrop;
+                if (veil.Visibility == Visibility.Collapsed && backdrop?.Preset == expectedPreset)
+                {
+                    await WaitForUiAsync(40);
+                    return;
+                }
+                await Task.Delay(35);
+            }
+
+            Border finalVeil = FindVeil(root, veilId);
+            var finalBackdrop = hostWindow.NativeWindow.SystemBackdrop as AurequoSystemBackdrop;
+            Assert.AreEqual(expectedPreset, finalBackdrop?.Preset, $"Backdrop '{veilId}' did not converge to {expectedPreset}.");
+            Assert.AreEqual(Visibility.Collapsed, finalVeil.Visibility, $"Veil '{veilId}' remained visible after {timeoutMs}ms.");
+        }
+
+        try
+        {
+            await WaitForUiAsync(320);
+            await widget.Host.WaitForIdleAsync();
+
+            // 1. Same-family switches never show the veil
+            scope.Store.UpdateSettings(s => s with
+            {
+                Backdrop = AurequoTokens.BackdropMicaAltLabel,
+                WidgetBackdrop = AurequoTokens.BackdropAcrylicThinLabel
+            });
+            await Program.TestWindow.Host.WaitForIdleAsync();
+            await widget.Host.WaitForIdleAsync();
+
+            Assert.AreEqual(Visibility.Collapsed, FindVeil(Program.TestWindow.NativeWindow.Content, "Shell_BackdropTransitionVeil").Visibility,
+                "Same-family Mica -> MicaAlt switch must not activate Shell_BackdropTransitionVeil.");
+            Assert.AreEqual(Visibility.Collapsed, FindVeil(widget.NativeWindow.Content, "Tray_BackdropTransitionVeil").Visibility,
+                "Same-family AcrylicBase -> AcrylicThin switch must not activate Tray_BackdropTransitionVeil.");
+
+            scope.Store.UpdateSettings(s => s with { WidgetBackdrop = AurequoTokens.BackdropGlassLabel });
+            await widget.Host.WaitForIdleAsync();
+            Assert.AreEqual(Visibility.Collapsed, FindVeil(widget.NativeWindow.Content, "Tray_BackdropTransitionVeil").Visibility,
+                "Same-family AcrylicThin -> Glass switch must not activate Tray_BackdropTransitionVeil.");
+            Assert.AreEqual(BackdropPreset.Glass, (widget.NativeWindow.SystemBackdrop as AurequoSystemBackdrop)?.Preset);
+
+            // Reset widget back to AcrylicBase cleanly before cross-family verification
+            scope.Store.UpdateSettings(s => s with { WidgetBackdrop = AurequoTokens.BackdropAcrylicBaseLabel });
+            await widget.Host.WaitForIdleAsync();
+
+            // 2. Cross-family switch covers synchronously on Frame 0 (before 28ms swap timer fires)
+            scope.Store.UpdateSettings(s => s with { Backdrop = AurequoTokens.BackdropAcrylicBaseLabel });
+            await Program.TestWindow.Host.WaitForIdleAsync();
+
+            Border shellVeilImmediate = FindVeil(Program.TestWindow.NativeWindow.Content, "Shell_BackdropTransitionVeil");
+            Assert.AreEqual(Visibility.Visible, shellVeilImmediate.Visibility,
+                "Cross-family switch must show Shell_BackdropTransitionVeil synchronously on Frame 0.");
+            Assert.AreEqual(1.0, shellVeilImmediate.Opacity, 0.01,
+                "Shell_BackdropTransitionVeil must lock at full Opacity=1.0 on Frame 0.");
+
+            await WaitForVeilSettledAsync(Program.TestWindow, Program.TestWindow.NativeWindow.Content, "Shell_BackdropTransitionVeil", BackdropPreset.AcrylicBase);
+            Border shellVeilSettled = FindVeil(Program.TestWindow.NativeWindow.Content, "Shell_BackdropTransitionVeil");
+            if (shellVeilSettled.Parent is Grid shellGrid)
+            {
+                Assert.AreEqual(0, shellGrid.Children.IndexOf(shellVeilSettled),
+                    "Shell_BackdropTransitionVeil must remain at Grid index 0 behind shellMain.");
+            }
+
+            // 3. Full cross-family cycle on both App and Widget
+            string[] cycleLabels =
+            [
+                AurequoTokens.BackdropNoneLabel,
+                AurequoTokens.BackdropMicaLabel,
+                AurequoTokens.BackdropGlassLabel,
+                AurequoTokens.BackdropNoneLabel,
+                AurequoTokens.BackdropMicaAltLabel
+            ];
+            foreach (string label in cycleLabels)
+            {
+                BackdropPreset expectedPreset = AurequoTokens.ParseBackdropPreset(label);
+                scope.Store.UpdateSettings(s => s with { Backdrop = label, WidgetBackdrop = label });
+                await WaitForVeilSettledAsync(Program.TestWindow, Program.TestWindow.NativeWindow.Content, "Shell_BackdropTransitionVeil", expectedPreset);
+                await WaitForVeilSettledAsync(widget, widget.NativeWindow.Content, "Tray_BackdropTransitionVeil", expectedPreset);
+            }
+
+            // 4. Rapid interruption mid-reveal (None -> AcrylicBase -> mid-fade -> Mica) settles without stuck veil
+            scope.Store.UpdateSettings(s => s with
+            {
+                Backdrop = AurequoTokens.BackdropNoneLabel,
+                WidgetBackdrop = AurequoTokens.BackdropNoneLabel
+            });
+            await WaitForVeilSettledAsync(Program.TestWindow, Program.TestWindow.NativeWindow.Content, "Shell_BackdropTransitionVeil", BackdropPreset.None);
+            await WaitForVeilSettledAsync(widget, widget.NativeWindow.Content, "Tray_BackdropTransitionVeil", BackdropPreset.None);
+
+            scope.Store.UpdateSettings(s => s with
+            {
+                Backdrop = AurequoTokens.BackdropAcrylicBaseLabel,
+                WidgetBackdrop = AurequoTokens.BackdropAcrylicBaseLabel
+            });
+            await Program.TestWindow.Host.WaitForIdleAsync();
+            for (var i = 0; i < 34; i++)
+            {
+                var veilDuringReveal = FindVeil(Program.TestWindow.NativeWindow.Content, "Shell_BackdropTransitionVeil");
+                if (veilDuringReveal.Visibility == Visibility.Visible && veilDuringReveal.Opacity < 0.99)
+                {
+                    break;
+                }
+
+                await WaitForUiAsync(15);
+            }
+
+            scope.Store.UpdateSettings(s => s with
+            {
+                Backdrop = AurequoTokens.BackdropMicaLabel,
+                WidgetBackdrop = AurequoTokens.BackdropMicaLabel
+            });
+
+            await WaitForVeilSettledAsync(Program.TestWindow, Program.TestWindow.NativeWindow.Content, "Shell_BackdropTransitionVeil", BackdropPreset.Mica, timeoutMs: 1200);
+            await WaitForVeilSettledAsync(widget, widget.NativeWindow.Content, "Tray_BackdropTransitionVeil", BackdropPreset.Mica, timeoutMs: 1200);
+
+            Border settledShellVeil = FindVeil(Program.TestWindow.NativeWindow.Content, "Shell_BackdropTransitionVeil");
+            if (settledShellVeil.Parent is Grid finalShellGrid)
+            {
+                Assert.AreEqual(0, finalShellGrid.Children.IndexOf(settledShellVeil),
+                    "Shell_BackdropTransitionVeil must remain at Grid index 0 behind shellMain after mid-reveal interruption.");
+            }
+        }
+        finally
+        {
+            widget.Close();
+        }
+    }
+
     private static async Task WaitForRouteVisualSettledAsync(FrameworkElement page, int timeoutMs = 1500)
     {
         var deadline = Environment.TickCount64 + timeoutMs;

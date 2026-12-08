@@ -123,7 +123,6 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
         var skillsCheckFeedbackRef = UseRef(false);
         var (mcpUpdates, setMcpUpdates) = UseState(EmptyMcpUpdateMap, threadSafe: true);
         var (feedback, setFeedback) = UseState<TrayFeedback?>(null, threadSafe: true);
-        var backdropVeilRef = this.UseElementRef<Border>();
 
         var resolvedTheme = UseAurequoTheme(settings.Theme);
         UseAurequoAccent(settings, resolvedTheme);
@@ -135,12 +134,11 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
             ? BackdropPreset.None
             : AurequoTokens.ParseBackdropPreset(settings.WidgetBackdrop, BackdropPreset.AcrylicBase);
 
-        var backdropFactory = UseAurequoBackdrop(
+        BackdropRenderState backdropState = UseAurequoBackdrop(
             widgetPreset,
             settings.KeepBackdropLitWhenInactive,
             resolvedTheme,
-            activeSeasonal,
-            () => backdropVeilRef.Current);
+            activeSeasonal);
 
         UseEffect(() => _store.SubscribeRescan(() =>
         {
@@ -575,9 +573,8 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
                 .Flex(shrink: 0)
             : Empty();
 
-        ThemeRef rootBackground = AurequoTokens.RootSolidBackground(
-            settings.WidgetBackdrop,
-            fallback: BackdropPreset.AcrylicBase) ?? Theme.Ref("SystemControlTransparentBrush");
+        ThemeRef rootBackground = AurequoTokens.RootSolidBackground(backdropState.VisualPreset)
+            ?? Theme.Ref("SystemControlTransparentBrush");
 
         Element searchBox = (AutoSuggestBox(
                 text: searchQuery,
@@ -757,12 +754,7 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
         .BorderBrush(Theme.Ref("SurfaceStrokeColorFlyoutBrush"))
         .BorderThickness(1);
 
-        Element backdropVeil = Border(Empty())
-            .Ref(backdropVeilRef)
-            .CornerRadius(8)
-            .IsHitTestVisible(false)
-            .OnMount(static el => el.Visibility = Visibility.Collapsed)
-            .AutomationId("Tray_BackdropTransitionVeil");
+        Element backdropVeil = RenderBackdropVeil(backdropState, "Tray_BackdropTransitionVeil", cornerRadius: 8);
 
         Element seasonalOverlay = SeasonalAmbientOverlay.Render(
             activeSeasonal,
@@ -775,7 +767,7 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
             backdropVeil.Grid(0, 0),
             mainContent.Grid(0, 0),
             seasonalOverlay.Grid(0, 0))
-            .Backdrop(backdropFactory)
+            .Backdrop(backdropState.BackdropFactory)
             .RequestedTheme(resolvedTheme)
             .AutomationId("TrayQuickView");
     }

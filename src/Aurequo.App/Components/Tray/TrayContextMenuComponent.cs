@@ -1,6 +1,7 @@
 using Aurequo.App.Localization;
 using Aurequo.App.State;
 using Aurequo.App.Styling;
+using Aurequo.Core.Models;
 using Microsoft.UI.Reactor;
 using Microsoft.UI.Xaml;
 using static Microsoft.UI.Reactor.Factories;
@@ -12,7 +13,13 @@ namespace Aurequo.App.Components.Tray;
 /// </summary>
 public class TrayContextMenuComponent : AurequoThemedComponent
 {
-    private readonly record struct TrayMenuSlice(string ThemeMode, string Language, bool IsScanning, bool UseSystemAccent, string CustomAccentColor);
+    private readonly record struct TrayMenuSlice(
+        string ThemeMode,
+        string Language,
+        bool IsScanning,
+        bool UseSystemAccent,
+        string CustomAccentColor,
+        string SeasonalTheme);
 
     private readonly AppStore _store;
     private readonly Action _onOpenMcp;
@@ -80,11 +87,25 @@ public class TrayContextMenuComponent : AurequoThemedComponent
         var slice = UseExternalStore(_store.Subscribe, () =>
         {
             var s = _store.GetSnapshot();
-            return new TrayMenuSlice(s.Settings.Theme, s.Settings.Language, s.IsScanning, s.Settings.UseSystemAccentColor, s.Settings.CustomAccentColor);
+            return new TrayMenuSlice(
+                s.Settings.Theme,
+                s.Settings.Language,
+                s.IsScanning,
+                s.Settings.UseSystemAccentColor,
+                s.Settings.CustomAccentColor,
+                s.Settings.SeasonalTheme);
         });
         var theme = UseAurequoTheme(slice.ThemeMode);
+        UseAurequoAccent(
+            new AppSettings
+            {
+                UseSystemAccentColor = slice.UseSystemAccent,
+                CustomAccentColor = slice.CustomAccentColor,
+                SeasonalTheme = slice.SeasonalTheme
+            },
+            theme);
         bool highContrast = UseHighContrast();
-        var backdropFactory = UseAurequoBackdrop(
+        BackdropRenderState backdropState = UseAurequoBackdrop(
             highContrast ? BackdropPreset.None : BackdropPreset.AcrylicThin,
             keepLitWhenInactive: true,
             theme);
@@ -106,7 +127,7 @@ public class TrayContextMenuComponent : AurequoThemedComponent
         .VAlign(VerticalAlignment.Top)
         .BorderBrush(Theme.Ref("SurfaceStrokeColorFlyoutBrush"))
         .BorderThickness(1)
-        .Backdrop(backdropFactory)
+        .Backdrop(backdropState.BackdropFactory)
         .RequestedTheme(theme)
         .AutomationId("TrayContextMenu");
     }

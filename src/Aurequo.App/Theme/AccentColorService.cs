@@ -156,9 +156,7 @@ public static class AccentColorService
     }
 
     private static ResourceDictionary? s_customAccentDictionary;
-    private static bool s_baselineCaptured;
-    private static readonly Dictionary<string, Color> s_baselineLight = new(StringComparer.Ordinal);
-    private static readonly Dictionary<string, Color> s_baselineDark = new(StringComparer.Ordinal);
+    private static bool s_seasonalSurfacesPopulated;
 
     private static readonly (string Key, Color Light, Color Dark)[] SeasonalSurfaceFallbacks =
     [
@@ -206,6 +204,12 @@ public static class AccentColorService
     private static readonly string[] SeasonalSurfaceBrushKeys =
         SeasonalSurfaceFallbacks.Select(static x => x.Key).ToArray();
 
+    private static readonly Dictionary<string, Color> s_baselineLight =
+        SeasonalSurfaceFallbacks.ToDictionary(static x => x.Key, static x => x.Light, StringComparer.Ordinal);
+
+    private static readonly Dictionary<string, Color> s_baselineDark =
+        SeasonalSurfaceFallbacks.ToDictionary(static x => x.Key, static x => x.Dark, StringComparer.Ordinal);
+
     /// <summary>
     /// Updates WinUI 3 accent color keys and <see cref="SolidColorBrush"/> instances using an isolated
     /// <see cref="ResourceDictionary"/> merged into <see cref="Application.Current"/> resources without mutating
@@ -218,8 +222,6 @@ public static class AccentColorService
         {
             return ramp;
         }
-
-        CaptureBaselineColors(appResources);
 
         SeasonalThemeKind activeSeasonal = settings is not null
             ? SeasonalThemeResolver.Resolve(settings.SeasonalTheme)
@@ -313,106 +315,6 @@ public static class AccentColorService
         }
     }
 
-    private static void CaptureBaselineColors(ResourceDictionary appResources)
-    {
-        if (s_baselineCaptured)
-        {
-            return;
-        }
-
-        s_baselineCaptured = true;
-        foreach (var (key, fallbackLight, fallbackDark) in SeasonalSurfaceFallbacks)
-        {
-            s_baselineLight[key] = TryResolveNativeBrushColor(appResources, key, isDark: false, out Color lightColor)
-                ? lightColor
-                : fallbackLight;
-            s_baselineDark[key] = TryResolveNativeBrushColor(appResources, key, isDark: true, out Color darkColor)
-                ? darkColor
-                : fallbackDark;
-        }
-    }
-
-    private static bool TryResolveNativeBrushColor(
-        ResourceDictionary root,
-        string key,
-        bool isDark,
-        out Color color)
-    {
-        if (TryFindThemeBrushColorRecursive(root, key, isDark, out color))
-        {
-            return true;
-        }
-
-        color = default;
-        return false;
-    }
-
-    private static bool TryFindThemeBrushColorRecursive(
-        ResourceDictionary dict,
-        string key,
-        bool isDark,
-        out Color color)
-    {
-        if (ReferenceEquals(dict, s_customAccentDictionary))
-        {
-            color = default;
-            return false;
-        }
-
-        for (int i = dict.MergedDictionaries.Count - 1; i >= 0; i--)
-        {
-            if (TryFindThemeBrushColorRecursive(dict.MergedDictionaries[i], key, isDark, out color))
-            {
-                return true;
-            }
-        }
-
-        string primaryTheme = isDark ? "Dark" : "Light";
-        if (TryReadBrushColorFromThemeDict(dict, primaryTheme, key, out color))
-        {
-            return true;
-        }
-
-        if (isDark && TryReadBrushColorFromThemeDict(dict, "Default", key, out color))
-        {
-            return true;
-        }
-
-        if (dict.TryGetValue(key, out object? topObj) && topObj is SolidColorBrush topBrush)
-        {
-            color = topBrush.Color;
-            return true;
-        }
-
-        color = default;
-        return false;
-    }
-
-    private static bool TryReadBrushColorFromThemeDict(
-        ResourceDictionary dict,
-        string themeKey,
-        string key,
-        out Color color)
-    {
-        try
-        {
-            if (dict.ThemeDictionaries.TryGetValue(themeKey, out object? themeObj)
-                && themeObj is ResourceDictionary themeDict
-                && themeDict.TryGetValue(key, out object? val)
-                && val is SolidColorBrush brush)
-            {
-                color = brush.Color;
-                return true;
-            }
-        }
-        catch
-        {
-        }
-
-        color = default;
-        return false;
-    }
-
     private static Color GetBaselineColor(string key, bool isDark)
     {
         Dictionary<string, Color> map = isDark ? s_baselineDark : s_baselineLight;
@@ -428,17 +330,22 @@ public static class AccentColorService
     {
         if (spec is null)
         {
+            if (!s_seasonalSurfacesPopulated)
+            {
+                return;
+            }
+
+            // Retain every previously populated brush key with authentic Fluent 2 baseline colors
+            // rather than deleting keys, so any control still bound to s_customAccentDictionary
+            // resolves true Light/Dark brushes across subsequent Dark <-> Light transitions.
             foreach (string key in SeasonalSurfaceBrushKeys)
             {
-                // Mutate live SolidColorBrush instances first so already-mounted templates/controls repaint immediately.
-                if (dict.TryGetValue(key, out object? existing) && existing is SolidColorBrush brush)
-                {
-                    brush.Color = GetBaselineColor(key, isDark);
-                }
-                dict.Remove(key);
+                SetBrushColor(dict, key, GetBaselineColor(key, isDark));
             }
             return;
         }
+
+        s_seasonalSurfacesPopulated = true;
 
         Color solidBase = isDark ? spec.SolidBaseDark : spec.SolidBaseLight;
         Color cardFill = isDark ? spec.CardFillDark : spec.CardFillLight;

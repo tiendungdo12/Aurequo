@@ -124,7 +124,6 @@ public class AppShellComponent : AurequoThemedComponent
         UseSystemBackButton(nav, window?.NativeWindow!);
         var announce = UseAnnounce();
         var navViewRef = this.UseElementRef<Microsoft.UI.Xaml.Controls.NavigationView>();
-        var backdropVeilRef = this.UseElementRef<Border>();
         var (errorRetryNonce, setErrorRetryNonce) = UseState(0);
         var (notificationsOpen, setNotificationsOpen) = UseState(false);
         var (notifSelectMode, setNotifSelectMode) = UseState(false);
@@ -149,12 +148,11 @@ public class AppShellComponent : AurequoThemedComponent
             ? BackdropPreset.None
             : AurequoTokens.ParseBackdropPreset(state.Backdrop, BackdropPreset.Mica);
 
-        var backdropFactory = UseAurequoBackdrop(
+        BackdropRenderState backdropState = UseAurequoBackdrop(
             backdropPreset,
             state.KeepBackdropLitWhenInactive,
             resolvedTheme,
-            activeSeasonal,
-            () => backdropVeilRef.Current);
+            activeSeasonal);
 
         // Listen for navigation requests from other windows / System Tray / IPC / Toast activation
         UseEffect(() =>
@@ -432,11 +430,11 @@ public class AppShellComponent : AurequoThemedComponent
             ? WindowTitleBarTheme.Dark
             : WindowTitleBarTheme.Light;
 
-        ThemeRef rootBackground = AurequoTokens.RootSolidBackground(backdropPreset)
+        ThemeRef rootBackground = AurequoTokens.RootSolidBackground(backdropState.VisualPreset)
             ?? Theme.Ref("SystemControlTransparentBrush");
         ThemeRef contentSurface = highContrast
             ? Theme.Ref("LayerFillColorDefaultBrush")
-            : AurequoTokens.ContentSurfaceBrush(backdropPreset);
+            : AurequoTokens.ContentSurfaceBrush(backdropState.VisualPreset);
 
         Element WrapRouteErrorBoundary(Element pageElement) =>
             ErrorBoundary(
@@ -633,11 +631,7 @@ public class AppShellComponent : AurequoThemedComponent
         )
         .Background(rootBackground);
 
-        Element backdropVeil = Border(Empty())
-            .Ref(backdropVeilRef)
-            .IsHitTestVisible(false)
-            .OnMount(static el => el.Visibility = Visibility.Collapsed)
-            .AutomationId("Shell_BackdropTransitionVeil");
+        Element backdropVeil = RenderBackdropVeil(backdropState, "Shell_BackdropTransitionVeil");
 
         Element seasonalSidebarOverlay = SeasonalAmbientOverlay.RenderSidebarOverlay(
             activeSeasonal,
@@ -662,7 +656,7 @@ public class AppShellComponent : AurequoThemedComponent
                 seasonalSidebarOverlay.Grid(0, 0),
                 seasonalOverlay.Grid(0, 0)))
         .RequestedTheme(resolvedTheme)
-        .Backdrop(backdropFactory);
+        .Backdrop(backdropState.BackdropFactory);
     }
 
     private static string SafeNotifId(string value) =>
