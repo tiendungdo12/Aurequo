@@ -1,9 +1,14 @@
+using System.Text;
+using System.Text.Json;
 using Aurequo.App.Components;
 using Aurequo.App.Components.Tray;
 using Aurequo.App.State;
 using Aurequo.App.Styling;
+using Aurequo.Core.Mcp;
 using Aurequo.Core.Models;
 using Aurequo.Core.Services;
+using Aurequo.Core.Skills;
+using Aurequo.Core.Skills.Sources;
 using Microsoft.UI.Reactor;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -27,10 +32,52 @@ public static class Program
         {
             Application.Current.UnhandledException += (_, error) => File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "ui-error.log"), error.Exception.ToString() + Environment.NewLine);
             AurequoTokens.InitializeResources();
-            TestWindow = ReactorApp.OpenWindow(new WindowSpec
+            bool isShowcase = args.Contains("--showcase");
+            bool isTrayOnly = isShowcase && args.Contains("--tray-only");
+            bool isLightPreview = args.Contains("--light");
+            ElementTheme previewTheme = isLightPreview ? ElementTheme.Light : ElementTheme.Dark;
+            TestWindow = ReactorApp.OpenWindow(
+                isTrayOnly
+                    ? new WindowSpec
+                    {
+                        Title = "Aurequo Tray Quick Switcher",
+                        Width = 420,
+                        Height = 680,
+                        Style = WindowStyle.None,
+                        CornerStyle = WindowCornerStyle.Rounded,
+                        Backdrop = AurequoTokens.ToBackdropChoice(BackdropPreset.AcrylicBase, keepLit: true, theme: previewTheme),
+                        ActivateOnOpen = true
+                    }
+                    : isShowcase
+                        ? new WindowSpec
+                        {
+                            Title = "Aurequo - MCP & Skills Manager",
+                            Width = 1280,
+                            Height = 800,
+                            CornerStyle = WindowCornerStyle.Rounded,
+                            Backdrop = AurequoTokens.ToBackdropChoice(BackdropPreset.Mica, keepLit: true, theme: previewTheme),
+                            ActivateOnOpen = true
+                        }
+                        : new WindowSpec
+                        {
+                            Title = "Aurequo UI Tests",
+                            Width = args.Contains("--wide") ? 1920 : args.Contains("--narrow") ? 480 : 1200,
+                            Height = 850,
+                            ActivateOnOpen = true
+                        },
+                ctx => TextBlock("Preparing tests"));
+            if (isTrayOnly && TestWindow.AppWindow.Presenter is OverlappedPresenter trayPresenter)
             {
-                Title = "Aurequo UI Tests", Width = args.Contains("--wide") ? 1920 : args.Contains("--narrow") ? 480 : 1200, Height = 850, ActivateOnOpen = true
-            }, ctx => TextBlock("Preparing tests"));
+                try { trayPresenter.SetBorderAndTitleBar(hasBorder: false, hasTitleBar: false); } catch { }
+            }
+            else if (isShowcase)
+            {
+                string iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
+                if (File.Exists(iconPath))
+                {
+                    try { TestWindow.AppWindow.SetIcon(iconPath); } catch { }
+                }
+            }
             UITestMethodAttribute.DispatcherQueue = TestWindow.NativeWindow.DispatcherQueue;
             TestWindow.NativeWindow.DispatcherQueue.TryEnqueue(async () =>
             {
@@ -58,19 +105,69 @@ public static class Program
                 };
                 if (args.Contains("--preview"))
                 {
-                    store.UpdateSettings(s => s with { Theme = args.Contains("--light") ? "Light" : "Dark" });
-                    if (args.Contains("--layout-fixture"))
+                    if (isShowcase)
                     {
-                        layoutPreviewPaths = CreateLayoutPreviewFixture(store);
-                        TestWindow.Host.Mount(UiTestHarness.CreateHermeticShell(store, layoutPreviewPaths));
+                        store.UpdateSettings(s => s with
+                        {
+                            Theme = isLightPreview ? "Light" : "Dark",
+                            Language = "en-US",
+                            Backdrop = AurequoTokens.BackdropMicaLabel,
+                            WidgetBackdrop = AurequoTokens.BackdropAcrylicBaseLabel,
+                            UseSystemAccentColor = true,
+                            SeasonalTheme = args.Contains("--christmas") ? SeasonalThemeResolver.ChristmasMode : SeasonalThemeResolver.NoneMode,
+                            EnableSeasonalEffects = true
+                        });
+                        (layoutPreviewPaths, var showcaseRegistry) = CreateShowcaseFixture();
+                        if (isTrayOnly)
+                        {
+                            var mcpStash = new McpStashStore(layoutPreviewPaths.McpStashPath);
+                            var mcpScanner = new McpScannerService(
+                                stashStore: mcpStash,
+                                userProfileOverride: layoutPreviewPaths.UserProfileDir,
+                                appDataOverride: layoutPreviewPaths.AppDataDir,
+                                stashPathOverride: layoutPreviewPaths.McpStashPath);
+                            var mcpSync = new McpSyncService(
+                                stashStore: mcpStash,
+                                userProfileOverride: layoutPreviewPaths.UserProfileDir,
+                                stashPathOverride: layoutPreviewPaths.McpStashPath);
+                            var providers = new SkillSourceProviderResolver(new ISkillSourceProvider[]
+                            {
+                                new GitHubSkillSourceProvider(showcaseRegistry),
+                                new GitLabSkillSourceProvider()
+                            });
+                            var skillsScanner = new SkillsScannerService(showcaseRegistry, layoutPreviewPaths.UserProfileDir, providers);
+                            var skillsSync = new SkillsSyncService(skillsScanner, showcaseRegistry, layoutPreviewPaths.UserProfileDir, providers);
+                            TestWindow.Host.Mount(new TrayQuickFlyoutComponent(
+                                store,
+                                () => { },
+                                () => { },
+                                () => ReactorApp.Exit(),
+                                scanner: mcpScanner,
+                                sync: mcpSync,
+                                skillsScanner: skillsScanner,
+                                skillsSync: skillsSync));
+                        }
+                        else
+                        {
+                            TestWindow.Host.Mount(UiTestHarness.CreateHermeticShell(store, layoutPreviewPaths, registry: showcaseRegistry));
+                        }
                     }
                     else
                     {
-                        TestWindow.Host.Mount(new AppShellComponent(store));
+                        store.UpdateSettings(s => s with { Theme = args.Contains("--light") ? "Light" : "Dark" });
+                        if (args.Contains("--layout-fixture"))
+                        {
+                            layoutPreviewPaths = CreateLayoutPreviewFixture(store);
+                            TestWindow.Host.Mount(UiTestHarness.CreateHermeticShell(store, layoutPreviewPaths));
+                        }
+                        else
+                        {
+                            TestWindow.Host.Mount(new AppShellComponent(store));
+                        }
                     }
                     await TestWindow.Host.WaitForIdleAsync();
-                    if (args.Contains("--settings")) store.RequestNavigate(AppRoute.Settings);
-                    if (args.Contains("--skills")) store.RequestNavigate(AppRoute.Skills);
+                    if (!isTrayOnly && args.Contains("--settings")) store.RequestNavigate(AppRoute.Settings);
+                    if (!isTrayOnly && args.Contains("--skills")) store.RequestNavigate(AppRoute.Skills);
                     if (args.Contains("--tray"))
                     {
                         var trayWin = ReactorApp.OpenWindow(new WindowSpec { Title = "Aurequo Test Tray", Width = 420, Height = 720, Style = WindowStyle.None, Backdrop = store.GetSnapshot().Settings.ToWidgetBackdropChoice(), CornerStyle = WindowCornerStyle.Rounded },
@@ -140,6 +237,291 @@ public static class Program
             new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
         return paths;
+    }
+
+    private static (TestPathsScope Paths, IGitHubSkillsRegistryService Registry) CreateShowcaseFixture()
+    {
+        var paths = new TestPathsScope();
+        var utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        var upstreamByKey = new Dictionary<string, UpstreamSkillEntry>(StringComparer.OrdinalIgnoreCase);
+
+        static void WriteText(string path, string content, Encoding enc)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, content, enc);
+        }
+
+        // Synthetic cross-agent MCP server configs (no personal paths or real secrets)
+        WriteText(
+            Path.Combine(paths.UserProfileDir, ".gemini", "antigravity", "mcp_config.json"),
+            """
+            {
+              "mcpServers": {
+                "context7": {
+                  "command": "npx",
+                  "args": ["-y", "@upstash/context7-mcp"]
+                },
+                "microsoft-learn": {
+                  "serverUrl": "https://learn.microsoft.com/api/mcp"
+                },
+                "github": {
+                  "command": "npx",
+                  "args": ["-y", "@modelcontextprotocol/server-github"],
+                  "env": {
+                    "GITHUB_PERSONAL_ACCESS_TOKEN": "ghp_demo_showcase_token_9876"
+                  }
+                },
+                "filesystem": {
+                  "command": "npx",
+                  "args": ["-y", "@modelcontextprotocol/server-filesystem", "C:\\Workspaces\\DemoApp"]
+                }
+              }
+            }
+            """,
+            utf8NoBom);
+
+        WriteText(
+            Path.Combine(paths.UserProfileDir, ".codex", "config.toml"),
+            """
+            [mcp_servers.context7]
+            command = "npx"
+            args = ["-y", "@upstash/context7-mcp"]
+            enabled = true
+
+            [mcp_servers.playwright]
+            command = "npx"
+            args = ["-y", "@playwright/mcp@latest"]
+            enabled = true
+            """,
+            utf8NoBom);
+
+        WriteText(
+            Path.Combine(paths.UserProfileDir, ".copilot", "mcp-config.json"),
+            """
+            {
+              "mcpServers": {
+                "microsoft-learn": {
+                  "url": "https://learn.microsoft.com/api/mcp"
+                },
+                "github": {
+                  "command": "npx",
+                  "args": ["-y", "@modelcontextprotocol/server-github"]
+                }
+              }
+            }
+            """,
+            utf8NoBom);
+
+        WriteText(
+            Path.Combine(paths.UserProfileDir, ".claude.json"),
+            """
+            {
+              "mcpServers": {
+                "context7": {
+                  "command": "npx",
+                  "args": ["-y", "@upstash/context7-mcp"]
+                },
+                "github": {
+                  "command": "npx",
+                  "args": ["-y", "@modelcontextprotocol/server-github"]
+                },
+                "filesystem": {
+                  "command": "npx",
+                  "args": ["-y", "@modelcontextprotocol/server-filesystem", "C:\\Workspaces\\DemoApp"]
+                }
+              }
+            }
+            """,
+            utf8NoBom);
+
+        WriteText(
+            Path.Combine(paths.AppDataDir, "Code", "User", "mcp.json"),
+            """
+            {
+              "servers": {
+                "microsoft-learn": {
+                  "type": "http",
+                  "url": "https://learn.microsoft.com/api/mcp"
+                },
+                "playwright": {
+                  "type": "stdio",
+                  "command": "npx",
+                  "args": ["-y", "@playwright/mcp@latest"]
+                }
+              }
+            }
+            """,
+            utf8NoBom);
+
+        WriteText(
+            Path.Combine(paths.UserProfileDir, ".cursor", "mcp.json"),
+            """
+            {
+              "mcpServers": {
+                "context7": {
+                  "command": "npx",
+                  "args": ["-y", "@upstash/context7-mcp"]
+                },
+                "playwright": {
+                  "command": "npx",
+                  "args": ["-y", "@playwright/mcp@latest"]
+                }
+              }
+            }
+            """,
+            utf8NoBom);
+
+        // Synthetic cross-agent SKILL.md library with provenance metadata
+        void WriteShowcaseSkill(
+            string targetRoot,
+            string skillId,
+            string sourceRepo,
+            string relPath,
+            string skillMd,
+            string? pluginName = null,
+            bool simulateUpstreamUpdate = false)
+        {
+            string skillDir = TestPathsScope.WriteSkill(targetRoot, skillId, skillMd);
+            byte[] bytes = utf8NoBom.GetBytes(skillMd);
+            string localSha = GitHubSkillsRegistryService.ComputeGitBlobSha1Lf(bytes);
+            string upstreamSha = simulateUpstreamUpdate ? new string('b', 40) : localSha;
+            var provenance = new AurequoSkillMetadata
+            {
+                SourceHost = SkillSourceHost.GitHub,
+                SkillId = skillId,
+                SourceRepo = sourceRepo,
+                SourceUrl = $"https://github.com/{sourceRepo}",
+                PluginName = pluginName,
+                Branch = "main",
+                RelativePath = relPath,
+                SkillMdBlobSha = localSha,
+                FileBlobShas = new(StringComparer.OrdinalIgnoreCase) { ["SKILL.md"] = localSha },
+                InstalledAtUtc = FixtureTime
+            };
+            WriteText(
+                Path.Combine(skillDir, ".aurequo-skill.json"),
+                JsonSerializer.Serialize(provenance),
+                utf8NoBom);
+
+            string entryKey = $"{sourceRepo}:{skillId}";
+            if (!upstreamByKey.ContainsKey(entryKey))
+            {
+                upstreamByKey[entryKey] = new UpstreamSkillEntry
+                {
+                    SkillId = skillId,
+                    SourceHost = SkillSourceHost.GitHub,
+                    SourceUrl = $"https://github.com/{sourceRepo}",
+                    PluginName = pluginName,
+                    SourceRepo = sourceRepo,
+                    Branch = "main",
+                    RelativePath = relPath,
+                    SkillMdBlobSha = upstreamSha,
+                    Files = new[] { new UpstreamSkillFile("SKILL.md", upstreamSha, bytes.Length) }
+                };
+            }
+        }
+
+        string antigravitySkills = Path.Combine(paths.UserProfileDir, ".gemini", "config", "skills");
+        string codexSkills = Path.Combine(paths.UserProfileDir, ".codex", "skills");
+        string copilotSkills = Path.Combine(paths.UserProfileDir, ".copilot", "skills");
+        string claudeSkills = Path.Combine(paths.UserProfileDir, ".claude", "skills");
+        string cursorSkills = Path.Combine(paths.UserProfileDir, ".cursor", "skills");
+
+        const string winuiDesignMd =
+            """
+            ---
+            name: winui-design
+            description: Build Fluent 2 WinUI 3 interfaces with Mica backdrops, theme tokens, and accessible contrast.
+            license: MIT
+            ---
+
+            # WinUI 3 Fluent 2 Design Guidelines
+
+            Use native `Microsoft.UI.Reactor` primitives and system semantic theme brushes across **Light**, **Dark**, and **High Contrast** modes.
+
+            - Prefer `Theme.CardBackground`, `Theme.LayerFill`, and `Theme.SecondaryText` instead of hardcoded colors.
+            - Set meaningful `AutomationName` and `AutomationId` values on every interactive control.
+            - Preserve responsive spacing between navigation rail and list-detail panes.
+
+            ```csharp
+            Border(
+                VStack(8,
+                    BodyStrong("MCP Server Readiness"),
+                    Caption("Verified via HTTP health probe")
+                        .Foreground(Theme.SecondaryText)))
+            .Padding(16)
+            .CornerRadius(8)
+            .Background(Theme.CardBackground);
+            ```
+            """;
+
+        const string dotnetBestMd =
+            """
+            ---
+            name: dotnet-best-practices
+            description: Apply modern .NET 11 patterns, nullable reference types, and cancellation propagation.
+            ---
+
+            # .NET Best Practices
+
+            - Propagate `CancellationToken` through all async service and I/O calls.
+            - Keep file adapters deterministic and atomic when updating host configurations.
+            """;
+
+        const string csharpAsyncMd =
+            """
+            ---
+            name: csharp-async
+            description: Avoid sync-over-async deadlocks and marshal UI updates safely back to the DispatcherQueue.
+            ---
+
+            # C# Async Guidelines
+
+            - Never block on `Task.Result` or `.Wait()` on the UI thread.
+            - Marshal state notifications to `DispatcherQueue` cleanly.
+            """;
+
+        const string winuiTestingMd =
+            """
+            ---
+            name: winui-ui-testing
+            description: Write reliable WinUI 3 UI automation tests covering layout, themes, and keyboard navigation.
+            ---
+
+            # WinUI UI Testing
+
+            - Verify rendered layout alignment with `TransformToVisual`.
+            - Assert runtime Light/Dark and localization updates without restarting.
+            """;
+
+        const string storePublisherMd =
+            """
+            ---
+            name: microsoft-store-publisher
+            description: Prepare MSIX packaging, WACK validation, and Microsoft Partner Center Store submissions.
+            ---
+
+            # Microsoft Store Publisher
+
+            - Validate Package Identity, Publisher ID, and `runFullTrust` declaration before submission.
+            """;
+
+        foreach (string dir in new[] { antigravitySkills, copilotSkills, cursorSkills })
+            WriteShowcaseSkill(dir, "winui-design", "microsoft/winappCli", "skills/winui-design", winuiDesignMd, pluginName: "winapp");
+
+        foreach (string dir in new[] { antigravitySkills, codexSkills, claudeSkills })
+            WriteShowcaseSkill(dir, "dotnet-best-practices", "dotnet/skills", "skills/dotnet-best-practices", dotnetBestMd, simulateUpstreamUpdate: true);
+
+        foreach (string dir in new[] { antigravitySkills, copilotSkills })
+            WriteShowcaseSkill(dir, "csharp-async", "dotnet/skills", "skills/csharp-async", csharpAsyncMd);
+
+        foreach (string dir in new[] { antigravitySkills, codexSkills })
+            WriteShowcaseSkill(dir, "winui-ui-testing", "microsoft/winappCli", "skills/winui-ui-testing", winuiTestingMd, pluginName: "winapp");
+
+        foreach (string dir in new[] { antigravitySkills, claudeSkills })
+            WriteShowcaseSkill(dir, "microsoft-store-publisher", "microsoft/winappCli", "skills/microsoft-store-publisher", storePublisherMd);
+
+        return (paths, new StubGitHubSkillsRegistryService(upstreamByKey.Values));
     }
 
     private sealed class FixtureClock : TimeProvider { public override DateTimeOffset GetUtcNow() => FixtureTime; }

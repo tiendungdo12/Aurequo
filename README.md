@@ -26,6 +26,18 @@ Aurequo replaces scattered JSON, TOML, and `.skills` folder edits with one cohes
 
 ---
 
+## Screenshots
+
+| MCP Servers (Light / Mica) | Agent Skills & `SKILL.md` Inspector (Dark) |
+| --- | --- |
+| ![MCP Servers Management](assets/screenshots/mcp-servers.png) | ![Agent Skills Hub](assets/screenshots/agent-skills.png) |
+
+| Seasonal Holiday Theme - Christmas (Dark) | System Tray Quick Switcher (Acrylic) |
+| --- | --- |
+| ![Seasonal Holiday Theme](assets/screenshots/settings-seasonal.png) | ![Tray Quick Switcher](assets/screenshots/tray-quick-switcher.png) |
+
+---
+
 ## Key Features
 
 ### Unified MCP Server Management
