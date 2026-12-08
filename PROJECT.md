@@ -1,4 +1,4 @@
-# Aurequo — MCP Servers & Agent Skills Hub
+# Aurequo - MCP Servers & Agent Skills Hub
 
 Updated 2026-11-30. Aurequo is a local-first Windows utility for managing MCP server configurations and installed Agent Skills across AI coding agents and workspaces.
 

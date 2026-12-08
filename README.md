@@ -1,4 +1,4 @@
-# Aurequo — MCP Servers & Agent Skills Hub
+# Aurequo - MCP Servers & Agent Skills Hub
 
 > **A local-first native Windows 11 desktop hub for managing MCP server configurations and `SKILL.md` Agent Skills across every AI coding agent and project workspace.**
 
@@ -9,6 +9,20 @@
 [![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)](https://github.com/tiendungdo12/Aurequo/blob/main/LICENSE)
 
 Aurequo replaces scattered JSON, TOML, and `.skills` folder edits with one cohesive native Fluent 2 workspace. Inspect active MCP bindings, translate server definitions across JSON and TOML hosts, probe remote endpoints or local commands, check upstream npm/PyPI package updates, import and sync `SKILL.md` skills, and toggle everything effortlessly from the System Tray Quick Switcher.
+
+---
+
+## About
+
+| | |
+| --- | --- |
+| **Description** | Native Windows 11 hub for managing MCP servers and Agent Skills across AI coding agents |
+| **Author** | [tiendungdo12](https://github.com/tiendungdo12) |
+| **Platform** | Windows 11 x64, WinUI 3, .NET 11 |
+| **UI framework** | 100% C# `Microsoft.UI.Reactor` (no app-authored XAML) |
+| **Languages** | English, Tiếng Việt |
+| **Topics** | `mcp` `model-context-protocol` `agent-skills` `winui3` `windows` `claude-code` `codex` `cursor` `copilot` |
+| **License** | [MIT](LICENSE) |
 
 ---
 
@@ -49,8 +63,8 @@ Aurequo replaces scattered JSON, TOML, and `.skills` folder edits with one cohes
 | **Claude Code** | `%USERPROFILE%\.claude.json` | `%USERPROFILE%\.claude\skills` |
 | **VS Code** | `%APPDATA%\Code\User\mcp.json` | `.github/skills` *(workspace)* |
 | **Cursor** | `%USERPROFILE%\.cursor\mcp.json` | `%USERPROFILE%\.cursor\skills` |
-| **Claude Desktop** | `%APPDATA%\Claude\claude_desktop_config.json` | — |
-| **Universal Agents** | — | `%USERPROFILE%\.agents\skills` |
+| **Claude Desktop** | `%APPDATA%\Claude\claude_desktop_config.json` | - |
+| **Universal Agents** | - | `%USERPROFILE%\.agents\skills` |
 | **Workspaces** | `.mcp.json`, `.vscode/mcp.json`, `.cursor/mcp.json` | `.agents/skills`, `.github/skills`, `.cursor/skills`, `.codex/skills`, `.claude/skills` |
 
 ---
@@ -99,9 +113,9 @@ Aurequo exposes single-instance IPC and diagnostic command-line flags via `Aureq
 
 Included PowerShell automation scripts under `scripts/`:
 
-- `scripts\Build-Release.ps1` — Builds `Aurequo.sln` in `Release|x64` (`-m:1`) and shuts down MSBuild build servers.
-- `scripts\Test-AurequoUi.ps1` — Builds `Aurequo.App.Tests` in `Release|x64` and runs the WinUI 3 automated UI test suite (supports `-NoBuild` and `-Filter`).
-- `scripts\Measure-AurequoPerf.ps1` — Benchmarks startup time, idle working set memory, 600-skill scan latency, and UI tests.
+- `scripts\Build-Release.ps1` - Builds `Aurequo.sln` in `Release|x64` (`-m:1`) and shuts down MSBuild build servers.
+- `scripts\Test-AurequoUi.ps1` - Builds `Aurequo.App.Tests` in `Release|x64` and runs the WinUI 3 automated UI test suite (supports `-NoBuild` and `-Filter`).
+- `scripts\Measure-AurequoPerf.ps1` - Benchmarks startup time, idle working set memory, 600-skill scan latency, and UI tests.
 
 ---
 
@@ -123,10 +137,10 @@ powershell -ExecutionPolicy Bypass -File scripts\Test-AurequoUi.ps1
 
 Aurequo is built in **100% pure C# `Microsoft.UI.Reactor`** (component-based MVU over native WinUI 3, with zero app-authored XAML or WebView containers):
 
-- `src/Aurequo.Core` — Platform-clean MCP/Skills discovery, JSON/TOML adapters, update & health checkers, safety guards, GitHub/GitLab providers, Credential Manager wrapper, and EN/VI localization catalogs.
-- `src/Aurequo.App` — Pure Reactor UI shell, themed backdrop/accent engine, GPU Composition seasonal ambient overlays, System Tray controller/quick switcher, and toast notification coordinator.
-- `tests/Aurequo.Core.Tests` — Unit, security, adapter, and localization parity tests.
-- `tests/Aurequo.App.Tests` — In-process WinUI/MSTest UI & E2E layout/contrast/theme tests.
+- `src/Aurequo.Core` - Platform-clean MCP/Skills discovery, JSON/TOML adapters, update & health checkers, safety guards, GitHub/GitLab providers, Credential Manager wrapper, and EN/VI localization catalogs.
+- `src/Aurequo.App` - Pure Reactor UI shell, themed backdrop/accent engine, GPU Composition seasonal ambient overlays, System Tray controller/quick switcher, and toast notification coordinator.
+- `tests/Aurequo.Core.Tests` - Unit, security, adapter, and localization parity tests.
+- `tests/Aurequo.App.Tests` - In-process WinUI/MSTest UI & E2E layout/contrast/theme tests.
 
 ---
 
