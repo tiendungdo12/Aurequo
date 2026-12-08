@@ -1,0 +1,11 @@
+global using System;
+global using System.Collections.Generic;
+global using System.Linq;
+global using System.Threading;
+global using System.Threading.Tasks;
+global using Microsoft.UI.Reactor;
+global using Microsoft.UI.Reactor.Core;
+global using static Microsoft.UI.Reactor.Factories;
+global using static Aurequo.App.RenderConditionals;
+global using Aurequo.App.Styling;
+global using Theme = Microsoft.UI.Reactor.Core.Theme;

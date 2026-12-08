@@ -1,0 +1,86 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows10.0.22621.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>Aurequo.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
+    <Platforms>x64</Platforms>
+    <Platform>x64</Platform>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <WindowsAppSDKWinUIIncludesWebView2>false</WindowsAppSDKWinUIIncludesWebView2>
+    <SatelliteResourceLanguages>en;vi</SatelliteResourceLanguages>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <TieredPGO>true</TieredPGO>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>preview</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Truncate bloat: only include WinUI and minimal Runtime, dropping AI, ML, Search, and Widgets -->
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.2.251219" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer" Version="0.7.1" PrivateAssets="all">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <!-- Satisfy Toolkit's legacy dependency without importing its old runtime/build assets.
+         WinUI/runtime are supplied by the explicit split 2.6.5 packages above. -->
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250108002" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.6.5" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.6.5" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3719.77" ExcludeAssets="runtime;native" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.4654" />
+    <PackageReference Include="Microsoft.UI.Reactor" Version="0.1.0-preview.18" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <PackageReference Include="Microsoft.UI.Reactor.Devtools" Version="0.1.0-preview.18" />
+    <RuntimeHostConfigurationOption Include="Reactor.DevtoolsSupport" Value="true" Trim="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Aurequo.Core\Aurequo.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Aurequo.App.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="aurequo.cmd">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <Content Include="Assets\AppIcon.ico">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Icons\*.svg">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <Target Name="GeneratePackageBuildMetadata" BeforeTargets="GetAssemblyAttributes">
+    <ItemGroup>
+      <AssemblyMetadata Include="Microsoft.UI.Reactor.Version"
+                        Value="@(PackageReference->WithMetadataValue('Identity', 'Microsoft.UI.Reactor')->Metadata('Version'))" />
+      <AssemblyMetadata Include="WindowsAppSDK.Version"
+                        Value="@(PackageReference->WithMetadataValue('Identity', 'Microsoft.WindowsAppSDK.WinUI')->Metadata('Version'))" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Prune legacy output directories left over from historical builds -->
+  <Target Name="CleanLegacyBinDirectories" BeforeTargets="BeforeBuild">
+    <ItemGroup>
+      <LegacyBinDirs Include="$(MSBuildProjectDirectory)\bin\Debug" />
+      <LegacyBinDirs Include="$(MSBuildProjectDirectory)\bin\Release" />
+      <LegacyBinDirs Include="$(MSBuildProjectDirectory)\bin\x86" />
+    </ItemGroup>
+    <RemoveDir Directories="@(LegacyBinDirs)" Condition="Exists('%(LegacyBinDirs.Identity)')" />
+  </Target>
+</Project>

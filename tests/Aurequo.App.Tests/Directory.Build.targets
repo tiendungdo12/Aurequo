@@ -1,0 +1,3 @@
+<Project>
+  <!-- The solution opts into native Microsoft.Testing.Platform through global.json. -->
+</Project>

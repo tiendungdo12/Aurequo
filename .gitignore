@@ -1,0 +1,30 @@
+# Build outputs
+bin/
+obj/
+*.nupkg
+*.snupkg
+
+# IDE & user-local files
+.vs/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Test, diagnostic, and backup outputs
+TestResults/
+artifacts/
+*.trx
+*.dmp
+*.log
+*.bak
+*.aurequo.bak
+
+# Local agent tooling, internal planning docs, and recordings
+.agents/
+.junie/
+.workbuddy-ai/
+docs/
+REDESIGN_PLAN.md
+*.mp4
