@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build & Core Tests (Windows x64)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Run Aurequo.Core.Tests
+        run: dotnet test tests/Aurequo.Core.Tests/Aurequo.Core.Tests.csproj -c Release -p:Platform=x64 --nologo
+
+      - name: Build Aurequo.App (Unpackaged Release x64)
+        run: dotnet build src/Aurequo.App/Aurequo.App.csproj -c Release -p:Platform=x64 -p:WindowsPackageType=None -p:TargetLatestRuntimePatch=false --nologo

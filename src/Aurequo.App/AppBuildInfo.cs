@@ -1,5 +1,7 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
+using Aurequo.App.Shell;
+using Aurequo.Core.Services;
 
 namespace Aurequo.App;
 
@@ -22,8 +24,16 @@ public static class AppBuildInfo
         var arch => arch.ToString()
     };
     public const string GitHubRepoUrl = "https://github.com/tiendungdo12/Aurequo";
+    public const string ReleasesUrl = AppUpdateService.DefaultReleasesPageUrl;
     public const string ReportIssueUrl = "https://github.com/tiendungdo12/Aurequo/issues";
     public const string LicenseUrl = "https://github.com/tiendungdo12/Aurequo/blob/main/LICENSE";
+    public const string MicrosoftStoreUri = AppUpdateService.DefaultMicrosoftStoreUri;
+    public const string MicrosoftStoreWebUrl = AppUpdateService.DefaultMicrosoftStoreWebUrl;
+
+    public static AppDistributionChannel DistributionChannel =>
+        PackageIdentityHelper.HasPackageIdentity
+            ? AppDistributionChannel.MicrosoftStore
+            : AppDistributionChannel.Standalone;
 
     private static string ResolveAppVersion(string fallback)
     {

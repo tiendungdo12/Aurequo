@@ -52,6 +52,9 @@ internal static class StringsViVn
         ["Shell.Notifications.Delete"] = "Xóa",
         ["Shell.Notifications.SelectedCount"] = "Đã chọn {0}",
         ["Shell.Notifications.ReadBadge"] = "Đã đọc",
+        ["Shell.Notifications.AppUpdateTitle"] = "Đã có Aurequo {0}",
+        ["Shell.Notifications.AppUpdateStoreDesc"] = "Đã có phiên bản mới. Mở Cài đặt hoặc Microsoft Store để cập nhật.",
+        ["Shell.Notifications.AppUpdateGitHubDesc"] = "Đã có bản phát hành mới trên GitHub Releases. Mở Cài đặt để xem và tải về.",
 
         // Common / Shared
         ["Common.Cancel"] = "Hủy",
@@ -147,6 +150,8 @@ internal static class StringsViVn
         ["Settings.StartInTray.Desc"] = "Giữ cửa sổ chính ẩn ở khay hệ thống khi khởi chạy.",
         ["Settings.Notifications.Title"] = "Thông báo cập nhật",
         ["Settings.Notifications.Desc"] = "Hiện thông báo Windows khi có bản cập nhật mới cho MCP server hoặc Agent Skill.",
+        ["Settings.AppUpdates.AutoCheckTitle"] = "Kiểm tra bản cập nhật ứng dụng",
+        ["Settings.AppUpdates.AutoCheckDesc"] = "Tự động kiểm tra phiên bản Aurequo mới ở chế độ nền khi khởi động.",
 
         ["Settings.Workspaces.Header"] = "Thư mục dự án (Workspace)",
         ["Settings.Workspaces.Desc"] = "Các thư mục dự án được quét để tìm cấu hình MCP và Agent Skills.",
@@ -207,6 +212,18 @@ internal static class StringsViVn
         ["Settings.About.LicenseTitle"] = "Giấy phép MIT",
         ["Settings.About.LicenseDesc"] = "Giấy phép phần mềm mã nguồn mở miễn phí.",
         ["Settings.About.OpenInBrowser"] = "Mở trong trình duyệt",
+        ["Settings.About.ChannelTitle"] = "Kênh phát hành",
+        ["Settings.About.ChannelStore"] = "Microsoft Store (MSIX)",
+        ["Settings.About.ChannelStandalone"] = "GitHub Releases / Độc lập",
+        ["Settings.Updates.Header"] = "Cập nhật ứng dụng",
+        ["Settings.Updates.CheckNow"] = "Kiểm tra cập nhật",
+        ["Settings.Updates.Checking"] = "Đang kiểm tra cập nhật…",
+        ["Settings.Updates.CurrentDesc"] = "Phiên bản {0} · Kênh: {1}",
+        ["Settings.Updates.UpToDate"] = "Aurequo đang ở bản mới nhất ({0}) · {1}",
+        ["Settings.Updates.Available"] = "Đã có phiên bản {0} (đang cài: {1}) · {2}",
+        ["Settings.Updates.Error"] = "Không thể kiểm tra cập nhật: {0}",
+        ["Settings.Updates.OpenStore"] = "Mở Microsoft Store",
+        ["Settings.Updates.OpenGitHub"] = "Tải bản cập nhật",
 
         // Shared Filter & Labels
         ["Filter.Target"] = "Đích (Agent)",
@@ -610,6 +627,10 @@ internal static class StringsViVn
         ["Toast.MissingSource.Many"] = "{0} Agent Skill không còn trên nguồn",
         ["Toast.MissingSource.Body"] = "{0}. Vui lòng kiểm tra trang Agent Skills.",
         ["Toast.MissingSource.BodyMore"] = "{0} và nhiều skill khác. Vui lòng kiểm tra trang Agent Skills.",
-        ["Toast.MissingSource.Button"] = "Kiểm tra Agent Skills"
+        ["Toast.MissingSource.Button"] = "Kiểm tra Agent Skills",
+        ["Toast.AppUpdate.Title"] = "Đã có Aurequo {0}",
+        ["Toast.AppUpdate.StoreBody"] = "Đã có phiên bản mới. Mở Cài đặt hoặc Microsoft Store để cập nhật.",
+        ["Toast.AppUpdate.GitHubBody"] = "Đã có bản phát hành mới đã ký chữ ký số trên GitHub Releases.",
+        ["Toast.AppUpdate.Button"] = "Xem cập nhật"
     };
 }

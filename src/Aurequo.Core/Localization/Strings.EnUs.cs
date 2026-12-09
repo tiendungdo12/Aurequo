@@ -52,6 +52,9 @@ internal static class StringsEnUs
         ["Shell.Notifications.Delete"] = "Delete",
         ["Shell.Notifications.SelectedCount"] = "{0} selected",
         ["Shell.Notifications.ReadBadge"] = "Read",
+        ["Shell.Notifications.AppUpdateTitle"] = "Aurequo {0} is available",
+        ["Shell.Notifications.AppUpdateStoreDesc"] = "A newer release is available. Open Settings or Microsoft Store to update.",
+        ["Shell.Notifications.AppUpdateGitHubDesc"] = "A newer GitHub Release is available. Open Settings to review or download.",
 
         // Common / Shared
         ["Common.Cancel"] = "Cancel",
@@ -147,6 +150,8 @@ internal static class StringsEnUs
         ["Settings.StartInTray.Desc"] = "Keep the main window hidden at startup.",
         ["Settings.Notifications.Title"] = "Update notifications",
         ["Settings.Notifications.Desc"] = "Show Windows toast alerts when MCP server or Agent Skill updates are available.",
+        ["Settings.AppUpdates.AutoCheckTitle"] = "Check for Aurequo app updates",
+        ["Settings.AppUpdates.AutoCheckDesc"] = "Check for new Aurequo releases in the background on startup.",
 
         ["Settings.Workspaces.Header"] = "Workspace folders",
         ["Settings.Workspaces.Desc"] = "Project folders scanned for workspace MCP configs and Agent Skills.",
@@ -207,6 +212,18 @@ internal static class StringsEnUs
         ["Settings.About.LicenseTitle"] = "MIT License",
         ["Settings.About.LicenseDesc"] = "Free and open-source software license.",
         ["Settings.About.OpenInBrowser"] = "Open in browser",
+        ["Settings.About.ChannelTitle"] = "Distribution channel",
+        ["Settings.About.ChannelStore"] = "Microsoft Store (MSIX)",
+        ["Settings.About.ChannelStandalone"] = "GitHub Releases / Standalone",
+        ["Settings.Updates.Header"] = "App updates",
+        ["Settings.Updates.CheckNow"] = "Check for updates",
+        ["Settings.Updates.Checking"] = "Checking for updates…",
+        ["Settings.Updates.CurrentDesc"] = "Version {0} · Channel: {1}",
+        ["Settings.Updates.UpToDate"] = "Aurequo is up to date ({0}) · {1}",
+        ["Settings.Updates.Available"] = "Version {0} is available (installed: {1}) · {2}",
+        ["Settings.Updates.Error"] = "Could not check for updates: {0}",
+        ["Settings.Updates.OpenStore"] = "Open Microsoft Store",
+        ["Settings.Updates.OpenGitHub"] = "Download update",
 
         // Shared Filter & Labels
         ["Filter.Target"] = "Target",
@@ -610,6 +627,10 @@ internal static class StringsEnUs
         ["Toast.MissingSource.Many"] = "{0} Agent Skills are missing from their sources",
         ["Toast.MissingSource.Body"] = "{0}. Review the Skills page.",
         ["Toast.MissingSource.BodyMore"] = "{0} and more. Review the Skills page.",
-        ["Toast.MissingSource.Button"] = "Review Agent Skills"
+        ["Toast.MissingSource.Button"] = "Review Agent Skills",
+        ["Toast.AppUpdate.Title"] = "Aurequo {0} is available",
+        ["Toast.AppUpdate.StoreBody"] = "A newer release is out. Open Settings or Microsoft Store to update.",
+        ["Toast.AppUpdate.GitHubBody"] = "A newer signed release is available on GitHub Releases.",
+        ["Toast.AppUpdate.Button"] = "View update"
     };
 }

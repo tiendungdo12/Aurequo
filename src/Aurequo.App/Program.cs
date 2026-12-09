@@ -720,6 +720,27 @@ internal static class Program
                         {
                             LogDiag($"[WARN] Initial MCP update check failed: {ex.Message}");
                         }
+
+                        if (settingsService.Current.EnableAppUpdateChecks && !ipcCts.IsCancellationRequested)
+                        {
+                            try
+                            {
+                                await Task.Delay(TimeSpan.FromSeconds(3), ipcCts.Token).ConfigureAwait(false);
+                                var appUpdateService = new AppUpdateService();
+                                string? githubPat = Aurequo.Core.Security.Win32CredentialStore.ReadGitHubSkillsPat();
+                                AppUpdateCheckResult appUpdateResult = await appUpdateService
+                                    .CheckForUpdateAsync(AppBuildInfo.AppVersion, githubPat, ipcCts.Token)
+                                    .ConfigureAwait(false);
+                                store.SetAppUpdateState(isChecking: false, appUpdateResult);
+                            }
+                            catch (OperationCanceledException) when (ipcCts.IsCancellationRequested)
+                            {
+                            }
+                            catch (Exception ex)
+                            {
+                                LogDiag($"[WARN] Initial app update check failed: {ex.Message}");
+                            }
+                        }
                     }, ipcCts.Token);
 
                     if (launchOptions.RescanNow)

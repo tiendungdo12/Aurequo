@@ -363,6 +363,11 @@ public sealed record AppSettings
     public bool EnableUpdateNotifications => EnableSkillUpdateNotifications;
 
     /// <summary>
+    /// Whether Aurequo automatically checks for new application releases in the background on startup.
+    /// </summary>
+    public bool EnableAppUpdateChecks { get; init; } = true;
+
+    /// <summary>
     /// UI display language setting: "system" (Follow System), "en-US" (English US), or "vi-VN" (Tiếng Việt).
     /// </summary>
     public string Language { get; init; } = "system";

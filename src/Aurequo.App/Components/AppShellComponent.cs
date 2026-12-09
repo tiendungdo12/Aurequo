@@ -5,6 +5,7 @@ using Aurequo.App.State;
 using Aurequo.App.Styling;
 using Aurequo.Core.Mcp;
 using Aurequo.Core.Models;
+using Aurequo.Core.Services;
 using Aurequo.Core.Skills;
 using Microsoft.UI.Reactor;
 using Microsoft.UI.Reactor.Hooks;
@@ -45,7 +46,8 @@ public class AppShellComponent : AurequoThemedComponent
         SkillsScanResult? SkillsInventory,
         IReadOnlyDictionary<string, McpUpdateCheckResult>? McpUpdateResults,
         IReadOnlySet<string>? ReadNotificationIds,
-        IReadOnlySet<string>? DismissedNotificationIds);
+        IReadOnlySet<string>? DismissedNotificationIds,
+        AppUpdateCheckResult? AppUpdateResult);
 
     private sealed record NotificationEntry(
         string Id,
@@ -105,7 +107,8 @@ public class AppShellComponent : AurequoThemedComponent
             s.SkillsInventory,
             s.McpUpdateResults,
             s.ReadNotificationIds,
-            s.DismissedNotificationIds);
+            s.DismissedNotificationIds,
+            s.AppUpdateResult);
     }
 
     public override Element Render()
@@ -291,11 +294,18 @@ public class AppShellComponent : AurequoThemedComponent
             nav.Navigate(AppRoute.Mcp);
         }
 
+        void OpenSettingsNotification()
+        {
+            setNotificationsOpen(false);
+            nav.Navigate(AppRoute.Settings);
+        }
+
         List<NotificationEntry> allNotificationEntries = BuildNotificationEntries(
             lang,
             state,
             OpenSkillNotification,
-            OpenMcpNotification);
+            OpenMcpNotification,
+            OpenSettingsNotification);
 
         IReadOnlySet<string> dismissedIds = state.DismissedNotificationIds ?? EmptyNotifIds;
         IReadOnlySet<string> readIds = state.ReadNotificationIds ?? EmptyNotifIds;
@@ -692,9 +702,27 @@ public class AppShellComponent : AurequoThemedComponent
         string lang,
         ShellSlice state,
         Action<string?> onOpenSkill,
-        Action<string?> onOpenMcp)
+        Action<string?> onOpenMcp,
+        Action? onOpenSettings = null)
     {
         var entries = new List<NotificationEntry>();
+
+        if (state.AppUpdateResult is { Status: AppUpdateStatus.UpdateAvailable, LatestVersion: { Length: > 0 } latestAppVersion })
+        {
+            string descKey = AppBuildInfo.DistributionChannel == AppDistributionChannel.MicrosoftStore
+                ? "Shell.Notifications.AppUpdateStoreDesc"
+                : "Shell.Notifications.AppUpdateGitHubDesc";
+            entries.Add(new NotificationEntry(
+                Id: $"app-update:{latestAppVersion}",
+                RowAutomationId: "Shell_Notif_AppUpdate",
+                IconGlyph: FluentIcons.Download,
+                Tone: BadgeTone.Accent,
+                Title: AppStrings.Format(lang, "Shell.Notifications.AppUpdateTitle", latestAppVersion),
+                Description: AppStrings.Get(lang, descKey),
+                BadgeLabel: latestAppVersion,
+                CountWeight: 1,
+                OnOpen: () => onOpenSettings?.Invoke()));
+        }
 
         if (state.SkillsInventory is { Skills.Count: > 0 } skillsInv)
         {

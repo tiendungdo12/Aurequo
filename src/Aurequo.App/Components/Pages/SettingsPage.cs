@@ -25,6 +25,11 @@ namespace Aurequo.App.Components.Pages;
 /// <summary>Gallery-style settings using native Toolkit controls through generated Reactor wrappers.</summary>
 public class SettingsPage : Component
 {
+    private sealed record SettingsSlice(
+        AppSettings Settings,
+        AppUpdateCheckResult? AppUpdateResult,
+        bool IsCheckingAppUpdate);
+
     private sealed record SettingsFeedback(bool IsSuccess, Func<string, string> ResolveTitle, Func<string, string> ResolveMessage);
     private sealed record WorkspaceFolderProbe(
         bool DefaultInstallExists,
@@ -77,8 +82,11 @@ public class SettingsPage : Component
     private readonly Func<string?> _readGitLabToken;
     private readonly Func<string, bool> _saveGitLabToken;
     private readonly Func<bool> _deleteGitLabToken;
+    private readonly Func<CancellationToken, Task<AppUpdateCheckResult>> _checkAppUpdatesAsync;
+    private readonly Action<string> _openExternalUrl;
+    private readonly AppDistributionChannel? _distributionChannelOverride;
 
-    public SettingsPage() : this(null, null, null, null, null, null, null, null, null, null, null) { }
+    public SettingsPage() : this(null, null, null, null, null, null, null, null, null, null, null, null, null, null) { }
 
     public SettingsPage(
         AppStore? store,
@@ -91,7 +99,10 @@ public class SettingsPage : Component
         Func<bool>? deleteGitHubPat = null,
         Func<string?>? readGitLabToken = null,
         Func<string, bool>? saveGitLabToken = null,
-        Func<bool>? deleteGitLabToken = null)
+        Func<bool>? deleteGitLabToken = null,
+        Func<CancellationToken, Task<AppUpdateCheckResult>>? checkAppUpdatesAsync = null,
+        Action<string>? openExternalUrl = null,
+        AppDistributionChannel? distributionChannelOverride = null)
     {
         _store = store ?? AppStore.Current;
         _setStartup = setStartup ?? (enabled =>
@@ -121,13 +132,27 @@ public class SettingsPage : Component
         _readGitLabToken = readGitLabToken ?? Win32CredentialStore.ReadGitLabSkillsToken;
         _saveGitLabToken = saveGitLabToken ?? Win32CredentialStore.SaveGitLabSkillsToken;
         _deleteGitLabToken = deleteGitLabToken ?? Win32CredentialStore.DeleteGitLabSkillsToken;
+        _checkAppUpdatesAsync = checkAppUpdatesAsync ?? (ct => new AppUpdateService().CheckForUpdateAsync(
+            AppBuildInfo.AppVersion,
+            (_readGitHubPat ?? Win32CredentialStore.ReadGitHubSkillsPat)(),
+            ct));
+        _openExternalUrl = openExternalUrl ?? LaunchExternalUrl;
+        _distributionChannelOverride = distributionChannelOverride;
     }
 
-    private AppSettings ReadSettingsSlice() => _store.GetSnapshot().Settings;
+    private SettingsSlice ReadSettingsSlice()
+    {
+        AppState snapshot = _store.GetSnapshot();
+        return new SettingsSlice(snapshot.Settings, snapshot.AppUpdateResult, snapshot.IsCheckingAppUpdate);
+    }
 
     public override Element Render()
     {
-        var settings = UseExternalStore(_store.Subscribe, ReadSettingsSlice);
+        var slice = UseExternalStore(_store.Subscribe, ReadSettingsSlice);
+        AppSettings settings = slice.Settings;
+        AppUpdateCheckResult? appUpdateResult = slice.AppUpdateResult;
+        bool isCheckingAppUpdate = slice.IsCheckingAppUpdate;
+        AppDistributionChannel channel = _distributionChannelOverride ?? AppBuildInfo.DistributionChannel;
         string lang = settings.Language;
         string L(string key) => AppStrings.Get(lang, key);
         string Lf(string key, params object?[] args) => AppStrings.Format(lang, key, args);
@@ -266,23 +291,7 @@ public class SettingsPage : Component
         ];
         int defaultInstallTargetIndex = Math.Max(0, Array.IndexOf(installTargets, settings.DefaultSkillInstallTarget));
 
-        static void LaunchUrl(string url)
-        {
-            try
-            {
-                _ = Windows.System.Launcher.LaunchUriAsync(new Uri(url));
-            }
-            catch
-            {
-                try
-                {
-                    Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-                }
-                catch
-                {
-                }
-            }
-        }
+        static void LaunchUrl(string url) => LaunchExternalUrl(url);
 
         Element ActionCard(string title, string description, string icon, string url, string id) =>
             SettingsCard(
@@ -1039,6 +1048,81 @@ public class SettingsPage : Component
                 "Setting_SeasonalTheme");
         }
 
+        async Task CheckForAppUpdatesAsync()
+        {
+            if (isCheckingAppUpdate)
+            {
+                return;
+            }
+
+            _store.SetAppUpdateState(isChecking: true);
+            try
+            {
+                AppUpdateCheckResult result = await _checkAppUpdatesAsync(CancellationToken.None);
+                _store.SetAppUpdateState(isChecking: false, result);
+            }
+            catch (Exception ex)
+            {
+                _store.SetAppUpdateState(
+                    isChecking: false,
+                    new AppUpdateCheckResult(
+                        AppUpdateStatus.Error,
+                        AppBuildInfo.AppVersion,
+                        ReleaseUrl: AppBuildInfo.ReleasesUrl,
+                        CheckedAt: DateTimeOffset.UtcNow,
+                        ErrorMessage: ex.Message));
+            }
+        }
+
+        Element RenderAppUpdateCard()
+        {
+            string channelLabel = channel == AppDistributionChannel.MicrosoftStore
+                ? L("Settings.About.ChannelStore")
+                : L("Settings.About.ChannelStandalone");
+
+            string statusDesc = isCheckingAppUpdate
+                ? L("Settings.Updates.Checking")
+                : appUpdateResult?.Status switch
+                {
+                    AppUpdateStatus.UpdateAvailable when !string.IsNullOrWhiteSpace(appUpdateResult.LatestVersion) =>
+                        Lf("Settings.Updates.Available", appUpdateResult.LatestVersion, AppBuildInfo.AppVersion, channelLabel),
+                    AppUpdateStatus.UpToDate =>
+                        Lf("Settings.Updates.UpToDate", AppBuildInfo.AppVersion, channelLabel),
+                    AppUpdateStatus.Error =>
+                        Lf("Settings.Updates.Error", appUpdateResult.ErrorMessage ?? L("Common.NotSet")),
+                    _ => Lf("Settings.Updates.CurrentDesc", AppBuildInfo.AppVersion, channelLabel)
+                };
+
+            Element? actionBtn = appUpdateResult is { Status: AppUpdateStatus.UpdateAvailable }
+                ? Button(
+                        channel == AppDistributionChannel.MicrosoftStore
+                            ? L("Settings.Updates.OpenStore")
+                            : L("Settings.Updates.OpenGitHub"),
+                        () => _openExternalUrl(AppUpdateService.ResolveActionUrl(appUpdateResult, channel)))
+                    .AccentButton()
+                    .AutomationId("Setting_AppUpdates_Action")
+                : null;
+
+            Element checkBtn = Button(
+                    isCheckingAppUpdate ? L("Settings.Updates.Checking") : L("Settings.Updates.CheckNow"),
+                    () => _ = CheckForAppUpdatesAsync())
+                .IsEnabled(!isCheckingAppUpdate)
+                .AutomationId("Setting_AppUpdates_CheckButton")
+                .AutomationName(L("Settings.Updates.CheckNow"));
+
+            Element trailing = actionBtn is not null
+                ? HStack(8, actionBtn, checkBtn).VAlign(VerticalAlignment.Center)
+                : checkBtn;
+
+            return SettingsCard(
+                header: L("Settings.Updates.Header"),
+                description: statusDesc,
+                headerIcon: Icon(FontIcon(FluentIcons.Download)),
+                content: trailing)
+                .AutomationId("Setting_AppUpdates_Card")
+                .HAlign(HorizontalAlignment.Stretch);
+        }
+
         bool isSeasonalThemeEnabled = !string.Equals(
             SeasonalThemeResolver.NormalizeSetting(settings.SeasonalTheme),
             SeasonalThemeResolver.NoneMode,
@@ -1149,7 +1233,9 @@ public class SettingsPage : Component
                     Row(L("Settings.StartInTray.Title"), L("Settings.StartInTray.Desc"), FluentIcons.Pin,
                         ToggleSwitch(settings.StartMinimized, value => _store.UpdateSettings(s => s with { StartMinimized = value }), L("Common.On"), L("Common.Off")), "Setting_StartMinimized"),
                     Row(L("Settings.Notifications.Title"), L("Settings.Notifications.Desc"), FluentIcons.Notification,
-                        ToggleSwitch(settings.EnableSkillUpdateNotifications, value => _store.UpdateSettings(s => s with { EnableSkillUpdateNotifications = value }), L("Common.On"), L("Common.Off")), "Setting_SkillUpdateNotifications")),
+                        ToggleSwitch(settings.EnableSkillUpdateNotifications, value => _store.UpdateSettings(s => s with { EnableSkillUpdateNotifications = value }), L("Common.On"), L("Common.Off")), "Setting_SkillUpdateNotifications"),
+                    Row(L("Settings.AppUpdates.AutoCheckTitle"), L("Settings.AppUpdates.AutoCheckDesc"), FluentIcons.Download,
+                        ToggleSwitch(settings.EnableAppUpdateChecks, value => _store.UpdateSettings(s => s with { EnableAppUpdateChecks = value }), L("Common.On"), L("Common.Off")), "Setting_AppUpdateChecks")),
                 RenderWorkspacesAndExtensionsSection(),
                 removeWorkspaceDialog,
                 accentColorDialog,
@@ -1182,7 +1268,17 @@ public class SettingsPage : Component
                                 header: L("Settings.About.OsArchTitle"),
                                 description: AppBuildInfo.OsVersion,
                                 content: AurequoTokens.FluentBadge(AppBuildInfo.Architecture)
-                            ).AutomationId("About_OsArch")
+                            ).AutomationId("About_OsArch"),
+
+                            SettingsCard(
+                                header: L("Settings.About.ChannelTitle"),
+                                description: AppBuildInfo.AppVersion,
+                                content: AurequoTokens.FluentBadge(
+                                    channel == AppDistributionChannel.MicrosoftStore
+                                        ? L("Settings.About.ChannelStore")
+                                        : L("Settings.About.ChannelStandalone"),
+                                    isAccent: channel == AppDistributionChannel.MicrosoftStore)
+                            ).AutomationId("About_Channel")
                         ]
                     ) with { IsExpanded = aboutExpanded })
                     .Set(exp =>
@@ -1222,6 +1318,7 @@ public class SettingsPage : Component
                         };
                     })
                     .AutomationId("AboutExpander"),
+                    RenderAppUpdateCard(),
                     ActionCard(L("Settings.About.RepoTitle"), L("Settings.About.RepoDesc"), FluentIcons.Code, AppBuildInfo.GitHubRepoUrl, "About_GitHubRepo"),
                     ActionCard(L("Settings.About.IssueTitle"), L("Settings.About.IssueDesc"), FluentIcons.Warning, AppBuildInfo.ReportIssueUrl, "About_ReportIssue"),
                     ActionCard(L("Settings.About.LicenseTitle"), L("Settings.About.LicenseDesc"), FluentIcons.Shield, AppBuildInfo.LicenseUrl, "About_License"))
@@ -1269,6 +1366,25 @@ public class SettingsPage : Component
         }
         catch
         {
+        }
+    }
+
+    private static void LaunchExternalUrl(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return;
+        try
+        {
+            _ = Windows.System.Launcher.LaunchUriAsync(new Uri(url));
+        }
+        catch
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            }
+            catch
+            {
+            }
         }
     }
 }

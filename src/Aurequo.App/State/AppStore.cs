@@ -29,7 +29,9 @@ public sealed record AppState(
     int McpUpdatesAvailableCount = 0,
     IReadOnlyDictionary<string, McpUpdateCheckResult>? McpUpdateResults = null,
     IReadOnlySet<string>? ReadNotificationIds = null,
-    IReadOnlySet<string>? DismissedNotificationIds = null
+    IReadOnlySet<string>? DismissedNotificationIds = null,
+    AppUpdateCheckResult? AppUpdateResult = null,
+    bool IsCheckingAppUpdate = false
 );
 
 /// <summary>
@@ -575,6 +577,32 @@ public class AppStore : IDisposable
             string? pending = _pendingSkillCatalogKey;
             _pendingSkillCatalogKey = null;
             return pending;
+        }
+    }
+
+    /// <summary>Updates application release check progress and result.</summary>
+    public void SetAppUpdateState(bool isChecking, AppUpdateCheckResult? result = null)
+    {
+        bool changed;
+        lock (_lock)
+        {
+            if (_disposed) return;
+            AppUpdateCheckResult? nextResult = result ?? _state.AppUpdateResult;
+            changed = _state.IsCheckingAppUpdate != isChecking
+                || !Equals(_state.AppUpdateResult, nextResult);
+            if (changed)
+            {
+                _state = _state with
+                {
+                    IsCheckingAppUpdate = isChecking,
+                    AppUpdateResult = nextResult
+                };
+            }
+        }
+
+        if (changed)
+        {
+            NotifyListeners();
         }
     }
 

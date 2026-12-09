@@ -127,6 +127,8 @@ Aurequo exposes single-instance IPC and diagnostic command-line flags via `Aureq
 Included PowerShell automation scripts under `scripts/`:
 
 - `scripts\Build-Release.ps1` - Builds `Aurequo.sln` in `Release|x64` (`-m:1`) and shuts down MSBuild build servers.
+- `scripts\Build-GitHubRelease.ps1` - Publishes unpackaged standalone builds (`Aurequo-v*-win-x64-portable.zip`, optional Inno Setup `.exe`, and `SHA256SUMS.txt`) for GitHub Releases without conflicting with the Microsoft Store package identity.
+- `scripts\Build-StoreMsix.ps1` - Packages the unsigned Microsoft Store MSIX (`Junn.Aurequo`).
 - `scripts\Test-AurequoUi.ps1` - Builds `Aurequo.App.Tests` in `Release|x64` and runs the WinUI 3 automated UI test suite (supports `-NoBuild` and `-Filter`).
 - `scripts\Measure-AurequoPerf.ps1` - Benchmarks startup time, idle working set memory, 600-skill scan latency, and UI tests.
 
@@ -162,6 +164,7 @@ Aurequo is built in **100% pure C# `Microsoft.UI.Reactor`** (component-based MVU
 - **100% Local-First:** All configuration scans, edits, and backups execute locally on your machine. No telemetry or usage tracking is collected.
 - **Windows Credential Manager:** Optional GitHub Personal Access Tokens and GitLab tokens are stored natively in Windows Credential Manager rather than plaintext config files.
 - **Safety Guards:** Read-only built-in and plugin-managed entries cannot be accidentally overwritten or deleted by sync operations, and every host config edit preserves an `.aurequo.bak` backup.
+- **Privacy & Code Signing Policy:** Free code signing for official GitHub Releases is provided by SignPath.io, certificate by SignPath Foundation. See [SECURITY.md](SECURITY.md) and [PRIVACY.md](PRIVACY.md).
 
 ---
 

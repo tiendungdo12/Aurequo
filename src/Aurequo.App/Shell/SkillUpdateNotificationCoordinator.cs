@@ -19,6 +19,7 @@ internal sealed class SkillUpdateNotificationCoordinator : IDisposable
     private const string ToastTag = "skill-updates";
     private const string McpToastTag = "mcp-updates";
     private const string MissingSourceToastTag = "skill-missing-source";
+    private const string AppUpdateToastTag = "app-update";
     private const string ToastGroup = "updates";
     private const string AppDisplayName = "Aurequo";
 
@@ -30,6 +31,7 @@ internal sealed class SkillUpdateNotificationCoordinator : IDisposable
     private Action? _unsubscribeStore;
     private int _lastNotifiedUpdateCount;
     private int _lastNotifiedMcpUpdateCount;
+    private string? _lastNotifiedAppVersion;
     private bool _isRegistered;
     private bool _disposed;
 
@@ -85,6 +87,27 @@ internal sealed class SkillUpdateNotificationCoordinator : IDisposable
         }
 
         return (false, Math.Min(lastNotifiedCount, normalized));
+    }
+
+    /// <summary>
+    /// Evaluates whether an application release toast should fire once for a newer <see cref="AppUpdateCheckResult.LatestVersion"/>.
+    /// </summary>
+    internal static (bool ShouldNotify, string? NextNotifiedVersion) EvaluateAppUpdateNotification(
+        AppUpdateCheckResult? result,
+        string? lastNotifiedVersion,
+        bool notificationsEnabled)
+    {
+        if (!notificationsEnabled || result is not { Status: AppUpdateStatus.UpdateAvailable, LatestVersion: { Length: > 0 } latest })
+        {
+            return (false, null);
+        }
+
+        if (!string.Equals(latest, lastNotifiedVersion, StringComparison.OrdinalIgnoreCase))
+        {
+            return (true, latest);
+        }
+
+        return (false, lastNotifiedVersion);
     }
 
     /// <summary>
@@ -200,6 +223,25 @@ internal sealed class SkillUpdateNotificationCoordinator : IDisposable
                 AppStrings.Get(lang, "Toast.McpUpdates.Body"),
                 "mcp",
                 AppStrings.Get(lang, "Toast.McpUpdates.Button"));
+        }
+
+        var (shouldNotifyApp, nextAppVersion) = EvaluateAppUpdateNotification(
+            state.AppUpdateResult,
+            _lastNotifiedAppVersion,
+            state.Settings.EnableAppUpdateChecks && enabled);
+        _lastNotifiedAppVersion = nextAppVersion;
+
+        if (shouldNotifyApp && nextAppVersion is not null)
+        {
+            string appBodyKey = AppBuildInfo.DistributionChannel == AppDistributionChannel.MicrosoftStore
+                ? "Toast.AppUpdate.StoreBody"
+                : "Toast.AppUpdate.GitHubBody";
+            ShowToast(
+                AppUpdateToastTag,
+                AppStrings.Format(lang, "Toast.AppUpdate.Title", nextAppVersion),
+                AppStrings.Get(lang, appBodyKey),
+                "settings",
+                AppStrings.Get(lang, "Toast.AppUpdate.Button"));
         }
     }
 
