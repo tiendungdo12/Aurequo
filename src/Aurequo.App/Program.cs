@@ -188,11 +188,39 @@ internal static class Program
         bool isDiag = launchOptions.Diagnostics;
         bool startMinimized = launchOptions.StartMinimized;
         bool openWidgetOnStart = args.Contains("--open-widget", StringComparer.OrdinalIgnoreCase);
-        string logPath = Path.Combine(AppContext.BaseDirectory, "startup.log");
+        string logDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Aurequo",
+            "logs");
+        string logPath = Path.Combine(logDir, "startup.log");
+
+        static void TryAppendLog(string targetPath, string content, bool overwrite = false)
+        {
+            try
+            {
+                string? dir = Path.GetDirectoryName(targetPath);
+                if (!string.IsNullOrEmpty(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
+
+                if (overwrite)
+                {
+                    File.WriteAllText(targetPath, content);
+                }
+                else
+                {
+                    File.AppendAllText(targetPath, content);
+                }
+            }
+            catch
+            {
+            }
+        }
 
         if (isDiag)
         {
-            File.WriteAllText(logPath, $"[INFO] Main started at {DateTime.Now} (--diag enabled, minimized={startMinimized}, route={launchOptions.Route}, rescan={launchOptions.RescanNow})\n");
+            TryAppendLog(logPath, $"[INFO] Main started at {DateTime.Now} (--diag enabled, minimized={startMinimized}, route={launchOptions.Route}, rescan={launchOptions.RescanNow})\n", overwrite: true);
         }
 
         if (args.Length >= 2 && string.Equals(args[0], "--export-icon", StringComparison.OrdinalIgnoreCase))
@@ -308,7 +336,7 @@ internal static class Program
         {
             AppDomain.CurrentDomain.UnhandledException += (s, e) =>
             {
-                File.AppendAllText(logPath, $"[UNHANDLED] {e.ExceptionObject}\n");
+                TryAppendLog(logPath, $"[UNHANDLED] {e.ExceptionObject}\n");
             };
 
             // Single-instance enforcement using Local mutex with AbandonedMutex resilience
@@ -332,7 +360,7 @@ internal static class Program
                 }
 
                 Console.WriteLine($"[Aurequo] Existing instance already running (PID {pidInfo}). Forwarding activation...");
-                if (isDiag) File.AppendAllText(logPath, $"[INFO] Second instance detected (PID {pidInfo}). Forwarding via Named Pipe...\n");
+                if (isDiag) TryAppendLog(logPath, $"[INFO] Second instance detected (PID {pidInfo}). Forwarding via Named Pipe...\n");
 
                 AllowSetForegroundWindow(ASFW_ANY);
 
@@ -347,7 +375,7 @@ internal static class Program
                 }
                 catch (Exception ex)
                 {
-                    if (isDiag) File.AppendAllText(logPath, $"[WARN] IPC forward failed: {ex.Message}\n");
+                    if (isDiag) TryAppendLog(logPath, $"[WARN] IPC forward failed: {ex.Message}\n");
                 }
 
                 if (!signalSent && running.Count == 0)
@@ -360,12 +388,15 @@ internal static class Program
                 return;
             }
 
-            try
+            if (!PackageIdentityHelper.HasPackageIdentity)
             {
-                SetCurrentProcessExplicitAppUserModelID(AppUserModelId);
-            }
-            catch
-            {
+                try
+                {
+                    SetCurrentProcessExplicitAppUserModelID(AppUserModelId);
+                }
+                catch
+                {
+                }
             }
 
             using var ipcCts = new CancellationTokenSource();
@@ -384,17 +415,20 @@ internal static class Program
             }
             DetachConsole(attachedToParentConsole);
 
-            // Ensure fallback AppIcon.ico exists beside binary
+            // Ensure fallback AppIcon.ico exists beside binary in unpackaged mode
             string iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
-            IconGenerator.EnsureIconFile(iconPath);
+            if (!PackageIdentityHelper.HasPackageIdentity || !File.Exists(iconPath))
+            {
+                IconGenerator.EnsureIconFile(iconPath);
+            }
 
-            // Unpackaged window state persistence store
+            // Window state persistence store under LocalAppData (works for both unpackaged and packaged full-trust)
             ReactorApp.WindowPersistenceStore = new UnpackagedAppDataStore("Aurequo", "Aurequo");
 
             // Centralized render error logging (Reactor preview 18)
             ReactorApp.DefaultRenderErrorHandler = error =>
             {
-                File.AppendAllText(logPath, $"[RENDER_ERROR] Source: {error.Source}, Exception: {error.Exception}\n");
+                TryAppendLog(logPath, $"[RENDER_ERROR] Source: {error.Source}, Exception: {error.Exception}\n");
                 return null;
             };
 
@@ -413,7 +447,7 @@ internal static class Program
             void LogDiag(string message)
             {
                 if (!isDiag) return;
-                try { File.AppendAllText(logPath, message + "\n"); } catch { }
+                TryAppendLog(logPath, message + "\n");
             }
 
             try
@@ -633,11 +667,15 @@ internal static class Program
                     }
 
                     // Open window or start hidden directly in tray
-                    bool isMinimized = !launchOptions.Route.HasValue && (startMinimized || settingsService.Current.StartMinimized);
+                    bool isMinimized = !launchOptions.Route.HasValue
+                        && (startMinimized || settingsService.Current.StartMinimized || PackageIdentityHelper.IsStartupTaskActivation());
                     OpenOrCreateMainWindow(shouldActivate: !isMinimized);
 
-                    // Update Windows Taskbar JumpList on the UI thread with explicit AUMID
-                    JumpList.AppUserModelId = AppUserModelId;
+                    // Update Windows Taskbar JumpList on the UI thread with explicit AUMID (unpackaged only)
+                    if (!PackageIdentityHelper.HasPackageIdentity)
+                    {
+                        JumpList.AppUserModelId = AppUserModelId;
+                    }
                     _ = UpdateJumpListAsync(iconPath, LogDiag);
 
                     // Start Named Pipe IPC server loop for secondary launch activation forwarding
@@ -741,7 +779,7 @@ internal static class Program
         }
         catch (Exception ex)
         {
-            File.AppendAllText(logPath, $"[CRITICAL EXCEPTION] {ex}\n");
+            TryAppendLog(logPath, $"[CRITICAL EXCEPTION] {ex}\n");
         }
     }
 

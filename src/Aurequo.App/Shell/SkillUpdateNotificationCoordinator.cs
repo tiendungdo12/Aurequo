@@ -116,7 +116,9 @@ internal sealed class SkillUpdateNotificationCoordinator : IDisposable
 
             try
             {
-                if (!string.IsNullOrWhiteSpace(_iconPath) && File.Exists(_iconPath))
+                if (!PackageIdentityHelper.HasPackageIdentity
+                    && !string.IsNullOrWhiteSpace(_iconPath)
+                    && File.Exists(_iconPath))
                 {
                     AppNotificationManager.Default.Register(AppDisplayName, new Uri(_iconPath));
                 }

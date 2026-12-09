@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using Aurequo.App.Components.Common;
 using Aurequo.App.Localization;
+using Aurequo.App.Shell;
 using Aurequo.App.State;
 using Aurequo.App.Styling;
 using Aurequo.Core.Localization;
@@ -93,8 +94,20 @@ public class SettingsPage : Component
         Func<bool>? deleteGitLabToken = null)
     {
         _store = store ?? AppStore.Current;
-        _setStartup = setStartup ?? (enabled => new StartupRegistryService().SetEnabled(enabled));
-        _getStartup = getStartup ?? (() => new StartupRegistryService().IsEnabled());
+        _setStartup = setStartup ?? (enabled =>
+        {
+            if (PackageIdentityHelper.HasPackageIdentity)
+            {
+                PackageIdentityHelper.SetStartupTaskEnabled(enabled, PackageIdentityHelper.DefaultStartupTaskId);
+                return;
+            }
+
+            new StartupRegistryService().SetEnabled(enabled);
+        });
+        _getStartup = getStartup ?? (() =>
+            PackageIdentityHelper.HasPackageIdentity
+                ? PackageIdentityHelper.IsStartupTaskEnabled(PackageIdentityHelper.DefaultStartupTaskId)
+                : new StartupRegistryService().IsEnabled());
         _pickFolderAsync = pickFolderAsync ?? (async () =>
             (await PickFolderAsync(new FolderPickerOptions
             {
