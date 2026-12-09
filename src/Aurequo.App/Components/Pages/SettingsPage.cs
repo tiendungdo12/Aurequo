@@ -283,8 +283,22 @@ public class SettingsPage : Component
             .AutomationId(id)
             .HAlign(HorizontalAlignment.Stretch);
 
+        static ComboBoxElement WithThemeComboResources(ComboBoxElement combo) =>
+            combo.Resources(r => r
+                .Set("ComboBoxBackground", Theme.Ref("ComboBoxBackground"))
+                .Set("ComboBoxBackgroundPointerOver", Theme.Ref("ComboBoxBackgroundPointerOver"))
+                .Set("ComboBoxBackgroundPressed", Theme.Ref("ComboBoxBackgroundPressed"))
+                .Set("ComboBoxBorderBrush", Theme.Ref("ComboBoxBorderBrush"))
+                .Set("ComboBoxDropDownBackground", Theme.Ref("ComboBoxDropDownBackground")));
+
         Element Row(string title, string description, string icon, Element control, string id) =>
-            SettingsCard(header: title, description: description, headerIcon: Icon(FontIcon(icon)), content: control.AutomationId(id).AutomationName(title))
+            SettingsCard(
+                    header: title,
+                    description: description,
+                    headerIcon: Icon(FontIcon(icon)),
+                    content: (control is ComboBoxElement combo ? WithThemeComboResources(combo) : control)
+                        .AutomationId(id)
+                        .AutomationName(title))
                 .AutomationId(id + "_Card").HAlign(HorizontalAlignment.Stretch);
 
         Element? RenderStoredTokenPreview(
@@ -903,7 +917,7 @@ public class SettingsPage : Component
             ];
             int accentOptionIndex = settings.UseSystemAccentColor ? 0 : 1;
 
-            Element modeCombo = ComboBox(accentOptions, accentOptionIndex, index =>
+            Element modeCombo = WithThemeComboResources(ComboBox(accentOptions, accentOptionIndex, index =>
             {
                 if (index == 0)
                 {
@@ -916,7 +930,7 @@ public class SettingsPage : Component
                 {
                     OpenCustomColorDialog();
                 }
-            })
+            }))
             .WithKey($"accent-mode:{accentComboNonce}")
             .Width(AurequoTokens.SettingsControlWidth)
             .AutomationId("Setting_AccentColor_Mode")

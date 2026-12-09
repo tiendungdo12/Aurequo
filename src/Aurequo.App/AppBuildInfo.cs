@@ -9,7 +9,7 @@ namespace Aurequo.App;
 /// </summary>
 public static class AppBuildInfo
 {
-    public static string AppVersion { get; } = "v1.2.0-preview";
+    public static string AppVersion { get; } = ResolveAppVersion("v1.0.0");
     public static string ReactorVersion { get; } = ResolveMetadata("Microsoft.UI.Reactor.Version", "0.1.0-preview.18");
     public static string WindowsAppSdkVersion { get; } = ResolveMetadata("WindowsAppSDK.Version", "2.6.5");
     public static string DotNetVersion { get; } = RuntimeInformation.FrameworkDescription;
@@ -24,6 +24,33 @@ public static class AppBuildInfo
     public const string GitHubRepoUrl = "https://github.com/tiendungdo12/Aurequo";
     public const string ReportIssueUrl = "https://github.com/tiendungdo12/Aurequo/issues";
     public const string LicenseUrl = "https://github.com/tiendungdo12/Aurequo/blob/main/LICENSE";
+
+    private static string ResolveAppVersion(string fallback)
+    {
+        try
+        {
+            string? info = typeof(AppBuildInfo).Assembly
+                .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+                ?.InformationalVersion;
+            if (string.IsNullOrWhiteSpace(info))
+            {
+                return fallback;
+            }
+
+            int plusIdx = info.IndexOf('+');
+            string clean = (plusIdx >= 0 ? info[..plusIdx] : info).Trim();
+            if (string.IsNullOrWhiteSpace(clean))
+            {
+                return fallback;
+            }
+
+            return clean.StartsWith('v') ? clean : $"v{clean}";
+        }
+        catch
+        {
+            return fallback;
+        }
+    }
 
     private static string ResolveMetadata(string key, string fallback)
     {

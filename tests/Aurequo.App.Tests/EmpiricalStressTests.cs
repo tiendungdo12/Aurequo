@@ -167,6 +167,7 @@ public sealed class EmpiricalStressTests
     {
         Assert.IsFalse(string.IsNullOrWhiteSpace(AppBuildInfo.AppVersion), "AppVersion must not be empty");
         StringAssert.StartsWith(AppBuildInfo.AppVersion, "v");
+        Assert.AreEqual("v1.0.0", AppBuildInfo.AppVersion);
 
         Assert.IsFalse(string.IsNullOrWhiteSpace(AppBuildInfo.ReactorVersion), "ReactorVersion must not be empty");
         Assert.IsFalse(string.IsNullOrWhiteSpace(AppBuildInfo.WindowsAppSdkVersion), "WindowsAppSdkVersion must not be empty");

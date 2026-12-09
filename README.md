@@ -18,6 +18,7 @@ Aurequo replaces scattered JSON, TOML, and `.skills` folder edits with one cohes
 | --- | --- |
 | **Description** | Native Windows 11 hub for managing MCP servers and Agent Skills across AI coding agents |
 | **Author** | [tiendungdo12](https://github.com/tiendungdo12) |
+| **Version** | `1.0.0` |
 | **Platform** | Windows 11 x64, WinUI 3, .NET 11 |
 | **UI framework** | 100% C# `Microsoft.UI.Reactor` (no app-authored XAML) |
 | **Languages** | English, Tiếng Việt |

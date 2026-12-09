@@ -2,6 +2,7 @@ using System.Globalization;
 using Aurequo.App.Components;
 using Aurequo.Core.Models;
 using Microsoft.UI.Reactor;
+using Microsoft.UI.Reactor.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
@@ -235,10 +236,12 @@ public static class AccentColorService
             if (s_customAccentDictionary is not null)
             {
                 ResetDictionaryToSystemBaseline(s_customAccentDictionary, ramp, activeTheme);
+                ResetDictionaryToSystemBaseline(appResources, ramp, activeTheme);
                 if (appResources.MergedDictionaries.Contains(s_customAccentDictionary))
                 {
                     appResources.MergedDictionaries.Remove(s_customAccentDictionary);
                 }
+                Theme.NotifyResourcesChanged();
             }
 
             return ramp;
@@ -257,34 +260,55 @@ public static class AccentColorService
             s_customAccentDictionary.ThemeDictionaries["Default"] = new ResourceDictionary();
         }
 
-        if (s_customAccentDictionary.ThemeDictionaries.TryGetValue("Light", out object? lightObj)
-            && lightObj is ResourceDictionary lightDict)
-        {
-            ApplyRampColors(lightDict, ramp, isDark: false);
-            ApplySeasonalSurfaces(lightDict, seasonalSpec, isDark: false);
-        }
-
-        if (s_customAccentDictionary.ThemeDictionaries.TryGetValue("Dark", out object? darkObj)
-            && darkObj is ResourceDictionary darkDict)
-        {
-            ApplyRampColors(darkDict, ramp, isDark: true);
-            ApplySeasonalSurfaces(darkDict, seasonalSpec, isDark: true);
-        }
-
-        if (s_customAccentDictionary.ThemeDictionaries.TryGetValue("Default", out object? defaultObj)
-            && defaultObj is ResourceDictionary defaultDict)
-        {
-            bool defaultIsDark = activeTheme != ElementTheme.Light;
-            ApplyRampColors(defaultDict, ramp, isDark: defaultIsDark);
-            ApplySeasonalSurfaces(defaultDict, seasonalSpec, isDark: defaultIsDark);
-        }
+        ApplyThemeDictionaries(s_customAccentDictionary, ramp, seasonalSpec, activeTheme);
+        ApplyThemeDictionaries(appResources, ramp, seasonalSpec, activeTheme);
 
         if (!appResources.MergedDictionaries.Contains(s_customAccentDictionary))
         {
             appResources.MergedDictionaries.Add(s_customAccentDictionary);
         }
 
+        Theme.NotifyResourcesChanged();
         return ramp;
+    }
+
+    private static void ApplyThemeDictionaries(
+        ResourceDictionary dictRoot,
+        AccentRamp ramp,
+        SeasonalVisualSpec? seasonalSpec,
+        ElementTheme activeTheme)
+    {
+        if (GetOrCreateThemeDict(dictRoot, "Light") is { } lightDict)
+        {
+            ApplyRampColors(lightDict, ramp, isDark: false);
+            ApplySeasonalSurfaces(lightDict, seasonalSpec, isDark: false);
+        }
+
+        if (GetOrCreateThemeDict(dictRoot, "Dark") is { } darkDict)
+        {
+            ApplyRampColors(darkDict, ramp, isDark: true);
+            ApplySeasonalSurfaces(darkDict, seasonalSpec, isDark: true);
+        }
+
+        if (GetOrCreateThemeDict(dictRoot, "Default") is { } defaultDict)
+        {
+            bool defaultIsDark = activeTheme != ElementTheme.Light;
+            ApplyRampColors(defaultDict, ramp, isDark: defaultIsDark);
+            ApplySeasonalSurfaces(defaultDict, seasonalSpec, isDark: defaultIsDark);
+        }
+    }
+
+    private static ResourceDictionary? GetOrCreateThemeDict(ResourceDictionary dictRoot, string themeKey)
+    {
+        if (dictRoot.ThemeDictionaries.TryGetValue(themeKey, out object? existing)
+            && existing is ResourceDictionary existingDict)
+        {
+            return existingDict;
+        }
+
+        var created = new ResourceDictionary();
+        dictRoot.ThemeDictionaries[themeKey] = created;
+        return created;
     }
 
     private static void ResetDictionaryToSystemBaseline(
