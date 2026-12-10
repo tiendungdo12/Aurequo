@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aurequo — MCP Servers & Agent Skills Hub for Windows 11</title>
+  <meta name="description" content="Local-first native Windows 11 desktop hub in pure C# WinUI 3 to configure, translate, test, and sync MCP servers and SKILL.md Agent Skills across 8 AI coding agents." />
+  <meta name="theme-color" content="#93000B" />
+  <link rel="canonical" href="https://tiendungdo12.github.io/Aurequo/" />
+  <link rel="icon" type="image/x-icon" href="favicon.ico" />
+  <link rel="icon" type="image/png" href="favicon.png" />
+
+  <!-- Open Graph & Twitter / X Card -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Aurequo" />
+  <meta property="og:title" content="Aurequo — MCP Servers & Agent Skills Hub for Windows 11" />
+  <meta property="og:description" content="Local-first native Windows 11 desktop hub in pure C# WinUI 3 to configure, translate, test, and sync MCP servers and SKILL.md Agent Skills across 8 AI coding agents." />
+  <meta property="og:url" content="https://tiendungdo12.github.io/Aurequo/" />
+  <meta property="og:image" content="https://tiendungdo12.github.io/Aurequo/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Aurequo — MCP Servers & Agent Skills Hub for Windows 11" />
+  <meta name="twitter:description" content="Local-first native Windows 11 desktop hub in pure C# WinUI 3 to configure, translate, test, and sync MCP servers and SKILL.md Agent Skills across 8 AI coding agents." />
+  <meta name="twitter:image" content="https://tiendungdo12.github.io/Aurequo/og-image.png" />
+
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    globalThis.tailwind = globalThis.tailwind || {};
+    globalThis.tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'ink': '#0F172A',
+            'success': '#15803D',
+            'success-container': '#DCFCE7',
+            'on-success-container': '#166534',
+            'light-primary': '#93000B',
+            'light-on-primary': '#FFFFFF',
+            'light-primary-container': '#B91C1C',
+            'light-secondary': '#565E74',
+            'light-tertiary': '#00497F',
+            'light-background': '#F9F9F9',
+            'light-surface': '#F9F9F9',
+            'light-surface-container-lowest': '#FFFFFF',
+            'light-surface-container-low': '#F3F3F4',
+            'light-surface-container': '#EEEEEE',
+            'light-on-surface': '#1A1C1C',
+            'light-on-surface-variant': '#454747',
+            'light-outline-variant': '#E2E2E2',
+            'dark-primary': '#FFB4AB',
+            'dark-on-primary': '#690005',
+            'dark-primary-container': '#B91C1C',
+            'dark-tertiary': '#A0CAFF',
+            'dark-background': '#121414',
+            'dark-surface': '#121414',
+            'dark-surface-container-lowest': '#0C0F0F',
+            'dark-surface-container-low': '#1A1C1C',
+            'dark-surface-container': '#1E2020',
+            'dark-surface-container-high': '#282A2B',
+            'dark-on-surface': '#E2E2E2',
+            'dark-on-surface-variant': '#C6C6C7',
+            'dark-outline-variant': '#37393A',
+          },
+          borderRadius: {
+            'sm': '6px',
+            'DEFAULT': '8px',
+            'md': '12px',
+            'lg': '16px',
+            'full': '9999px',
+          },
+          fontFamily: {
+            'display': ['"Red Hat Display"', 'sans-serif'],
+            'headline': ['"Red Hat Display"', 'sans-serif'],
+            'title': ['"Instrument Sans"', 'sans-serif'],
+            'body': ['"Instrument Sans"', 'sans-serif'],
+            'label': ['"Instrument Sans"', 'sans-serif'],
+            'mono': ['"Spline Sans Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
+  <style>
+    [hidden] { display: none !important; }
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    details summary::-webkit-details-marker { display: none; }
+
+    /* Dot-grid surface & subtle ambient Mica glow */
+    .hero-grid {
+      background-image: radial-gradient(rgba(15, 23, 42, 0.08) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    .dark .hero-grid {
+      background-image: radial-gradient(rgba(226, 232, 240, 0.08) 1px, transparent 1px);
+    }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+      50% { transform: translate3d(0, -14px, 0) scale(1.04); }
+    }
+    .ambient-orb {
+      animation: floatSlow 12s ease-in-out infinite;
+    }
+
+    /* Scroll reveal animations */
+    [data-reveal] {
+      opacity: 0;
+      transform: translateY(18px);
+      transition: opacity 0.55s cubic-bezier(0.2, 0, 0, 1), transform 0.55s cubic-bezier(0.2, 0, 0, 1);
+    }
+    [data-reveal].is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Windows 11 Fluent Reveal cursor spotlight on cards */
+    .fluent-card {
+      position: relative;
+      transition: transform 180ms cubic-bezier(0.2, 0, 0, 1), border-color 180ms ease-out, box-shadow 180ms ease-out;
+    }
+    .fluent-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), rgba(147, 0, 11, 0.06), transparent 60%);
+      opacity: 0;
+      transition: opacity 220ms ease-out;
+    }
+    .dark .fluent-card::before {
+      background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), rgba(160, 202, 255, 0.08), transparent 60%);
+    }
+    .fluent-card:hover::before { opacity: 1; }
+    .fluent-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.07);
+    }
+    .dark .fluent-card:hover {
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    @keyframes panelEnter {
+      from { opacity: 0; transform: scale(0.988) translateY(6px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .panel-animate {
+      animation: panelEnter 240ms cubic-bezier(0.2, 0, 0, 1);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .ambient-orb, .panel-animate { animation: none !important; }
+      [data-reveal] { opacity: 1 !important; transform: none !important; transition: none !important; }
+      .fluent-card { transition: none !important; transform: none !important; }
+    }
+  </style>
+  <script>
+    (function () {
+      var mode = 'auto';
+      try { mode = localStorage.getItem('aurequo-theme') || 'auto'; } catch (e) {}
+      var isDark = mode === 'dark' || (mode === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.classList.toggle('dark', isDark);
+      var lang = 'en';
+      try { lang = localStorage.getItem('aurequo-lang') || 'en'; } catch (e) {}
+      if (lang === 'vi' || lang === 'en') document.documentElement.lang = lang;
+    })();
+  </script>
+</head>
+<body id="top" class="bg-light-background dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface font-body antialiased selection:bg-light-primary selection:text-light-on-primary">
+  <div class="min-h-screen flex flex-col">
+    <!-- Reading Progress Bar -->
+    <div id="scroll-progress" aria-hidden="true" class="fixed top-0 left-0 right-0 h-[2px] z-50 origin-left scale-x-0 bg-gradient-to-r from-light-primary via-light-primary-container to-light-tertiary dark:from-dark-primary dark:to-dark-tertiary transition-transform duration-75"></div>
+
+    <header class="sticky top-0 z-40 backdrop-blur-md bg-light-surface-container-lowest/85 dark:bg-dark-surface-container-lowest/85 border-b border-light-outline-variant dark:border-dark-outline-variant">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
+        <a href="#top" class="flex items-center gap-2.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded-sm">
+          <img src="assets/logo.png" alt="Aurequo logo" width="28" height="28" class="w-7 h-7 rounded-sm shrink-0" />
+          <span class="font-title text-[16px] font-semibold text-light-on-surface dark:text-dark-on-surface whitespace-nowrap">Aurequo</span>
+          <span class="hidden sm:inline-flex px-2 py-0.5 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-mono text-[12px] text-light-on-surface-variant dark:text-dark-on-surface-variant">v1.0.0</span>
+        </a>
+
+        <nav aria-label="Primary" class="hidden md:flex items-center gap-6">
+          
+          <a href="#features" data-i18n="nav_features" class="font-label text-[14px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors">Features</a>
+          <a href="docs.html" data-i18n="nav_docs" class="font-label text-[14px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors">Docs</a>
+          <a href="#download" data-i18n="nav_download" class="font-label text-[14px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors">Download</a>
+          <a href="#faq" data-i18n="nav_faq" class="font-label text-[14px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors">FAQ</a>
+          <a href="#community" data-i18n="nav_security" class="font-label text-[14px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors">Community</a>
+        </nav>
+
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <!-- Theme Switcher -->
+          <div role="group" aria-label="Theme mode" class="inline-flex items-center p-0.5 rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant">
+            <button type="button" data-theme-btn="auto" aria-pressed="true" title="Auto (System)" class="inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant font-label text-[12px] font-semibold transition-colors">
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">brightness_auto</span>
+              <span class="hidden lg:inline">Auto</span>
+            </button>
+            <button type="button" data-theme-btn="light" aria-pressed="false" title="Light mode" class="inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-[12px] font-semibold transition-colors">
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">light_mode</span>
+              <span class="hidden lg:inline">Light</span>
+            </button>
+            <button type="button" data-theme-btn="dark" aria-pressed="false" title="Dark mode" class="inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-[12px] font-semibold transition-colors">
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">dark_mode</span>
+              <span class="hidden lg:inline">Dark</span>
+            </button>
+          </div>
+
+          <!-- Language Switcher -->
+          <div role="group" aria-label="Language" class="inline-flex items-center p-0.5 rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant">
+            <button type="button" data-lang-btn="en" aria-pressed="true" class="px-2 py-1 rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant font-label text-[12px] font-semibold transition-colors">EN</button>
+            <button type="button" data-lang-btn="vi" aria-pressed="false" class="px-2 py-1 rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-[12px] font-semibold transition-colors">VI</button>
+          </div>
+
+          <a href="https://github.com/tiendungdo12/Aurequo" target="_blank" rel="noopener noreferrer" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-label text-[13px] font-semibold text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container-high transition-colors">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">star</span>
+            <span data-i18n="nav_github">Star GitHub</span>
+          </a>
+
+          <a href="#download" class="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-sm bg-light-primary text-light-on-primary font-label text-[13px] font-semibold hover:bg-light-primary-container transition-colors">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">download</span>
+            <span data-i18n="nav_get_app">Get Aurequo</span>
+          </a>
+
+          <button type="button" id="mobile-menu-toggle" aria-expanded="false" aria-controls="mobile-drawer" aria-label="Toggle navigation menu" class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">menu</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile Drawer -->
+      <nav id="mobile-drawer" hidden aria-label="Mobile navigation" class="hidden md:hidden border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-4 py-3 flex flex-col gap-2">
+        
+        <a href="#features" data-i18n="nav_features" class="py-1.5 font-label text-[14px] font-semibold text-light-on-surface dark:text-dark-on-surface">Features</a>
+        <a href="docs.html" data-i18n="nav_docs" class="py-1.5 font-label text-[14px] font-semibold text-light-on-surface dark:text-dark-on-surface">Docs</a>
+        <a href="#download" data-i18n="nav_download" class="py-1.5 font-label text-[14px] font-semibold text-light-on-surface dark:text-dark-on-surface">Download</a>
+        <a href="#faq" data-i18n="nav_faq" class="py-1.5 font-label text-[14px] font-semibold text-light-on-surface dark:text-dark-on-surface">FAQ</a>
+        <a href="#community" data-i18n="nav_security" class="py-1.5 font-label text-[14px] font-semibold text-light-on-surface dark:text-dark-on-surface">Community</a>
+        <div class="pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center gap-2">
+          <a href="https://github.com/tiendungdo12/Aurequo" target="_blank" rel="noopener noreferrer" class="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-label text-[14px] font-semibold text-light-on-surface dark:text-dark-on-surface">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">star</span>
+            <span data-i18n="nav_github">Star GitHub</span>
+          </a>
+          <a href="#download" class="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-sm bg-light-primary text-light-on-primary font-label text-[14px] font-semibold">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">download</span>
+            <span data-i18n="nav_get_app">Get Aurequo</span>
+          </a>
+        </div>
+      </nav>
+    </header>
+
+    <main class="flex-1">
+      <!-- Hero Section with Subtle Mica Ambient Glow + Dot Grid -->
+      <section class="relative overflow-hidden hero-grid">
+        <div aria-hidden="true" class="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full bg-light-primary/10 dark:bg-dark-primary/10 blur-3xl ambient-orb"></div>
+        <div aria-hidden="true" class="pointer-events-none absolute top-20 -right-24 w-[420px] h-[420px] rounded-full bg-light-tertiary/10 dark:bg-dark-tertiary/10 blur-3xl ambient-orb" style="animation-delay: -5s;"></div>
+
+        <div class="relative max-w-6xl mx-auto px-4 sm:px-6 pt-10 sm:pt-14 pb-12 sm:pb-16 flex flex-col items-center text-center gap-5 sm:gap-6">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-light-surface-container-lowest/90 dark:bg-dark-surface-container-low/90 border border-light-outline-variant dark:border-dark-outline-variant shadow-sm">
+            <span class="w-2 h-2 rounded-full bg-light-primary dark:bg-dark-primary shrink-0" aria-hidden="true"></span>
+            <span data-i18n="hero_badge" class="font-mono text-[12px] font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">Windows 11 (x64) · Pure WinUI 3 · Microsoft.UI.Reactor · MIT</span>
+          </div>
+
+          <h1 data-i18n="hero_title" class="font-display text-[32px] sm:text-[50px] leading-[1.12] tracking-[-0.02em] font-bold text-light-on-surface dark:text-dark-on-surface max-w-4xl">Manage MCP Servers and Agent Skills natively on Windows 11</h1>
+
+          <p data-i18n="hero_subtitle" class="font-body text-[16px] sm:text-[18px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-3xl">One local-first desktop hub to inspect, translate, toggle, test, and update MCP configurations and SKILL.md skills across 8 AI coding tools and project workspaces.</p>
+
+          <div class="flex flex-wrap items-center justify-center gap-3 pt-1 w-full sm:w-auto">
+            <a href="https://apps.microsoft.com/detail/9P7GJMTMDXZ3" target="_blank" rel="noopener noreferrer" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-sm bg-light-primary text-light-on-primary font-label text-[14px] font-semibold hover:bg-light-primary-container transition-all shadow-sm hover:shadow">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">storefront</span>
+              <span data-i18n="hero_cta_store">Microsoft Store (Official MSIX)</span>
+            </a>
+            <a href="https://github.com/tiendungdo12/Aurequo" target="_blank" rel="noopener noreferrer" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-[14px] font-semibold hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">star</span>
+              <span data-i18n="hero_cta_github">Star on GitHub</span>
+            </a>
+            <a href="docs.html" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-sm bg-transparent border border-light-outline-variant dark:border-dark-outline-variant text-light-tertiary dark:text-dark-tertiary font-label text-[14px] font-semibold hover:bg-light-surface-container-lowest dark:hover:bg-dark-surface-container-low transition-colors">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">menu_book</span>
+              <span data-i18n="hero_cta_docs">Read Documentation</span>
+            </a>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+            <span data-i18n="hero_fact_1" class="px-2.5 py-1 rounded-sm bg-light-surface-container-lowest/90 dark:bg-dark-surface-container-low/90 border border-light-outline-variant dark:border-dark-outline-variant font-mono text-[12px] font-medium text-light-on-surface dark:text-dark-on-surface">0 WebView2 / Electron</span>
+            <span data-i18n="hero_fact_2" class="px-2.5 py-1 rounded-sm bg-light-surface-container-lowest/90 dark:bg-dark-surface-container-low/90 border border-light-outline-variant dark:border-dark-outline-variant font-mono text-[12px] font-medium text-light-on-surface dark:text-dark-on-surface">100% Local-First Privacy</span>
+            <span data-i18n="hero_fact_3" class="px-2.5 py-1 rounded-sm bg-light-surface-container-lowest/90 dark:bg-dark-surface-container-low/90 border border-light-outline-variant dark:border-dark-outline-variant font-mono text-[12px] font-medium text-light-on-surface dark:text-dark-on-surface">8 AI Agents + Workspaces</span>
+            <span data-i18n="hero_fact_4" class="px-2.5 py-1 rounded-sm bg-light-surface-container-lowest/90 dark:bg-dark-surface-container-low/90 border border-light-outline-variant dark:border-dark-outline-variant font-mono text-[12px] font-medium text-light-on-surface dark:text-dark-on-surface">Live EN & VI Interface</span>
+          </div>
+
+          <!-- Interactive 4-Tab App Showcase -->
+          <div class="w-full mt-4 flex flex-col items-center gap-4">
+            <div role="tablist" aria-label="Aurequo desktop views" class="inline-flex flex-wrap items-center justify-center gap-1 p-1 bg-light-surface-container-low/90 dark:bg-dark-surface-container-low/90 border border-light-outline-variant dark:border-dark-outline-variant rounded">
+              <button role="tab" id="tab-mcp" aria-selected="true" aria-controls="panel-mcp" tabindex="0" class="showcase-tab inline-flex items-center gap-1.5 px-3 py-2 rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant font-label text-[13px] sm:text-[14px] font-semibold transition-colors">
+                <span class="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary" aria-hidden="true">dns</span>
+                <span data-i18n="tab_mcp">MCP Servers</span>
+              </button>
+              <button role="tab" id="tab-skills" aria-selected="false" aria-controls="panel-skills" tabindex="-1" class="showcase-tab inline-flex items-center gap-1.5 px-3 py-2 rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-[13px] sm:text-[14px] font-semibold transition-colors">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">extension</span>
+                <span data-i18n="tab_skills">Agent Skills</span>
+              </button>
+              <button role="tab" id="tab-tray" aria-selected="false" aria-controls="panel-tray" tabindex="-1" class="showcase-tab inline-flex items-center gap-1.5 px-3 py-2 rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-[13px] sm:text-[14px] font-semibold transition-colors">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">bolt</span>
+                <span data-i18n="tab_tray">Tray Quick Switcher</span>
+              </button>
+              <button role="tab" id="tab-settings" aria-selected="false" aria-controls="panel-settings" tabindex="-1" class="showcase-tab inline-flex items-center gap-1.5 px-3 py-2 rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-[13px] sm:text-[14px] font-semibold transition-colors">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">tune</span>
+                <span data-i18n="tab_settings">Themes & Settings</span>
+              </button>
+            </div>
+
+            <div class="w-full rounded-md overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest shadow-[0_18px_48px_rgba(15,23,42,0.10)]">
+              <div role="tabpanel" id="panel-mcp" aria-labelledby="tab-mcp" class="w-full panel-animate">
+                <img src="assets/screenshots/mcp-servers.png" alt="Aurequo MCP Servers screen in Windows 11 Light Mica" data-zoom-img class="w-full h-auto block" />
+              </div>
+              <div role="tabpanel" id="panel-skills" aria-labelledby="tab-skills" hidden class="hidden w-full">
+                <img src="assets/screenshots/agent-skills.png" alt="Aurequo Agent Skills & SKILL.md inspector in Dark theme" data-zoom-img class="w-full h-auto block" />
+              </div>
+              <div role="tabpanel" id="panel-tray" aria-labelledby="tab-tray" hidden class="hidden w-full p-6 bg-light-surface-container-low dark:bg-dark-surface-container-low flex items-center justify-center">
+                <img src="assets/screenshots/tray-quick-switcher.png" alt="Aurequo System Tray Quick Switcher v1.0.0" data-zoom-img class="w-full max-w-[340px] h-auto rounded-md shadow-xl border border-light-outline-variant dark:border-dark-outline-variant" />
+              </div>
+              <div role="tabpanel" id="panel-settings" aria-labelledby="tab-settings" hidden class="hidden w-full">
+                <img src="assets/screenshots/settings-seasonal.png" alt="Aurequo Settings with Christmas seasonal theme and Fluent backdrops" data-zoom-img class="w-full h-auto block" />
+              </div>
+            </div>
+
+            <p data-i18n="zoom_hint" class="inline-flex items-center gap-1.5 font-mono text-[12px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Click any screenshot to inspect full screen
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Supported AI Coding Agents Strip -->
+      <section class="border-y border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest py-6">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col items-center gap-3">
+          <p data-i18n="agents_heading" class="font-label text-[14px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant text-center">Direct local config sync across every AI coding tool and workspace</p>
+          <div class="flex flex-wrap items-center justify-center gap-2">
+            <div class="inline-flex items-center gap-2 px-3 py-2 rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-tertiary/60 dark:hover:border-dark-tertiary/60 transition-colors"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" class="text-light-tertiary dark:text-dark-tertiary shrink-0"><path d="M 12,2 C 12,7.52 7.52,12 2,12 C 7.52,12 12,16.48 12,22 C 12,16.48 16.48,12 22,12 C 16.48,12 12,7.52 12,2 Z"></path></svg><span class="font-label text-[13px] font-semibold text-light-on-surface dark:text-dark-on-surface whitespace-nowrap">Antigravity</span><span class="hidden sm:inline font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">MCP + Skills</span></div>
+            <div class="inline-flex items-center gap-2 px-3 py-2 rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-tertiary/60 dark:hover:border-dark-tertiary/60 transition-colors"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" class="text-light-tertiary dark:text-dark-tertiary shrink-0"><path d="M 12,3 A 9,9 0 0,0 4.2,7.5 L 4.2,9.6 A 4.5,4.5 0 0,1 6,9 A 4.5,4.5 0 0,1 9.9,11.25 L 14.1,8.85 A 9,9 0 0,0 12,3 Z M 19.8,7.5 A 9,9 0 0,0 12,3 L 12,5.25 A 4.5,4.5 0 0,1 14.25,6 A 4.5,4.5 0 0,1 16.5,9.9 L 18.9,8.55 A 9,9 0 0,0 19.8,7.5 Z"></path></svg><span class="font-label text-[13px] font-semibold text-light-on-surface dark:text-dark-on-surface whitespace-nowrap">OpenAI Codex</span><span class="hidden sm:inline font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">TOML + Skills</span></div>
+            <div class="inline-flex items-center gap-2 px-3 py-2 rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-tertiary/60 dark:hover:border-dark-tertiary/60 transition-colors"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" class="text-light-tertiary dark:text-dark-tertiary shrink-0"><path d="M 4,7 C 4,4.2 6.2,2 9,2 L 15,2 C 17.8,2 20,4.2 20,7 L 20,13 C 20,15.8 17.8,18 15,18 L 13,18 L 11,21 L 9,18 L 9,18 C 6.2,18 4,15.8 4,13 Z"></path></svg><span class="font-label text-[13px] font-semibold text-light-on-surface dark:text-dark-on-surface whitespace-nowrap">GitHub Copilot</span><span class="hidden sm:inline font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">MCP + Skills</span></div>
+            <div class="inline-flex items-center gap-2 px-3 py-2 rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-tertiary/60 dark:hover:border-dark-tertiary/60 transition-colors"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" class="text-light-tertiary dark:text-dark-tertiary shrink-0"><path d="M 12,1.5 L 13.8,8.4 L 19.6,4.2 L 15.6,10.2 L 22.5,12 L 15.6,13.8 L 19.6,19.8 L 13.8,15.6 L 12,22.5 L 10.2,15.6 L 4.4,19.8 L 8.4,13.8 L 1.5,12 L 8.4,10.2 L 4.4,4.2 L 10.2,8.4 Z"></path></svg><span class="font-label text-[13px] font-semibold text-light-on-surface dark:text-dark-on-surface whitespace-nowrap">Claude Code</span><span class="hidden sm:inline font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">MCP + Skills</span></div>
+            <div class="inline-flex items-center gap-2 px-3 py-2 rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-tertiary/60 dark:hover:border-dark-tertiary/60 transition-colors"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" class="text-light-tertiary dark:text-dark-tertiary shrink-0"><path d="M 17.5,2.2 L 21.5,4.2 V 19.8 L 17.5,21.8 L 8.4,13.6 L 4.2,16.8 L 2.2,15.4 L 6.6,12 L 2.2,8.6 L 4.2,7.2 L 8.4,10.4 Z M 17.5,6.2 L 10.7,12 L 17.5,17.8 Z"></path></svg><span class="font-label text-[13px] font-semibold text-light-on-surface dark:text-dark-on-surface whitespace-nowrap">VS Code</span><span class="hidden sm:inline font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">MCP + .github</span></div>
+            <div class="inline-flex items-center gap-2 px-3 py-2 rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-tertiary/60 dark:hover:border-dark-tertiary/60 transition-colors"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" class="text-light-tertiary dark:text-dark-tertiary shrink-0"><path d="M 12,2 L 20.5,7 V 17 L 12,22 L 3.5,17 V 7 Z M 12,4.4 L 6,7.9 L 12,11.4 L 18,7.9 Z M 5.5,9.7 V 15.9 L 11,19.1 V 12.9 Z"></path></svg><span class="font-label text-[13px] font-semibold text-light-on-surface dark:text-dark-on-surface whitespace-nowrap">Cursor</span><span class="hidden sm:inline font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">MCP + Skills</span></div>
+            <div class="inline-flex items-center gap-2 px-3 py-2 rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-tertiary/60 dark:hover:border-dark-tertiary/60 transition-colors"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" class="text-light-tertiary dark:text-dark-tertiary shrink-0"><path d="M 12,1.5 L 13.8,8.4 L 19.6,4.2 L 15.6,10.2 L 22.5,12 L 15.6,13.8 L 19.6,19.8 L 13.8,15.6 L 12,22.5 L 10.2,15.6 L 4.4,19.8 L 8.4,13.8 L 1.5,12 L 8.4,10.2 L 4.4,4.2 L 10.2,8.4 Z"></path></svg><span class="font-label text-[13px] font-semibold text-light-on-surface dark:text-dark-on-surface whitespace-nowrap">Claude Desktop</span><span class="hidden sm:inline font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">MCP Config</span></div>
+            <div class="inline-flex items-center gap-2 px-3 py-2 rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-tertiary/60 dark:hover:border-dark-tertiary/60 transition-colors"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" class="text-light-tertiary dark:text-dark-tertiary shrink-0"><path d="M 12,2 L 19,6 V 18 L 12,22 L 5,18 V 6 Z"></path></svg><span class="font-label text-[13px] font-semibold text-light-on-surface dark:text-dark-on-surface whitespace-nowrap">Universal (.agents)</span><span class="hidden sm:inline font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">Shared Skills</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4 Feature Spotlights -->
+      <section id="features" class="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16 flex flex-col gap-12 sm:gap-16">
+        <article data-reveal class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+          <div class="lg:col-span-5 flex flex-col gap-4 ">
+            <span data-i18n="f1_eyebrow" class="self-start px-2.5 py-1 rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-mono text-[12px] font-semibold text-light-tertiary dark:text-dark-tertiary">Stdio · Streamable HTTP · SSE</span>
+            <h2 data-i18n="f1_title" class="font-headline text-[26px] sm:text-[34px] leading-tight tracking-tight font-bold text-light-on-surface dark:text-dark-on-surface">Unified MCP Server management with automatic JSON and TOML translation</h2>
+            <p data-i18n="f1_desc" class="font-body text-[15px] leading-6 text-light-on-surface-variant dark:text-dark-on-surface-variant">Stop hand-editing mcp_config.json and config.toml across tools. Aurequo discovers servers globally and per workspace, masks secrets, probes health checks, checks npm/PyPI updates, and preserves comments and formatting with .aurequo.bak backups.</p>
+            <ul class="flex flex-col gap-2 pt-1">
+              <li class="flex items-start gap-2.5"><span class="material-symbols-outlined text-[18px] text-success mt-0.5 shrink-0" aria-hidden="true">check_circle</span><span data-i18n="f1_b1" class="font-body text-[15px] leading-6 text-light-on-surface dark:text-dark-on-surface">Safe enable/disable via local mcp-stash.json (or native enabled = false on Codex TOML)</span></li>
+                <li class="flex items-start gap-2.5"><span class="material-symbols-outlined text-[18px] text-success mt-0.5 shrink-0" aria-hidden="true">check_circle</span><span data-i18n="f1_b2" class="font-body text-[15px] leading-6 text-light-on-surface dark:text-dark-on-surface">One-click 2-level sync across Antigravity, Codex, Claude Code/Desktop, Cursor, Copilot, and VS Code</span></li>
+                <li class="flex items-start gap-2.5"><span class="material-symbols-outlined text-[18px] text-success mt-0.5 shrink-0" aria-hidden="true">check_circle</span><span data-i18n="f1_b3" class="font-body text-[15px] leading-6 text-light-on-surface dark:text-dark-on-surface">Endpoint probes, npm & PyPI package update checks, version pinning, and masked Env/Headers</span></li>
+            </ul>
+          </div>
+          <div class="lg:col-span-7 ">
+            <div class="rounded-md overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest shadow-[0_12px_32px_rgba(15,23,42,0.08)]"><img src="assets/screenshots/mcp-servers.png" alt="Aurequo MCP Servers management screen in Windows 11 Light Mica" data-zoom-img class="w-full h-auto block" /></div>
+          </div>
+        </article>
+        <article data-reveal class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+          <div class="lg:col-span-5 flex flex-col gap-4 lg:order-2">
+            <span data-i18n="f2_eyebrow" class="self-start px-2.5 py-1 rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-mono text-[12px] font-semibold text-light-tertiary dark:text-dark-tertiary">SKILL.md · Provenance Tracking</span>
+            <h2 data-i18n="f2_title" class="font-headline text-[26px] sm:text-[34px] leading-tight tracking-tight font-bold text-light-on-surface dark:text-dark-on-surface">Browse, inspect, and sync Agent Skills from local folders, GitHub, or GitLab</h2>
+            <p data-i18n="f2_desc" class="font-body text-[15px] leading-6 text-light-on-surface-variant dark:text-dark-on-surface-variant">Inspect SKILL.md in rendered Preview, selectable Raw Markdown, or bundled Files & Info views. Import from public or private GitHub and GitLab repositories using optional tokens stored securely in Windows Credential Manager.</p>
+            <ul class="flex flex-col gap-2 pt-1">
+              <li class="flex items-start gap-2.5"><span class="material-symbols-outlined text-[18px] text-success mt-0.5 shrink-0" aria-hidden="true">check_circle</span><span data-i18n="f2_b1" class="font-body text-[15px] leading-6 text-light-on-surface dark:text-dark-on-surface">Sortable 3-column inventory with real agent brand marks and multi-filter bar</span></li>
+                <li class="flex items-start gap-2.5"><span class="material-symbols-outlined text-[18px] text-success mt-0.5 shrink-0" aria-hidden="true">check_circle</span><span data-i18n="f2_b2" class="font-body text-[15px] leading-6 text-light-on-surface dark:text-dark-on-surface">Upstream provenance tracking (.aurequo-skill.json) with one-click Update all</span></li>
+                <li class="flex items-start gap-2.5"><span class="material-symbols-outlined text-[18px] text-success mt-0.5 shrink-0" aria-hidden="true">check_circle</span><span data-i18n="f2_b3" class="font-body text-[15px] leading-6 text-light-on-surface dark:text-dark-on-surface">Safe Missing-Source recovery: keep local copies or clean up stale skill targets</span></li>
+            </ul>
+          </div>
+          <div class="lg:col-span-7 lg:order-1">
+            <div class="rounded-md overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest shadow-[0_12px_32px_rgba(15,23,42,0.08)]"><img src="assets/screenshots/agent-skills.png" alt="Aurequo Agent Skills & SKILL.md inspector in Dark theme" data-zoom-img class="w-full h-auto block" /></div>
+          </div>
+        </article>
+        <article data-reveal class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+          <div class="lg:col-span-5 flex flex-col gap-4 ">
+            <span data-i18n="f3_eyebrow" class="self-start px-2.5 py-1 rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-mono text-[12px] font-semibold text-light-tertiary dark:text-dark-tertiary">Acrylic Flyout · Notification Bell</span>
+            <h2 data-i18n="f3_title" class="font-headline text-[26px] sm:text-[34px] leading-tight tracking-tight font-bold text-light-on-surface dark:text-dark-on-surface">Toggle servers and track updates straight from the Windows System Tray</h2>
+            <p data-i18n="f3_desc" class="font-body text-[15px] leading-6 text-light-on-surface-variant dark:text-dark-on-surface-variant">Stay in your IDE without keeping heavy windows open. Trigger the Tray Quick Switcher to filter MCP servers by agent, flip active switches in real time, and track skill, MCP, and Aurequo updates via Windows Toast alerts and the Shell Notification Bell.</p>
+            <ul class="flex flex-col gap-2 pt-1">
+              <li class="flex items-start gap-2.5"><span class="material-symbols-outlined text-[18px] text-success mt-0.5 shrink-0" aria-hidden="true">check_circle</span><span data-i18n="f3_b1" class="font-body text-[15px] leading-6 text-light-on-surface dark:text-dark-on-surface">Instant tray state badge, single-instance named-pipe IPC, and jump-to-route CLI flags</span></li>
+                <li class="flex items-start gap-2.5"><span class="material-symbols-outlined text-[18px] text-success mt-0.5 shrink-0" aria-hidden="true">check_circle</span><span data-i18n="f3_b2" class="font-body text-[15px] leading-6 text-light-on-surface dark:text-dark-on-surface">Shell Notification Center with multi-select Mark as Read and Delete controls</span></li>
+                <li class="flex items-start gap-2.5"><span class="material-symbols-outlined text-[18px] text-success mt-0.5 shrink-0" aria-hidden="true">check_circle</span><span data-i18n="f3_b3" class="font-body text-[15px] leading-6 text-light-on-surface dark:text-dark-on-surface">Optional Windows Toast notifications compatible with Microsoft Store MSIX identity</span></li>
+            </ul>
+          </div>
+          <div class="lg:col-span-7 ">
+            <div class="p-5 sm:p-6 bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-md flex items-center justify-center"><img src="assets/screenshots/tray-quick-switcher.png" alt="Aurequo System Tray Quick Switcher flyout on Windows 11" data-zoom-img class="w-full max-w-[300px] sm:max-w-[330px] h-auto rounded-md shadow-xl border border-light-outline-variant dark:border-dark-outline-variant" /></div>
+          </div>
+        </article>
+        <article data-reveal class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+          <div class="lg:col-span-5 flex flex-col gap-4 lg:order-2">
+            <span data-i18n="f4_eyebrow" class="self-start px-2.5 py-1 rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-mono text-[12px] font-semibold text-light-tertiary dark:text-dark-tertiary">Fluent 2 · Light / Dark · Seasonal</span>
+            <h2 data-i18n="f4_title" class="font-headline text-[26px] sm:text-[34px] leading-tight tracking-tight font-bold text-light-on-surface dark:text-dark-on-surface">True WinUI 3 backdrops, seasonal holiday themes, and Store-aware updates</h2>
+            <p data-i18n="f4_desc" class="font-body text-[15px] leading-6 text-light-on-surface-variant dark:text-dark-on-surface-variant">Customize Mica, Mica Alt, Acrylic, or Clear Glass backdrops with Keep-Lit inactive mode, system or custom accent colors, zero-restart EN/VI language switching, GPU-accelerated holiday overlays (Christmas, New Year, Vietnamese Tết), and built-in update notifications.</p>
+            <ul class="flex flex-col gap-2 pt-1">
+              <li class="flex items-start gap-2.5"><span class="material-symbols-outlined text-[18px] text-success mt-0.5 shrink-0" aria-hidden="true">check_circle</span><span data-i18n="f4_b1" class="font-body text-[15px] leading-6 text-light-on-surface dark:text-dark-on-surface">Zero-flash Light/Dark & backdrop switching crafted in pure C# Microsoft.UI.Reactor</span></li>
+                <li class="flex items-start gap-2.5"><span class="material-symbols-outlined text-[18px] text-success mt-0.5 shrink-0" aria-hidden="true">check_circle</span><span data-i18n="f4_b2" class="font-body text-[15px] leading-6 text-light-on-surface dark:text-dark-on-surface">Clean Settings dashboard for backdrops, tray integration, workspaces, and access tokens</span></li>
+                <li class="flex items-start gap-2.5"><span class="material-symbols-outlined text-[18px] text-success mt-0.5 shrink-0" aria-hidden="true">check_circle</span><span data-i18n="f4_b3" class="font-body text-[15px] leading-6 text-light-on-surface dark:text-dark-on-surface">Self-contained .NET 11 + Windows App SDK 2.6.5 with zero runtime dependencies</span></li>
+            </ul>
+          </div>
+          <div class="lg:col-span-7 lg:order-1">
+            <div class="rounded-md overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest shadow-[0_12px_32px_rgba(15,23,42,0.08)]"><img src="assets/screenshots/settings-seasonal.png" alt="Aurequo Settings page with Christmas seasonal theme and backdrops" data-zoom-img class="w-full h-auto block" /></div>
+          </div>
+        </article>
+      </section>
+
+      <!-- Download & Docs Section -->
+      <section id="download" class="border-y border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest py-12 sm:py-16">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col gap-8">
+          <div data-reveal class="flex flex-col gap-2 max-w-3xl">
+            <h2 data-i18n="dl_title" class="font-headline text-[26px] sm:text-[34px] leading-tight font-bold text-light-on-surface dark:text-dark-on-surface">Install & Documentation</h2>
+            <p data-i18n="dl_subtitle" class="font-body text-[15px] leading-6 text-light-on-surface-variant dark:text-dark-on-surface-variant">Official signed Windows 11 x64 distribution via Microsoft Store, plus full MIT source code and documentation on GitHub.</p>
+          </div>
+
+          <div data-reveal class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <article class="fluent-card bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded p-6 flex flex-col justify-between gap-4">
+              <div class="flex flex-col gap-2">
+                <span data-i18n="dl_store_badge" class="self-start px-2 py-0.5 rounded-sm bg-light-primary text-light-on-primary font-mono text-[12px] font-semibold">Official Signed MSIX</span>
+                <h3 data-i18n="dl_store_title" class="font-title text-[20px] font-semibold text-light-on-surface dark:text-dark-on-surface">Microsoft Store (Windows 11 x64)</h3>
+                <p data-i18n="dl_store_desc" class="font-body text-[15px] leading-6 text-light-on-surface-variant dark:text-dark-on-surface-variant">Signed and delivered via Microsoft Store (Product ID 9P7GJMTMDXZ3). Supports native StartupTask integration, zero SmartScreen warnings, and automatic updates. Certification / Store rollout in progress.</p>
+              </div>
+              <a href="https://apps.microsoft.com/detail/9P7GJMTMDXZ3" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-sm bg-light-primary text-light-on-primary font-label text-[14px] font-semibold hover:bg-light-primary-container transition-colors">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">storefront</span>
+                <span data-i18n="dl_store_cta">Open Microsoft Store</span>
+              </a>
+            </article>
+
+            <article class="fluent-card bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded p-6 flex flex-col justify-between gap-4">
+              <div class="flex flex-col gap-2">
+                <span data-i18n="dl_src_badge" class="self-start px-2 py-0.5 rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-mono text-[12px] font-semibold text-light-tertiary dark:text-dark-tertiary">Open Source · MIT</span>
+                <h3 data-i18n="dl_src_title" class="font-title text-[20px] font-semibold text-light-on-surface dark:text-dark-on-surface">Build from Source & Star on GitHub</h3>
+                <p data-i18n="dl_src_desc" class="font-body text-[15px] leading-6 text-light-on-surface-variant dark:text-dark-on-surface-variant">Inspect the full pure C# WinUI 3 repository, star the project to support development, or compile Aurequo locally with .NET 11 SDK (Release x64).</p>
+              </div>
+              <a href="https://github.com/tiendungdo12/Aurequo" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-[14px] font-semibold hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">star</span>
+                <span data-i18n="dl_src_cta">Star on GitHub</span>
+              </a>
+            </article>
+
+            <article class="fluent-card bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded p-6 flex flex-col justify-between gap-4">
+              <div class="flex flex-col gap-2">
+                <span data-i18n="dl_docs_badge" class="self-start px-2 py-0.5 rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-mono text-[12px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">Documentation · 7 Guides</span>
+                <h3 data-i18n="dl_docs_title" class="font-title text-[20px] font-semibold text-light-on-surface dark:text-dark-on-surface">Configuration & Developer Docs</h3>
+                <p data-i18n="dl_docs_desc" class="font-body text-[15px] leading-6 text-light-on-surface-variant dark:text-dark-on-surface-variant">Browse exact config file paths for all 9 targets, SKILL.md rules, Tray shortcuts, Aurequo.App.exe CLI flags, and build steps.</p>
+              </div>
+              <a href="docs.html" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-[14px] font-semibold hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">menu_book</span>
+                <span data-i18n="dl_docs_cta">Open Documentation</span>
+              </a>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Architecture Highlights -->
+      <section class="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16 flex flex-col gap-8">
+        <h2 data-i18n="arch_title" data-reveal class="font-headline text-[26px] sm:text-[34px] leading-tight font-bold text-light-on-surface dark:text-dark-on-surface">Engineered purely in C# without browser wrappers</h2>
+        <div data-reveal class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div class="fluent-card bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-5 flex flex-col gap-2">
+            <span class="material-symbols-outlined text-[24px] text-light-tertiary dark:text-dark-tertiary" aria-hidden="true">memory</span>
+            <h3 data-i18n="arch_1_title" class="font-title text-[16px] font-semibold text-light-on-surface dark:text-dark-on-surface">Pure C# Microsoft.UI.Reactor</h3>
+            <p data-i18n="arch_1_desc" class="font-body text-[15px] leading-6 text-light-on-surface-variant dark:text-dark-on-surface-variant">100% component-based MVU over native WinUI 3 — zero app-authored XAML and zero WebView2/Electron overhead.</p>
+          </div>
+          <div class="fluent-card bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-5 flex flex-col gap-2">
+            <span class="material-symbols-outlined text-[24px] text-light-tertiary dark:text-dark-tertiary" aria-hidden="true">shield_lock</span>
+            <h3 data-i18n="arch_2_title" class="font-title text-[16px] font-semibold text-light-on-surface dark:text-dark-on-surface">Local-First & Zero Telemetry</h3>
+            <p data-i18n="arch_2_desc" class="font-body text-[15px] leading-6 text-light-on-surface-variant dark:text-dark-on-surface-variant">Your configs stay on disk. Optional GitHub & GitLab tokens use Windows Credential Manager (advapi32.dll), never plaintext JSON.</p>
+          </div>
+          <div class="fluent-card bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-5 flex flex-col gap-2">
+            <span class="material-symbols-outlined text-[24px] text-success" aria-hidden="true">verified</span>
+            <h3 data-i18n="arch_3_title" class="font-title text-[16px] font-semibold text-light-on-surface dark:text-dark-on-surface">MIT Open Source & Tested</h3>
+            <p data-i18n="arch_3_desc" class="font-body text-[15px] leading-6 text-light-on-surface-variant dark:text-dark-on-surface-variant">Backed by 201 core unit tests and 120 automated WinUI 3 UI tests verifying localization parity, layout, contrast, and security.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- FAQ -->
+      <section id="faq" class="border-t border-light-outline-variant dark:border-dark-outline-variant max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16 flex flex-col gap-6">
+        <div data-reveal class="flex flex-col gap-2 max-w-3xl">
+          <h2 data-i18n="faq_title" class="font-headline text-[26px] sm:text-[34px] leading-tight font-bold text-light-on-surface dark:text-dark-on-surface">Frequently Asked Questions</h2>
+          <p data-i18n="faq_subtitle" class="font-body text-[15px] leading-6 text-light-on-surface-variant dark:text-dark-on-surface-variant">Answers about supported AI agents, local-first security, Microsoft Store distribution, and WinUI 3 architecture.</p>
+        </div>
+        <div data-reveal class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+          <details class="group fluent-card bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded overflow-hidden" open>
+            <summary class="flex items-center justify-between gap-3 px-5 py-4 cursor-pointer list-none hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors">
+              <span data-i18n="faq_q1" class="font-title text-[16px] font-semibold text-light-on-surface dark:text-dark-on-surface">Which AI coding agents and config formats does Aurequo support?</span>
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant dark:text-dark-on-surface-variant group-open:rotate-180 transition-transform duration-200 shrink-0" aria-hidden="true">expand_more</span>
+            </summary>
+            <div class="px-5 pb-4 pt-3 border-t border-light-outline-variant dark:border-dark-outline-variant">
+              <p data-i18n="faq_a1" class="font-body text-[15px] leading-6 text-light-on-surface-variant dark:text-dark-on-surface-variant">Aurequo supports Antigravity, OpenAI Codex (TOML), GitHub Copilot, Claude Code, VS Code, Cursor, Claude Desktop, Universal (.agents), and workspace folders (.mcp.json, .vscode/mcp.json, .cursor/mcp.json, .github/skills, .codex/skills, .claude/skills).</p>
+            </div>
+          </details>
+          <details class="group fluent-card bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded overflow-hidden" >
+            <summary class="flex items-center justify-between gap-3 px-5 py-4 cursor-pointer list-none hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors">
+              <span data-i18n="faq_q2" class="font-title text-[16px] font-semibold text-light-on-surface dark:text-dark-on-surface">Does Aurequo upload my MCP secrets, tokens, or config files to the cloud?</span>
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant dark:text-dark-on-surface-variant group-open:rotate-180 transition-transform duration-200 shrink-0" aria-hidden="true">expand_more</span>
+            </summary>
+            <div class="px-5 pb-4 pt-3 border-t border-light-outline-variant dark:border-dark-outline-variant">
+              <p data-i18n="faq_a2" class="font-body text-[15px] leading-6 text-light-on-surface-variant dark:text-dark-on-surface-variant">No. Aurequo runs locally on your Windows 11 PC and collects zero telemetry. Optional GitHub/GitLab PATs are stored in Windows Credential Manager, and outbound requests only go to GitHub/GitLab APIs, npm/PyPI registries, or release checks when triggered.</p>
+            </div>
+          </details>
+          <details class="group fluent-card bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded overflow-hidden" >
+            <summary class="flex items-center justify-between gap-3 px-5 py-4 cursor-pointer list-none hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors">
+              <span data-i18n="faq_q3" class="font-title text-[16px] font-semibold text-light-on-surface dark:text-dark-on-surface">Why distribute via the Microsoft Store?</span>
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant dark:text-dark-on-surface-variant group-open:rotate-180 transition-transform duration-200 shrink-0" aria-hidden="true">expand_more</span>
+            </summary>
+            <div class="px-5 pb-4 pt-3 border-t border-light-outline-variant dark:border-dark-outline-variant">
+              <p data-i18n="faq_a3" class="font-body text-[15px] leading-6 text-light-on-surface-variant dark:text-dark-on-surface-variant">Microsoft Store signs the Windows 11 x64 MSIX package directly with Microsoft's trusted certificate, enables clean one-click installs, supports native StartupTask, and delivers automatic updates without SmartScreen warnings.</p>
+            </div>
+          </details>
+          <details class="group fluent-card bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded overflow-hidden" >
+            <summary class="flex items-center justify-between gap-3 px-5 py-4 cursor-pointer list-none hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors">
+              <span data-i18n="faq_q4" class="font-title text-[16px] font-semibold text-light-on-surface dark:text-dark-on-surface">Why WinUI 3 and Microsoft.UI.Reactor instead of Electron or Tauri?</span>
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant dark:text-dark-on-surface-variant group-open:rotate-180 transition-transform duration-200 shrink-0" aria-hidden="true">expand_more</span>
+            </summary>
+            <div class="px-5 pb-4 pt-3 border-t border-light-outline-variant dark:border-dark-outline-variant">
+              <p data-i18n="faq_a4" class="font-body text-[15px] leading-6 text-light-on-surface-variant dark:text-dark-on-surface-variant">Pure C# Microsoft.UI.Reactor compiles straight to native WinUI 3 controls with real Mica/Acrylic/Clear Glass composition, instant Tray flyout opening, and minimal RAM footprint without bundling Chromium or Node.</p>
+            </div>
+          </details>
+          <details class="group fluent-card bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded overflow-hidden" >
+            <summary class="flex items-center justify-between gap-3 px-5 py-4 cursor-pointer list-none hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors">
+              <span data-i18n="faq_q5" class="font-title text-[16px] font-semibold text-light-on-surface dark:text-dark-on-surface">Can I use Aurequo with project-specific workspace folders?</span>
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant dark:text-dark-on-surface-variant group-open:rotate-180 transition-transform duration-200 shrink-0" aria-hidden="true">expand_more</span>
+            </summary>
+            <div class="px-5 pb-4 pt-3 border-t border-light-outline-variant dark:border-dark-outline-variant">
+              <p data-i18n="faq_a5" class="font-body text-[15px] leading-6 text-light-on-surface-variant dark:text-dark-on-surface-variant">Yes. Add any project directory in Settings -> Agent skills & MCP -> Workspace folders to manage .mcp.json, .vscode/mcp.json, .cursor/mcp.json, and workspace skill directories alongside global user-profile configs.</p>
+            </div>
+          </details>
+          <details class="group fluent-card bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded overflow-hidden" >
+            <summary class="flex items-center justify-between gap-3 px-5 py-4 cursor-pointer list-none hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors">
+              <span data-i18n="faq_q6" class="font-title text-[16px] font-semibold text-light-on-surface dark:text-dark-on-surface">Can I control Aurequo from scripts or keyboard shortcuts?</span>
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant dark:text-dark-on-surface-variant group-open:rotate-180 transition-transform duration-200 shrink-0" aria-hidden="true">expand_more</span>
+            </summary>
+            <div class="px-5 pb-4 pt-3 border-t border-light-outline-variant dark:border-dark-outline-variant">
+              <p data-i18n="faq_a6" class="font-body text-[15px] leading-6 text-light-on-surface-variant dark:text-dark-on-surface-variant">Yes. Launch Aurequo.App.exe (or .\aurequo.cmd from source) with --route mcp|skills|settings, --rescan, --minimized, --status, or --kill, plus Ctrl+1/2/, for navigation and Ctrl+R / Ctrl+F for rescan and search.</p>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <!-- Community, Privacy & Security -->
+      <section id="community" class="border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest py-12 sm:py-16">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col gap-6">
+          <div data-reveal class="flex flex-col gap-2 max-w-3xl">
+            <h2 data-i18n="sec_title" class="font-headline text-[26px] sm:text-[34px] leading-tight font-bold text-light-on-surface dark:text-dark-on-surface">Open Source Community, Privacy & Security</h2>
+            <p data-i18n="sec_subtitle" class="font-body text-[15px] leading-6 text-light-on-surface-variant dark:text-dark-on-surface-variant">Follow progress on GitHub, report bugs, inspect the code, or review how Aurequo protects your local workspace.</p>
+          </div>
+          <div data-reveal class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <a href="https://github.com/tiendungdo12/Aurequo/issues" target="_blank" rel="noopener noreferrer" class="fluent-card bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded p-5 flex flex-col gap-2 hover:border-light-primary dark:hover:border-dark-primary">
+              <div class="flex items-center gap-2">
+                <span class="material-symbols-outlined text-[20px] text-light-primary dark:text-dark-primary" aria-hidden="true">bug_report</span>
+                <h3 data-i18n="sec_issues_title" class="font-title text-[16px] font-semibold text-light-on-surface dark:text-dark-on-surface">GitHub Issues & Feature Requests</h3>
+              </div>
+              <p data-i18n="sec_issues_desc" class="font-body text-[15px] leading-6 text-light-on-surface-variant dark:text-dark-on-surface-variant">Request new AI agent adapters, report bugs, or track upcoming releases directly on GitHub.</p>
+              <span data-i18n="sec_issues_cta" class="pt-1 font-label text-[13px] font-semibold text-light-tertiary dark:text-dark-tertiary">Open GitHub Issues</span>
+            </a>
+
+            <a href="https://github.com/tiendungdo12/Aurequo" target="_blank" rel="noopener noreferrer" class="fluent-card bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded p-5 flex flex-col gap-2 hover:border-light-primary dark:hover:border-dark-primary">
+              <div class="flex items-center gap-2">
+                <span class="material-symbols-outlined text-[20px] text-light-tertiary dark:text-dark-tertiary" aria-hidden="true">code</span>
+                <h3 data-i18n="sec_repo_title" class="font-title text-[16px] font-semibold text-light-on-surface dark:text-dark-on-surface">Source Code & License (MIT)</h3>
+              </div>
+              <p data-i18n="sec_repo_desc" class="font-body text-[15px] leading-6 text-light-on-surface-variant dark:text-dark-on-surface-variant">Audit every C# service, safety guard, and test suite in the public repository — leave a Star if Aurequo saves you time.</p>
+              <span data-i18n="sec_repo_cta" class="pt-1 font-label text-[13px] font-semibold text-light-tertiary dark:text-dark-tertiary">Browse Repository</span>
+            </a>
+
+            <a href="https://github.com/tiendungdo12/Aurequo/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer" class="fluent-card bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded p-5 flex flex-col gap-2 hover:border-light-primary dark:hover:border-dark-primary">
+              <div class="flex items-center gap-2">
+                <span class="material-symbols-outlined text-[20px] text-success" aria-hidden="true">privacy_tip</span>
+                <h3 data-i18n="sec_priv_title" class="font-title text-[16px] font-semibold text-light-on-surface dark:text-dark-on-surface">Privacy Policy (PRIVACY.md)</h3>
+              </div>
+              <p data-i18n="sec_priv_desc" class="font-body text-[15px] leading-6 text-light-on-surface-variant dark:text-dark-on-surface-variant">Local-first architecture, zero telemetry, Windows Credential Manager storage, and minimal user-initiated network requests.</p>
+              <span data-i18n="sec_priv_cta" class="pt-1 font-label text-[13px] font-semibold text-light-tertiary dark:text-dark-tertiary">Read Privacy Policy</span>
+            </a>
+
+            <a href="https://github.com/tiendungdo12/Aurequo/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer" class="fluent-card bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded p-5 flex flex-col gap-2 hover:border-light-primary dark:hover:border-dark-primary">
+              <div class="flex items-center gap-2">
+                <span class="material-symbols-outlined text-[20px] text-light-tertiary dark:text-dark-tertiary" aria-hidden="true">verified_user</span>
+                <h3 data-i18n="sec_sign_title" class="font-title text-[16px] font-semibold text-light-on-surface dark:text-dark-on-surface">Security & Package Integrity (SECURITY.md)</h3>
+              </div>
+              <p data-i18n="sec_sign_desc" class="font-body text-[15px] leading-6 text-light-on-surface-variant dark:text-dark-on-surface-variant">Signed MSIX delivery via Microsoft Store alongside reproducible open-source builds directly from main.</p>
+              <span data-i18n="sec_sign_cta" class="pt-1 font-label text-[13px] font-semibold text-light-tertiary dark:text-dark-tertiary">Read Security Policy</span>
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Lightbox Modal for Screenshot Zoom -->
+    <div id="lightbox-modal" hidden role="dialog" aria-modal="true" aria-label="Screenshot preview" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm p-4 sm:p-8 flex items-center justify-center">
+      <div class="relative max-w-5xl w-full flex flex-col items-center gap-3">
+        <button type="button" id="lightbox-close" aria-label="Close preview" class="self-end inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-dark-surface-container-high border border-dark-outline-variant text-white font-label text-[13px] font-semibold hover:bg-dark-primary-container transition-colors">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+          <span data-i18n="lb_close">Close preview</span>
+        </button>
+        <img id="lightbox-img" src="" alt="" class="max-h-[82vh] w-auto max-w-full rounded-md border border-dark-outline-variant shadow-2xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low" />
+        <p id="lightbox-caption" class="font-mono text-[12px] text-slate-200 text-center"></p>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low py-8">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div class="flex items-center gap-2">
+            <img src="assets/logo.png" alt="Aurequo logo" width="24" height="24" class="w-6 h-6 rounded-sm" />
+            <span class="font-title text-[16px] font-semibold text-light-on-surface dark:text-dark-on-surface">Aurequo</span>
+            <span data-i18n="footer_tagline" class="font-body text-[13px] text-light-on-surface-variant dark:text-dark-on-surface-variant">· Open Source for Windows 11 (x64) · WinUI 3 & Microsoft.UI.Reactor</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-4 font-label text-[12px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <a href="docs.html" data-i18n="nav_docs" class="hover:text-light-on-surface dark:hover:text-dark-on-surface">Docs</a>
+            <a href="https://apps.microsoft.com/detail/9P7GJMTMDXZ3" target="_blank" rel="noopener noreferrer" class="hover:text-light-on-surface dark:hover:text-dark-on-surface">Microsoft Store</a>
+            <a href="https://github.com/tiendungdo12/Aurequo" target="_blank" rel="noopener noreferrer" class="hover:text-light-on-surface dark:hover:text-dark-on-surface">GitHub</a>
+            <a href="https://github.com/tiendungdo12/Aurequo/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer" class="hover:text-light-on-surface dark:hover:text-dark-on-surface">Privacy</a>
+            <a href="https://github.com/tiendungdo12/Aurequo/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer" class="hover:text-light-on-surface dark:hover:text-dark-on-surface">Security</a>
+            <a href="https://github.com/tiendungdo12/Aurequo/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" class="hover:text-light-on-surface dark:hover:text-dark-on-surface">MIT License</a>
+          </div>
+        </div>
+        <p data-i18n="footer_trademark" class="font-body text-[12px] text-light-on-surface-variant dark:text-dark-on-surface-variant">Aurequo is an independent open-source project and is not affiliated with Google Antigravity, OpenAI Codex, Anthropic Claude, Cursor, GitHub, or Microsoft.</p>
+      </div>
+    </footer>
+  </div>
+  <!-- Copy Toast -->
+  <div id="copy-toast" hidden role="status" aria-live="polite" class="hidden fixed bottom-5 right-5 z-50 inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-ink text-white shadow-lg border border-dark-outline-variant font-label text-[13px] font-semibold">
+    <span class="material-symbols-outlined text-[16px] text-green-400" aria-hidden="true">check_circle</span>
+    <span data-i18n="toast_copied">Copied to clipboard</span>
+  </div>
+
+  <script>
+    (function () {
+      // Scroll progress bar
+      var progressEl = document.getElementById('scroll-progress');
+      if (progressEl) {
+        var updateProgress = function () {
+          var doc = document.documentElement;
+          var max = doc.scrollHeight - window.innerHeight;
+          var ratio = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+          progressEl.style.transform = 'scaleX(' + ratio.toFixed(4) + ')';
+        };
+        window.addEventListener('scroll', updateProgress, { passive: true });
+        updateProgress();
+      }
+
+      // Fluent Reveal pointer spotlight on cards
+      document.querySelectorAll('.fluent-card').forEach(function (card) {
+        card.addEventListener('mousemove', function (e) {
+          var r = card.getBoundingClientRect();
+          card.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+          card.style.setProperty('--my', (e.clientY - r.top) + 'px');
+        });
+      });
+
+      // IntersectionObserver + scroll position fallback Reveal
+      var revealEls = Array.prototype.slice.call(document.querySelectorAll('[data-reveal]'));
+      if (revealEls.length) {
+        var checkReveal = function () {
+          var limit = window.innerHeight + 100;
+          for (var i = revealEls.length - 1; i >= 0; i--) {
+            var el = revealEls[i];
+            if (el.getBoundingClientRect().top <= limit) {
+              el.classList.add('is-visible');
+              revealEls.splice(i, 1);
+            }
+          }
+        };
+        if ('IntersectionObserver' in window) {
+          var io = new IntersectionObserver(function (entries) {
+            entries.forEach(function (entry) {
+              if (entry.isIntersecting || entry.boundingClientRect.top <= window.innerHeight + 100) {
+                entry.target.classList.add('is-visible');
+                io.unobserve(entry.target);
+              }
+            });
+          }, { threshold: 0.02, rootMargin: '0px 0px 80px 0px' });
+          revealEls.forEach(function (el) { io.observe(el); });
+        }
+        window.addEventListener('scroll', checkReveal, { passive: true });
+        window.addEventListener('hashchange', function () {
+          revealEls.forEach(function (el) { el.classList.add('is-visible'); });
+        });
+        checkReveal();
+      }
+
+      // Theme switcher (Auto / Light / Dark)
+      var themeBtns = document.querySelectorAll('[data-theme-btn]');
+      var mql = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+      var currentTheme = 'auto';
+      try { currentTheme = localStorage.getItem('aurequo-theme') || 'auto'; } catch (e) {}
+
+      function applyTheme(mode) {
+        currentTheme = mode;
+        try { localStorage.setItem('aurequo-theme', mode); } catch (e) {}
+        var isDark = mode === 'dark' || (mode === 'auto' && mql && mql.matches);
+        document.documentElement.classList.toggle('dark', isDark);
+        themeBtns.forEach(function (btn) {
+          var active = btn.getAttribute('data-theme-btn') === mode;
+          btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+          btn.classList.toggle('bg-light-surface-container-lowest', active);
+          btn.classList.toggle('dark:bg-dark-surface-container-high', active);
+          btn.classList.toggle('text-light-on-surface', active);
+          btn.classList.toggle('dark:text-dark-on-surface', active);
+          btn.classList.toggle('border', active);
+          btn.classList.toggle('border-light-outline-variant', active);
+          btn.classList.toggle('dark:border-dark-outline-variant', active);
+          btn.classList.toggle('text-light-on-surface-variant', !active);
+          btn.classList.toggle('dark:text-dark-on-surface-variant', !active);
+        });
+      }
+      applyTheme(currentTheme);
+      themeBtns.forEach(function (b) {
+        b.addEventListener('click', function () { applyTheme(b.getAttribute('data-theme-btn')); });
+      });
+      if (mql && mql.addEventListener) {
+        mql.addEventListener('change', function () { if (currentTheme === 'auto') applyTheme('auto'); });
+      }
+
+      // Mobile drawer
+      var menuBtn = document.getElementById('mobile-menu-toggle');
+      var drawer = document.getElementById('mobile-drawer');
+      if (menuBtn && drawer) {
+        function setDrawer(open) {
+          if (open) {
+            drawer.removeAttribute('hidden');
+            drawer.classList.remove('hidden');
+            menuBtn.setAttribute('aria-expanded', 'true');
+          } else {
+            drawer.setAttribute('hidden', '');
+            drawer.classList.add('hidden');
+            menuBtn.setAttribute('aria-expanded', 'false');
+          }
+        }
+        menuBtn.addEventListener('click', function () {
+          setDrawer(drawer.classList.contains('hidden') || drawer.hasAttribute('hidden'));
+        });
+        drawer.querySelectorAll('a').forEach(function (a) {
+          a.addEventListener('click', function () { setDrawer(false); });
+        });
+      }
+
+      // Showcase tabs
+      var tabs = document.querySelectorAll('.showcase-tab');
+      var panels = [
+        document.getElementById('panel-mcp'),
+        document.getElementById('panel-skills'),
+        document.getElementById('panel-tray'),
+        document.getElementById('panel-settings')
+      ].filter(Boolean);
+      if (tabs.length && panels.length) {
+        tabs.forEach(function (tab, idx) {
+          tab.addEventListener('click', function () {
+            tabs.forEach(function (t, i) {
+              var active = i === idx;
+              t.setAttribute('aria-selected', active ? 'true' : 'false');
+              t.setAttribute('tabindex', active ? '0' : '-1');
+              t.classList.toggle('bg-light-surface-container-lowest', active);
+              t.classList.toggle('dark:bg-dark-surface-container-high', active);
+              t.classList.toggle('text-light-on-surface', active);
+              t.classList.toggle('dark:text-dark-on-surface', active);
+              t.classList.toggle('border', active);
+              t.classList.toggle('border-light-outline-variant', active);
+              t.classList.toggle('dark:border-dark-outline-variant', active);
+              t.classList.toggle('text-light-on-surface-variant', !active);
+              t.classList.toggle('dark:text-dark-on-surface-variant', !active);
+              var ic = t.querySelector('.material-symbols-outlined');
+              if (ic) {
+                ic.classList.toggle('text-light-primary', active);
+                ic.classList.toggle('dark:text-dark-primary', active);
+              }
+            });
+            panels.forEach(function (p, i) {
+              if (i === idx) {
+                p.removeAttribute('hidden');
+                p.classList.remove('hidden');
+                p.classList.remove('panel-animate');
+                void p.offsetWidth;
+                p.classList.add('panel-animate');
+              } else {
+                p.setAttribute('hidden', '');
+                p.classList.add('hidden');
+              }
+            });
+          });
+        });
+      }
+
+      // Screenshot Lightbox modal
+      var lbModal = document.getElementById('lightbox-modal');
+      var lbImg = document.getElementById('lightbox-img');
+      var lbCaption = document.getElementById('lightbox-caption');
+      var lbClose = document.getElementById('lightbox-close');
+      if (lbModal && lbImg) {
+        function closeLightbox() {
+          lbModal.setAttribute('hidden', '');
+          lbModal.classList.add('hidden');
+          document.body.style.overflow = '';
+        }
+        document.querySelectorAll('[data-zoom-img]').forEach(function (img) {
+          img.classList.add('cursor-zoom-in');
+          img.addEventListener('click', function () {
+            lbImg.src = img.src;
+            lbImg.alt = img.alt || 'Aurequo screenshot';
+            if (lbCaption) lbCaption.textContent = img.alt || '';
+            lbModal.removeAttribute('hidden');
+            lbModal.classList.remove('hidden');
+            document.body.style.overflow = 'hidden';
+          });
+        });
+        if (lbClose) lbClose.addEventListener('click', closeLightbox);
+        lbModal.addEventListener('click', function (e) {
+          if (e.target === lbModal) closeLightbox();
+        });
+        document.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape' && !lbModal.classList.contains('hidden')) closeLightbox();
+        });
+      }
+
+      // Copy code buttons + toast
+      var toast = document.getElementById('copy-toast');
+      var toastTimer = null;
+      document.querySelectorAll('[data-copy-text]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var text = btn.getAttribute('data-copy-text') || '';
+          if (navigator.clipboard && text) {
+            navigator.clipboard.writeText(text).catch(function () {});
+          }
+          var ic = btn.querySelector('.copy-icon');
+          if (ic) ic.textContent = 'check';
+          setTimeout(function () { if (ic) ic.textContent = 'content_copy'; }, 1400);
+          if (toast) {
+            toast.removeAttribute('hidden');
+            toast.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(function () {
+              toast.setAttribute('hidden', '');
+              toast.classList.add('hidden');
+            }, 1800);
+          }
+        });
+      });
+
+      // Bilingual i18n + Docs search
+      var dict = {"en": {"nav_features": "Features", "nav_docs": "Docs", "nav_download": "Download", "nav_faq": "FAQ", "nav_security": "Community", "nav_github": "Star GitHub", "nav_get_app": "Get Aurequo", "hero_badge": "Windows 11 (x64) · Pure WinUI 3 · Microsoft.UI.Reactor · MIT", "hero_title": "Manage MCP Servers and Agent Skills natively on Windows 11", "hero_subtitle": "One local-first desktop hub to inspect, translate, toggle, test, and update MCP configurations and SKILL.md skills across 8 AI coding tools and project workspaces.", "hero_cta_store": "Microsoft Store (Official MSIX)", "hero_cta_github": "Star on GitHub", "hero_cta_docs": "Read Documentation", "hero_fact_1": "0 WebView2 / Electron", "hero_fact_2": "100% Local-First Privacy", "hero_fact_3": "8 AI Agents + Workspaces", "hero_fact_4": "Live EN & VI Interface", "tab_mcp": "MCP Servers", "tab_skills": "Agent Skills", "tab_tray": "Tray Quick Switcher", "tab_settings": "Themes & Settings", "zoom_hint": "Click any screenshot to inspect full screen", "agents_heading": "Direct local config sync across every AI coding tool and workspace", "f1_eyebrow": "Stdio · Streamable HTTP · SSE", "f1_title": "Unified MCP Server management with automatic JSON and TOML translation", "f1_desc": "Stop hand-editing mcp_config.json and config.toml across tools. Aurequo discovers servers globally and per workspace, masks secrets, probes health checks, checks npm/PyPI updates, and preserves comments and formatting with .aurequo.bak backups.", "f1_b1": "Safe enable/disable via local mcp-stash.json (or native enabled = false on Codex TOML)", "f1_b2": "One-click 2-level sync across Antigravity, Codex, Claude Code/Desktop, Cursor, Copilot, and VS Code", "f1_b3": "Endpoint probes, npm & PyPI package update checks, version pinning, and masked Env/Headers", "f2_eyebrow": "SKILL.md · Provenance Tracking", "f2_title": "Browse, inspect, and sync Agent Skills from local folders, GitHub, or GitLab", "f2_desc": "Inspect SKILL.md in rendered Preview, selectable Raw Markdown, or bundled Files & Info views. Import from public or private GitHub and GitLab repositories using optional tokens stored securely in Windows Credential Manager.", "f2_b1": "Sortable 3-column inventory with real agent brand marks and multi-filter bar", "f2_b2": "Upstream provenance tracking (.aurequo-skill.json) with one-click Update all", "f2_b3": "Safe Missing-Source recovery: keep local copies or clean up stale skill targets", "f3_eyebrow": "Acrylic Flyout · Notification Bell", "f3_title": "Toggle servers and track updates straight from the Windows System Tray", "f3_desc": "Stay in your IDE without keeping heavy windows open. Trigger the Tray Quick Switcher to filter MCP servers by agent, flip active switches in real time, and track skill, MCP, and Aurequo updates via Windows Toast alerts and the Shell Notification Bell.", "f3_b1": "Instant tray state badge, single-instance named-pipe IPC, and jump-to-route CLI flags", "f3_b2": "Shell Notification Center with multi-select Mark as Read and Delete controls", "f3_b3": "Optional Windows Toast notifications compatible with Microsoft Store MSIX identity", "f4_eyebrow": "Fluent 2 · Light / Dark · Seasonal", "f4_title": "True WinUI 3 backdrops, seasonal holiday themes, and Store-aware updates", "f4_desc": "Customize Mica, Mica Alt, Acrylic, or Clear Glass backdrops with Keep-Lit inactive mode, system or custom accent colors, zero-restart EN/VI language switching, GPU-accelerated holiday overlays (Christmas, New Year, Vietnamese Tết), and built-in update notifications.", "f4_b1": "Zero-flash Light/Dark & backdrop switching crafted in pure C# Microsoft.UI.Reactor", "f4_b2": "Clean Settings dashboard for backdrops, tray integration, workspaces, and access tokens", "f4_b3": "Self-contained .NET 11 + Windows App SDK 2.6.5 with zero runtime dependencies", "dl_title": "Install & Documentation", "dl_subtitle": "Official signed Windows 11 x64 distribution via Microsoft Store, plus full MIT source code and documentation on GitHub.", "dl_store_badge": "Official Signed MSIX", "dl_store_title": "Microsoft Store (Windows 11 x64)", "dl_store_desc": "Signed and delivered via Microsoft Store (Product ID 9P7GJMTMDXZ3). Supports native StartupTask integration, zero SmartScreen warnings, and automatic updates. Certification / Store rollout in progress.", "dl_store_cta": "Open Microsoft Store", "dl_src_badge": "Open Source · MIT", "dl_src_title": "Build from Source & Star on GitHub", "dl_src_desc": "Inspect the full pure C# WinUI 3 repository, star the project to support development, or compile Aurequo locally with .NET 11 SDK (Release x64).", "dl_src_cta": "Star on GitHub", "dl_docs_badge": "Documentation · 7 Guides", "dl_docs_title": "Configuration & Developer Docs", "dl_docs_desc": "Browse exact config file paths for all 9 targets, SKILL.md rules, Tray shortcuts, Aurequo.App.exe CLI flags, and build steps.", "dl_docs_cta": "Open Documentation", "arch_title": "Engineered purely in C# without browser wrappers", "arch_1_title": "Pure C# Microsoft.UI.Reactor", "arch_1_desc": "100% component-based MVU over native WinUI 3 — zero app-authored XAML and zero WebView2/Electron overhead.", "arch_2_title": "Local-First & Zero Telemetry", "arch_2_desc": "Your configs stay on disk. Optional GitHub & GitLab tokens use Windows Credential Manager (advapi32.dll), never plaintext JSON.", "arch_3_title": "MIT Open Source & Tested", "arch_3_desc": "Backed by 201 core unit tests and 120 automated WinUI 3 UI tests verifying localization parity, layout, contrast, and security.", "faq_title": "Frequently Asked Questions", "faq_subtitle": "Answers about supported AI agents, local-first security, Microsoft Store distribution, and WinUI 3 architecture.", "faq_q1": "Which AI coding agents and config formats does Aurequo support?", "faq_a1": "Aurequo supports Antigravity, OpenAI Codex (TOML), GitHub Copilot, Claude Code, VS Code, Cursor, Claude Desktop, Universal (.agents), and workspace folders (.mcp.json, .vscode/mcp.json, .cursor/mcp.json, .github/skills, .codex/skills, .claude/skills).", "faq_q2": "Does Aurequo upload my MCP secrets, tokens, or config files to the cloud?", "faq_a2": "No. Aurequo runs locally on your Windows 11 PC and collects zero telemetry. Optional GitHub/GitLab PATs are stored in Windows Credential Manager, and outbound requests only go to GitHub/GitLab APIs, npm/PyPI registries, or release checks when triggered.", "faq_q3": "Why distribute via the Microsoft Store?", "faq_a3": "Microsoft Store signs the Windows 11 x64 MSIX package directly with Microsoft's trusted certificate, enables clean one-click installs, supports native StartupTask, and delivers automatic updates without SmartScreen warnings.", "faq_q4": "Why WinUI 3 and Microsoft.UI.Reactor instead of Electron or Tauri?", "faq_a4": "Pure C# Microsoft.UI.Reactor compiles straight to native WinUI 3 controls with real Mica/Acrylic/Clear Glass composition, instant Tray flyout opening, and minimal RAM footprint without bundling Chromium or Node.", "faq_q5": "Can I use Aurequo with project-specific workspace folders?", "faq_a5": "Yes. Add any project directory in Settings -> Agent skills & MCP -> Workspace folders to manage .mcp.json, .vscode/mcp.json, .cursor/mcp.json, and workspace skill directories alongside global user-profile configs.", "faq_q6": "Can I control Aurequo from scripts or keyboard shortcuts?", "faq_a6": "Yes. Launch Aurequo.App.exe (or .\\aurequo.cmd from source) with --route mcp|skills|settings, --rescan, --minimized, --status, or --kill, plus Ctrl+1/2/, for navigation and Ctrl+R / Ctrl+F for rescan and search.", "sec_title": "Open Source Community, Privacy & Security", "sec_subtitle": "Follow progress on GitHub, report bugs, inspect the code, or review how Aurequo protects your local workspace.", "sec_issues_title": "GitHub Issues & Feature Requests", "sec_issues_desc": "Request new AI agent adapters, report bugs, or track upcoming releases directly on GitHub.", "sec_issues_cta": "Open GitHub Issues", "sec_repo_title": "Source Code & License (MIT)", "sec_repo_desc": "Audit every C# service, safety guard, and test suite in the public repository — leave a Star if Aurequo saves you time.", "sec_repo_cta": "Browse Repository", "sec_priv_title": "Privacy Policy (PRIVACY.md)", "sec_priv_desc": "Local-first architecture, zero telemetry, Windows Credential Manager storage, and minimal user-initiated network requests.", "sec_priv_cta": "Read Privacy Policy", "sec_sign_title": "Security & Package Integrity (SECURITY.md)", "sec_sign_desc": "Signed MSIX delivery via Microsoft Store alongside reproducible open-source builds directly from main.", "sec_sign_cta": "Read Security Policy", "footer_tagline": "· Open Source for Windows 11 (x64) · WinUI 3 & Microsoft.UI.Reactor", "footer_trademark": "Aurequo is an independent open-source project and is not affiliated with Google Antigravity, OpenAI Codex, Anthropic Claude, Cursor, GitHub, or Microsoft.", "toast_copied": "Copied to clipboard", "lb_close": "Close preview"}, "vi": {"nav_features": "Tính năng", "nav_docs": "Tài liệu", "nav_download": "Tải về", "nav_faq": "Hỏi đáp", "nav_security": "Cộng đồng", "nav_github": "Star GitHub", "nav_get_app": "Tải Aurequo", "hero_badge": "Windows 11 (x64) · Thuần WinUI 3 · Microsoft.UI.Reactor · MIT", "hero_title": "Quản lý MCP Server và Agent Skills thuần Windows 11", "hero_subtitle": "Trung tâm desktop local-first giúp kiểm tra, chuyển đổi định dạng, bật/tắt, test kết nối và cập nhật cấu hình MCP lẫn kỹ năng SKILL.md cho 8 AI coding agent và workspace dự án.", "hero_cta_store": "Microsoft Store (MSIX Chính thức)", "hero_cta_github": "Tặng Star trên GitHub", "hero_cta_docs": "Xem Tài liệu", "hero_fact_1": "Không WebView2 / Electron", "hero_fact_2": "100% Dữ liệu cục bộ", "hero_fact_3": "8 AI Agents + Workspace", "hero_fact_4": "Giao diện Anh & Việt tức thì", "tab_mcp": "MCP Servers", "tab_skills": "Agent Skills", "tab_tray": "Tray Quick Switcher", "tab_settings": "Giao diện & Cài đặt", "zoom_hint": "Nhấp vào ảnh bất kỳ để phóng to toàn màn hình", "agents_heading": "Đồng bộ cấu hình cục bộ trực tiếp với mọi AI coding tool & workspace", "f1_eyebrow": "Stdio · Streamable HTTP · SSE", "f1_title": "Quản lý tập trung MCP Server và tự động chuyển đổi JSON sang TOML", "f1_desc": "Không còn sửa tay từng tệp mcp_config.json hay config.toml rải rác. Aurequo tự quét server toàn cục lẫn theo dự án, ẩn secret mặc định, kiểm tra kết nối, dò bản cập nhật npm/PyPI và giữ nguyên comment kèm sao lưu .aurequo.bak.", "f1_b1": "Bật/tắt an toàn qua mcp-stash.json (hoặc thuộc tính enabled = false chuẩn TOML của Codex)", "f1_b2": "Menu đồng bộ 2 cấp qua Antigravity, Codex, Claude Code/Desktop, Cursor, Copilot và VS Code", "f1_b3": "Kiểm tra kết nối trực tiếp, dò cập nhật npm/PyPI, ghim phiên bản và che biến môi trường", "f2_eyebrow": "SKILL.md · Theo dõi nguồn gốc", "f2_title": "Duyệt, xem trước và đồng bộ Agent Skills từ thư mục máy, GitHub hoặc GitLab", "f2_desc": "Xem nội dung SKILL.md ở 3 chế độ Preview, Raw Markdown và Tệp & Thông tin. Nhập skill từ kho GitHub hoặc GitLab (kể cả repo riêng tư với token lưu an toàn trong Windows Credential Manager).", "f2_b1": "Bảng 3 cột sắp xếp linh hoạt với biểu tượng thương hiệu agent thật và bộ lọc đa tiêu chí", "f2_b2": "Theo dõi nguồn gốc (.aurequo-skill.json) và cập nhật hàng loạt với một lần bấm", "f2_b3": "Khôi phục an toàn khi nguồn gốc biến mất: giữ bản cục bộ hoặc dọn sạch từng agent", "f3_eyebrow": "Acrylic Flyout · Chuông thông báo", "f3_title": "Bật/tắt MCP và theo dõi bản cập nhật ngay từ khay hệ thống Windows", "f3_desc": "Không cần mở cửa sổ lớn che trình soạn thảo code. Mở nhanh Tray Quick Switcher để lọc MCP theo agent, bật/tắt tức thì và nhận cảnh báo cập nhật MCP, Skill hoặc phiên bản Aurequo mới qua Windows Toast và Chuông thông báo.", "f3_b1": "Huy hiệu trạng thái ngay trên icon khay, single-instance named-pipe IPC và cờ điều hướng CLI", "f3_b2": "Trung tâm thông báo có chọn nhiều dòng để Đánh dấu đã đọc hoặc Xóa", "f3_b3": "Hỗ trợ Windows Toast notification tương thích trọn vẹn gói MSIX trên Microsoft Store", "f4_eyebrow": "Fluent 2 · Sáng / Tối · Lễ hội", "f4_title": "Chất liệu Mica/Acrylic chuẩn WinUI 3, chủ đề lễ hội & tùy biến linh hoạt", "f4_desc": "Tùy biến nền Mica, Mica Alt, Acrylic hoặc Clear Glass, chọn màu nhấn hệ thống hoặc tùy chỉnh, đổi ngôn ngữ Anh/Việt không cần khởi động lại, hiệu ứng lễ hội GPU (Giáng Sinh, Năm Mới, Tết Nguyên Đán) và quản lý workspace ngay trong Cài đặt.", "f4_b1": "Chuyển đổi Sáng/Tối và chất liệu nền mượt không nhấp nháy bằng thuần Microsoft.UI.Reactor", "f4_b2": "Bảng Cài đặt trực quan cho chất liệu nền, khay hệ thống, thư mục dự án và access token", "f4_b3": "Đóng gói khép kín .NET 11 + Windows App SDK 2.6.5, không cần cài thêm runtime ngoài", "dl_title": "Cài đặt & Tài liệu kỹ thuật", "dl_subtitle": "Phân phối chính thức có chữ ký Microsoft Store cho Windows 11 (x64), kèm mã nguồn mở MIT và tài liệu cấu hình đầy đủ.", "dl_store_badge": "MSIX Ký số Chính thức", "dl_store_title": "Microsoft Store (Windows 11 x64)", "dl_store_desc": "Ký số và phân phối trực tiếp qua Microsoft Store (Product ID 9P7GJMTMDXZ3). Hỗ trợ StartupTask chuẩn gói, không cảnh báo SmartScreen và tự động cập nhật. Đang trong quá trình duyệt phát hành trên Store.", "dl_store_cta": "Mở Microsoft Store", "dl_src_badge": "Mã nguồn mở · MIT", "dl_src_title": "Build từ Mã nguồn & Star GitHub", "dl_src_desc": "Xem toàn bộ mã nguồn thuần C# WinUI 3, tặng Star ủng hộ dự án hoặc tự biên dịch bằng .NET 11 SDK (Release x64).", "dl_src_cta": "Star trên GitHub", "dl_docs_badge": "Tài liệu · 7 Hướng dẫn", "dl_docs_title": "Tài liệu Cấu hình & Kỹ thuật", "dl_docs_desc": "Tra cứu đường dẫn cấu hình của cả 9 mục tiêu, cấu trúc SKILL.md, phím tắt & cờ Aurequo.App.exe CLI và xử lý sự cố.", "dl_docs_cta": "Mở trang Tài liệu", "arch_title": "Xây dựng thuần C# — không dùng WebView hay Electron", "arch_1_title": "Thuần C# Microsoft.UI.Reactor", "arch_1_desc": "Kiến trúc MVU hướng component trên WinUI 3 gốc — 0 XAML viết tay của app và hoàn toàn không nhúng trình duyệt WebView2/Electron.", "arch_2_title": "Local-First & 0 Telemetry", "arch_2_desc": "Cấu hình nằm trên đĩa cứng của bạn. Token GitHub/GitLab tùy chọn lưu bằng Windows Credential Manager (advapi32.dll), không lưu file text.", "arch_3_title": "Mã nguồn mở MIT & Đã kiểm thử", "arch_3_desc": "201 unit test phần lõi và 120 kiểm thử UI WinUI 3 tự động kiểm tra đồng bộ Anh/Việt, bố cục, tương phản và bảo mật.", "faq_title": "Câu hỏi thường gặp (FAQ)", "faq_subtitle": "Giải đáp về danh sách AI agent hỗ trợ, bảo mật cục bộ, phân phối Microsoft Store và kiến trúc WinUI 3.", "faq_q1": "Aurequo hỗ trợ những AI coding agent và định dạng nào?", "faq_a1": "Aurequo hỗ trợ Antigravity, OpenAI Codex (TOML), GitHub Copilot, Claude Code, VS Code, Cursor, Claude Desktop, Universal (.agents) và các thư mục dự án (.mcp.json, .vscode/mcp.json, .cursor/mcp.json, .github/skills, .codex/skills, .claude/skills).", "faq_q2": "Aurequo có gửi biến môi trường, token hay tệp cấu hình lên cloud không?", "faq_a2": "Không. Aurequo chạy hoàn toàn cục bộ trên Windows 11 và không thu thập telemetry. Token GitHub/GitLab tùy chọn lưu bằng Windows Credential Manager, kết nối mạng chỉ gọi GitHub/GitLab API, npm/PyPI hoặc kiểm tra phiên bản khi bạn yêu cầu.", "faq_q3": "Vì sao Aurequo ưu tiên phát hành qua Microsoft Store?", "faq_a3": "Microsoft Store tự ký gói MSIX Windows 11 x64 bằng chứng chỉ tin cậy của Microsoft, cài đặt gọn một chạm, hỗ trợ StartupTask chuẩn hệ thống và tự động cập nhật không vướng cảnh báo SmartScreen.", "faq_q4": "Tại sao chọn WinUI 3 và Microsoft.UI.Reactor thay vì Electron hoặc Tauri?", "faq_a4": "Thuần C# Microsoft.UI.Reactor dựng trực tiếp control WinUI 3 gốc với chất liệu Mica/Acrylic/Clear Glass thật, bật cửa sổ khay hệ thống tức thì và tối ưu RAM tối đa vì không mang theo Chromium hay Node.", "faq_q5": "Aurequo có hỗ trợ cấu hình riêng theo từng thư mục dự án (workspace) không?", "faq_a5": "Có. Bạn có thể thêm bất kỳ thư mục dự án nào trong Cài đặt -> Agent skills & MCP -> Thư mục dự án để quản lý .mcp.json, .vscode/mcp.json, .cursor/mcp.json và thư mục skill song song với cấu hình toàn cục.", "faq_q6": "Tôi có thể điều khiển Aurequo bằng dòng lệnh hoặc phím tắt không?", "faq_a6": "Có. Bạn có thể gọi Aurequo.App.exe (hoặc .\\aurequo.cmd khi chạy từ mã nguồn) với --route mcp|skills|settings, --rescan, --minimized, --status hoặc --kill, cùng phím tắt Ctrl+1/2/, và Ctrl+R / Ctrl+F.", "sec_title": "Cộng đồng mã nguồn mở, Quyền riêng tư & Bảo mật", "sec_subtitle": "Theo dõi tiến độ trên GitHub, báo lỗi, xem mã nguồn hoặc kiểm tra chính sách bảo vệ dữ liệu cục bộ của Aurequo.", "sec_issues_title": "GitHub Issues & Đề xuất tính năng", "sec_issues_desc": "Đề xuất hỗ trợ thêm AI agent mới, báo lỗi hoặc theo dõi các bản cập nhật sắp ra mắt trên GitHub.", "sec_issues_cta": "Mở GitHub Issues", "sec_repo_title": "Mã nguồn mở & Giấy phép (MIT)", "sec_repo_desc": "Kiểm tra toàn bộ mã nguồn C#, lớp bảo vệ cấu hình và bộ test công khai trên GitHub — hãy tặng 1 Star nếu app hữu ích cho bạn.", "sec_repo_cta": "Xem Repository", "sec_priv_title": "Chính sách Quyền riêng tư (PRIVACY.md)", "sec_priv_desc": "Kiến trúc lưu trữ cục bộ, không telemetry, dùng Windows Credential Manager và danh sách kết nối mạng tối thiểu.", "sec_priv_cta": "Đọc Privacy Policy", "sec_sign_title": "Bảo mật & Toàn vẹn gói cài (SECURITY.md)", "sec_sign_desc": "Gói cài MSIX được ký số và phân phối qua Microsoft Store song song mã nguồn mở minh bạch trên nhánh main.", "sec_sign_cta": "Xem Security Policy", "footer_tagline": "· Mã nguồn mở cho Windows 11 (x64) · WinUI 3 & Microsoft.UI.Reactor", "footer_trademark": "Aurequo là dự án mã nguồn mở độc lập, không liên kết hay đại diện cho Google Antigravity, OpenAI Codex, Anthropic Claude, Cursor, GitHub hoặc Microsoft.", "toast_copied": "Đã sao chép vào khay nhớ tạm", "lb_close": "Đóng xem ảnh"}};
+      var langBtns = document.querySelectorAll('[data-lang-btn]');
+      var currentLang = 'en';
+      try {
+        var saved = localStorage.getItem('aurequo-lang');
+        if (saved === 'en' || saved === 'vi') currentLang = saved;
+      } catch (e) {}
+
+      function applyDocSearch() {
+        var searchInput = document.getElementById('docs-search-input');
+        var emptyState = document.getElementById('docs-search-empty');
+        var sections = document.querySelectorAll('[data-doc-section]');
+        if (!searchInput || !sections.length) return;
+        var q = (searchInput.value || '').trim().toLowerCase();
+        var visibleCount = 0;
+        sections.forEach(function (sec) {
+          var text = (sec.textContent || '').toLowerCase();
+          var extra = (sec.getAttribute('data-search-keywords') || '').toLowerCase();
+          var matched = !q || text.indexOf(q) !== -1 || extra.indexOf(q) !== -1;
+          if (matched) {
+            sec.removeAttribute('hidden');
+            sec.classList.remove('hidden');
+            visibleCount++;
+          } else {
+            sec.setAttribute('hidden', '');
+            sec.classList.add('hidden');
+          }
+        });
+        if (emptyState) {
+          if (visibleCount === 0) {
+            emptyState.removeAttribute('hidden');
+            emptyState.classList.remove('hidden');
+          } else {
+            emptyState.setAttribute('hidden', '');
+            emptyState.classList.add('hidden');
+          }
+        }
+      }
+
+      function setLang(lang) {
+        currentLang = (lang === 'vi') ? 'vi' : 'en';
+        try { localStorage.setItem('aurequo-lang', currentLang); } catch (e) {}
+        document.documentElement.lang = currentLang;
+        var t = dict[currentLang] || dict.en;
+        document.querySelectorAll('[data-i18n]').forEach(function (el) {
+          var key = el.getAttribute('data-i18n');
+          if (t[key] !== undefined) el.textContent = t[key];
+        });
+        document.querySelectorAll('[data-i18n-placeholder]').forEach(function (el) {
+          var key = el.getAttribute('data-i18n-placeholder');
+          if (t[key] !== undefined) el.setAttribute('placeholder', t[key]);
+        });
+        langBtns.forEach(function (btn) {
+          var active = btn.getAttribute('data-lang-btn') === currentLang;
+          btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+          btn.classList.toggle('bg-light-surface-container-lowest', active);
+          btn.classList.toggle('dark:bg-dark-surface-container-high', active);
+          btn.classList.toggle('text-light-on-surface', active);
+          btn.classList.toggle('dark:text-dark-on-surface', active);
+          btn.classList.toggle('border', active);
+          btn.classList.toggle('border-light-outline-variant', active);
+          btn.classList.toggle('dark:border-dark-outline-variant', active);
+          btn.classList.toggle('text-light-on-surface-variant', !active);
+          btn.classList.toggle('dark:text-dark-on-surface-variant', !active);
+        });
+        applyDocSearch();
+      }
+
+      var searchEl = document.getElementById('docs-search-input');
+      if (searchEl) searchEl.addEventListener('input', applyDocSearch);
+      langBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () { setLang(btn.getAttribute('data-lang-btn')); });
+      });
+      setLang(currentLang);
+    })();
+  </script>
+</body>
+</html>
