@@ -34,8 +34,9 @@ public class StartupRegistryService
 
     /// <summary>
     /// Registers or unregisters Aurequo from Windows startup.
+    /// Window visibility obeys the persisted StartMinimized user setting.
     /// </summary>
-    /// <param name="enable">True to launch with --minimized flag on startup; false to remove.</param>
+    /// <param name="enable">True to register startup launch; false to remove.</param>
     public void SetEnabled(bool enable)
     {
         if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) return;
@@ -50,7 +51,7 @@ public class StartupRegistryService
                 var exePath = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName;
                 if (!string.IsNullOrEmpty(exePath))
                 {
-                    var command = $"\"{exePath}\" --minimized";
+                    var command = $"\"{exePath}\"";
                     key.SetValue(AppValueName, command, RegistryValueKind.String);
                 }
             }

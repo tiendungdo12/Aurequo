@@ -194,6 +194,11 @@ public static class SeasonalAmbientOverlay
             .WithKey($"seasonal-bg:{kind}:{isDark}:{runAnimations}")
             .HAlign(HorizontalAlignment.Stretch)
             .VAlign(VerticalAlignment.Stretch)
+            .OnMount(static el =>
+            {
+                var v = ElementCompositionPreview.GetElementVisual(el);
+                v.Clip = v.Compositor.CreateInsetClip();
+            })
             .IsHitTestVisible(false)
             .AccessibilityHidden()
             .AutomationId("Shell_SeasonalBackgroundOverlay");

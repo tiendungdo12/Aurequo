@@ -1344,7 +1344,7 @@ public static class SkillDetail
         SkillAgentTarget.OpenAiCodex => "Codex",
         SkillAgentTarget.ClaudeCode => "Claude Code",
         SkillAgentTarget.GitHubCopilot => "Copilot",
-        SkillAgentTarget.Cursor => "Cursor",
+        SkillAgentTarget.Cursor => "Grok Build",
         SkillAgentTarget.UniversalAgentsGlobal => "Universal (.agents)",
         _ => target.DisplayName
     };

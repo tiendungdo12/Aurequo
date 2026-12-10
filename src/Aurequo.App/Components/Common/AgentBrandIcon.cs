@@ -11,9 +11,9 @@ using static Microsoft.UI.Reactor.Factories;
 namespace Aurequo.App.Components.Common;
 
 /// <summary>
-/// Renders official, theme-aware brand SVG icons for supported AI coding agents and the unified Aurequo mark.
-/// Loads unpackaged SVG assets via <see cref="SvgImageSource"/> from <see cref="AppContext.BaseDirectory"/>
-/// and automatically switches Light/Dark variants for monochrome brands (OpenAI, GitHub Copilot, Cursor).
+/// Renders official, theme-aware brand SVG icons for supported AI coding agents, Model Context Protocol (MCP), and the unified Aurequo mark.
+/// Loads SVG assets via <see cref="SvgImageSource"/> from <see cref="AppContext.BaseDirectory"/>
+/// and automatically switches Light/Dark variants for monochrome marks (MCP, Aurequo).
 /// </summary>
 public static class AgentBrandIcon
 {
@@ -42,6 +42,29 @@ public static class AgentBrandIcon
     public static Element RenderAppLogo(double size = 20) =>
         BuildSvgImage(new BrandSpec("aurequo", HasLightDarkPair: true), size);
 
+    /// <summary>Renders the official Model Context Protocol (MCP) mark (Light/Dark aware, matching Assets/Icons/mcp-*.svg).</summary>
+    public static Element RenderMcpIcon(double size = 16, bool invertOnAccent = false) =>
+        BuildSvgImage(new BrandSpec("mcp", HasLightDarkPair: true, InvertLightDark: invertOnAccent), size);
+
+    /// <summary>Tries to resolve or reuse a cached <see cref="SvgImageSource"/> for the official MCP mark.</summary>
+    public static bool TryCreateMcpIconSource(ElementTheme theme, out SvgImageSource? source)
+    {
+        string fileName = theme == ElementTheme.Light ? "mcp-light.svg" : "mcp-dark.svg";
+        source = GetOrCreateSvgSource(fileName);
+        return source is not null;
+    }
+
+    /// <summary>Keeps a <see cref="NavigationViewItem"/> icon synchronized with the Light/Dark official MCP SVG mark without flicker.</summary>
+    public static void BindThemeAwareMcpNavIcon(NavigationViewItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        BindThemeAwareSvgIconHost(
+            item,
+            theme => TryCreateMcpIconSource(theme, out SvgImageSource? src) ? src : null,
+            () => item.Icon as ImageIcon,
+            icon => item.Icon = icon);
+    }
+
     /// <summary>Renders the Aurequo brand prism logo inverted for Fluent Accent button surfaces.</summary>
     public static Element RenderAppLogoOnAccent(double size = 18) =>
         BuildSvgImage(new BrandSpec("aurequo", HasLightDarkPair: true, InvertLightDark: true), size);
@@ -65,6 +88,19 @@ public static class AgentBrandIcon
         ArgumentNullException.ThrowIfNull(getCurrentIcon);
         ArgumentNullException.ThrowIfNull(setIcon);
 
+        BindThemeAwareSvgIconHost(
+            host,
+            theme => TryCreateAppLogoSource(theme, out SvgImageSource? src) ? src : null,
+            getCurrentIcon,
+            setIcon);
+    }
+
+    private static void BindThemeAwareSvgIconHost(
+        FrameworkElement host,
+        Func<ElementTheme, SvgImageSource?> resolveSource,
+        Func<ImageIcon?> getCurrentIcon,
+        Action<ImageIcon> setIcon)
+    {
         LogoHostState state = ThemeHookedHosts.GetOrCreateValue(host);
 
         void Apply()
@@ -80,12 +116,12 @@ public static class AgentBrandIcon
                 setIcon(state.Icon);
             }
 
-            if (state.AppliedTheme != effective && TryCreateAppLogoSource(effective, out SvgImageSource? logoSource) && logoSource is not null)
+            if (state.AppliedTheme != effective && resolveSource(effective) is { } svgSource)
             {
                 state.AppliedTheme = effective;
-                if (!ReferenceEquals(state.Icon.Source, logoSource))
+                if (!ReferenceEquals(state.Icon.Source, svgSource))
                 {
-                    state.Icon.Source = logoSource;
+                    state.Icon.Source = svgSource;
                 }
             }
         }
@@ -144,7 +180,7 @@ public static class AgentBrandIcon
         if (lower.Contains("copilot", StringComparison.Ordinal)) return "GitHub Copilot";
         if (lower.Contains("claude-desktop", StringComparison.Ordinal)) return "Claude Desktop";
         if (lower.Contains("claude", StringComparison.Ordinal)) return "Claude Code";
-        if (lower.Contains("cursor", StringComparison.Ordinal)) return "Cursor";
+        if (lower.Contains("cursor", StringComparison.Ordinal) || lower.Contains("grok", StringComparison.Ordinal)) return "Grok Build";
         if (lower.Contains("vscode", StringComparison.Ordinal) || lower.Contains("vs-code", StringComparison.Ordinal)) return "VS Code";
         if (lower.Contains(":agents", StringComparison.Ordinal) || lower.Contains(".agents", StringComparison.Ordinal) || lower.Contains("universal", StringComparison.Ordinal)) return "Agents (.agents)";
         if (lower.StartsWith("workspace:", StringComparison.Ordinal)) return "Workspace";
@@ -237,9 +273,9 @@ public static class AgentBrandIcon
             spec = new BrandSpec("claude-code", HasLightDarkPair: false);
             return true;
         }
-        if (normalized.Contains("cursor", StringComparison.Ordinal))
+        if (normalized.Contains("cursor", StringComparison.Ordinal) || normalized.Contains("grok", StringComparison.Ordinal))
         {
-            spec = new BrandSpec("cursor", HasLightDarkPair: false);
+            spec = new BrandSpec("grok-build", HasLightDarkPair: false);
             return true;
         }
         if (normalized.Contains("vscode", StringComparison.Ordinal) || normalized.Contains("vs-code", StringComparison.Ordinal))

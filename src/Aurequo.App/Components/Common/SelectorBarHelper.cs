@@ -35,6 +35,23 @@ public static class SelectorBarHelper
         int selectedIndex,
         Action<int> onSelectedIndexChanged,
         string automationId,
+        string? automationName = null) =>
+        SegmentedButtons(
+            items.Select(i => (i.Label, (string?)i.Glyph, (Func<bool, Element>?)null)).ToArray(),
+            selectedIndex,
+            onSelectedIndexChanged,
+            automationId,
+            automationName);
+
+    /// <summary>
+    /// Renders a uniform WinUI 3 segmented button row with optional custom icon factory per tab
+    /// (receiving whether the tab is currently selected).
+    /// </summary>
+    public static Element SegmentedButtons(
+        (string Label, string? Glyph, Func<bool, Element>? IconFactory)[] items,
+        int selectedIndex,
+        Action<int> onSelectedIndexChanged,
+        string automationId,
         string? automationName = null)
     {
         ArgumentNullException.ThrowIfNull(items);
@@ -44,12 +61,16 @@ public static class SelectorBarHelper
         for (int i = 0; i < items.Length; i++)
         {
             int idx = i;
-            var (label, glyph) = items[i];
+            var (label, glyph, iconFactory) = items[i];
             bool isSelected = idx == selectedIndex;
+
+            Element iconElement = iconFactory is not null
+                ? iconFactory(isSelected).VAlign(VerticalAlignment.Center)
+                : Icon(FontIcon(glyph ?? string.Empty, 12)).VAlign(VerticalAlignment.Center);
 
             ButtonElement btn = Button(
                 HStack(6,
-                    Icon(FontIcon(glyph, 12)).VAlign(VerticalAlignment.Center),
+                    iconElement,
                     Caption(label).SemiBold().VAlign(VerticalAlignment.Center))
                     .VAlign(VerticalAlignment.Center),
                 () =>

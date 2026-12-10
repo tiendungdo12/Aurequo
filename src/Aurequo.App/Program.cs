@@ -666,9 +666,9 @@ internal static class Program
                         store.RequestNavigate(MapRoute(initialRoute));
                     }
 
-                    // Open window or start hidden directly in tray
+                    // Open window or start hidden directly in tray only when explicitly requested or StartMinimized is enabled
                     bool isMinimized = !launchOptions.Route.HasValue
-                        && (startMinimized || settingsService.Current.StartMinimized || PackageIdentityHelper.IsStartupTaskActivation());
+                        && (startMinimized || settingsService.Current.StartMinimized);
                     OpenOrCreateMainWindow(shouldActivate: !isMinimized);
 
                     // Update Windows Taskbar JumpList on the UI thread with explicit AUMID (unpackaged only)
@@ -804,17 +804,32 @@ internal static class Program
         }
     }
 
+    private static WindowIcon? ResolveJumpListItemIcon(string iconName, string fallbackIcoPath)
+    {
+        if (PackageIdentityHelper.HasPackageIdentity)
+        {
+            return WindowIcon.FromResource($"ms-appx:///Assets/JumpList/{iconName}.png");
+        }
+
+        string itemIcoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "JumpList", $"{iconName}.ico");
+        if (File.Exists(itemIcoPath))
+        {
+            return WindowIcon.FromPath(itemIcoPath);
+        }
+
+        return File.Exists(fallbackIcoPath) ? WindowIcon.FromPath(fallbackIcoPath) : null;
+    }
+
     private static async Task UpdateJumpListAsync(string iconPath, Action<string> log)
     {
         try
         {
-            WindowIcon? jumpIcon = File.Exists(iconPath) ? WindowIcon.FromPath(iconPath) : null;
             await JumpList.UpdateAsync(new JumpListItem[]
             {
-                JumpListItem.ForCommandLine("MCP Servers", new[] { "--route", "mcp" }, "Open MCP Servers Manager", jumpIcon),
-                JumpListItem.ForCommandLine("Agent Skills", new[] { "--route", "skills" }, "Open Agent Skills Manager", jumpIcon),
-                JumpListItem.ForCommandLine("Rescan Configs", new[] { "--rescan" }, "Rescan MCP and Agent Skills configurations", jumpIcon),
-                JumpListItem.ForCommandLine("Settings", new[] { "--route", "settings" }, "Open Aurequo Settings", jumpIcon)
+                JumpListItem.ForCommandLine("MCP Servers", new[] { "--route", "mcp" }, "Open MCP Servers Manager", ResolveJumpListItemIcon("mcp", iconPath)),
+                JumpListItem.ForCommandLine("Agent Skills", new[] { "--route", "skills" }, "Open Agent Skills Manager", ResolveJumpListItemIcon("skills", iconPath)),
+                JumpListItem.ForCommandLine("Rescan Configs", new[] { "--rescan" }, "Rescan MCP and Agent Skills configurations", ResolveJumpListItemIcon("rescan", iconPath)),
+                JumpListItem.ForCommandLine("Settings", new[] { "--route", "settings" }, "Open Aurequo Settings", ResolveJumpListItemIcon("settings", iconPath))
             });
         }
         catch (Exception ex)

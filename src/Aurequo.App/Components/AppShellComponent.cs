@@ -542,7 +542,7 @@ public class AppShellComponent : AurequoThemedComponent
             // 2. NavigationView with transparent expanded pane and single live-reactive content surface
             (NavigationView(
                 [
-                    NavItem(AppStrings.Get(lang, "Shell.Nav.Mcp"), icon: FluentIcons.Code, tag: "mcp"),
+                    NavItem(AppStrings.Get(lang, "Shell.Nav.Mcp"), tag: "mcp"),
                     NavItem(AppStrings.Get(lang, "Shell.Nav.Skills"), icon: FluentIcons.Tool, tag: "skills")
                 ],
                 Border(
@@ -556,8 +556,7 @@ public class AppShellComponent : AurequoThemedComponent
                     .BorderThickness(1, 1, 0, 0)
                     .OnMount(static el =>
                     {
-                        var v = ElementCompositionPreview.GetElementVisual(el);
-                        v.Clip = v.Compositor.CreateInsetClip();
+                        el.UseLayoutRounding = true;
                     })
                     .Landmark(Microsoft.UI.Xaml.Automation.Peers.AutomationLandmarkType.Main)
                     .AutomationId("Shell_ContentSurface")
@@ -587,7 +586,11 @@ public class AppShellComponent : AurequoThemedComponent
 
                     foreach (var item in navigation.MenuItems.OfType<NavigationViewItem>())
                     {
-                        if ((string?)item.Tag == "mcp") AutomationProperties.SetAutomationId(item, "NavMcp");
+                        if ((string?)item.Tag == "mcp")
+                        {
+                            AutomationProperties.SetAutomationId(item, "NavMcp");
+                            AgentBrandIcon.BindThemeAwareMcpNavIcon(item);
+                        }
                         if ((string?)item.Tag == "skills") AutomationProperties.SetAutomationId(item, "NavSkills");
                     }
                     if (navigation.SettingsItem is NavigationViewItem settingsItem)
@@ -664,7 +667,8 @@ public class AppShellComponent : AurequoThemedComponent
                 backdropVeil.Grid(0, 0),
                 shellMain.Grid(0, 0),
                 seasonalSidebarOverlay.Grid(0, 0),
-                seasonalOverlay.Grid(0, 0)))
+                seasonalOverlay.Grid(0, 0))
+            .Set(static g => g.UseLayoutRounding = true))
         .RequestedTheme(resolvedTheme)
         .Backdrop(backdropState.BackdropFactory);
     }
@@ -1152,6 +1156,10 @@ public class AppShellComponent : AurequoThemedComponent
             item.Content = label;
             AutomationProperties.SetName(item, label);
             ToolTipService.SetToolTip(item, label);
+            if (tag == "mcp")
+            {
+                AgentBrandIcon.BindThemeAwareMcpNavIcon(item);
+            }
         }
 
         if (navigation.SettingsItem is NavigationViewItem settingsItem)

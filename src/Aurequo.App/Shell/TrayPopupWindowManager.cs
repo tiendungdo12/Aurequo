@@ -22,9 +22,12 @@ namespace Aurequo.App.Shell;
 /// </summary>
 public class TrayPopupWindowManager : IDisposable
 {
-    private const int FlyoutWidthDip = 422;
+    private const int FlyoutWidthDip = 420;
+    private const int DefaultFlyoutHeightDip = 560;
     private const int ContextMenuWidthDip = 196;
     private const int ContextMenuHeightDip = 194;
+    private const uint MonitorDefaultToNearest = 2;
+    private const int MdtEffectiveDpi = 0;
 
     private readonly AppStore _store;
     private readonly Action _onOpenMainWindow;
@@ -146,42 +149,15 @@ public class TrayPopupWindowManager : IDisposable
     private int PreferredFlyoutHeight() => ComputeFlyoutHeight(_store.GetSnapshot());
 
     /// <summary>
-    /// Computes a bounded quick-switcher flyout height in DIPs based on active MCP/agent item count
-    /// and whether the conditional skill update banner is visible.
+    /// Computes a consistent quick-switcher flyout height in DIPs across devices, expanding slightly
+    /// only when the conditional skill update banner is visible.
     /// </summary>
     internal static int ComputeFlyoutHeight(AppState state, int? itemCountOverride = null)
     {
         ArgumentNullException.ThrowIfNull(state);
-        int rowCount;
-        if (itemCountOverride.HasValue)
-        {
-            rowCount = itemCountOverride.Value;
-        }
-        else if (state.McpInventory is { } inventory)
-        {
-            bool showBuiltIn = state.Settings.ShowBuiltInMcps;
-            var visibleTargets = inventory.Targets
-                .Where(t => showBuiltIn || !t.IsReadOnly)
-                .Select(t => t.TargetId)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-            rowCount = inventory.Items.Sum(item => item.TargetStates.Count(kv =>
-                visibleTargets.Contains(kv.Key)
-                && kv.Value != Aurequo.Core.Mcp.McpTargetEntryState.NotInstalled
-                && (showBuiltIn || kv.Value != Aurequo.Core.Mcp.McpTargetEntryState.ReadOnlyBuiltIn)));
-        }
-        else
-        {
-            rowCount = 0;
-        }
-
-        int bannerHeight = state.SkillUpdatesAvailableCount > 0 ? 48 : 0;
-        if (rowCount <= 0)
-        {
-            return Math.Clamp(540 + bannerHeight, 480, 680);
-        }
-
-        return Math.Clamp(356 + rowCount * 54 + bannerHeight, 480, 680);
+        _ = itemCountOverride;
+        int bannerHeight = state.SkillUpdatesAvailableCount > 0 ? 24 : 0;
+        return DefaultFlyoutHeightDip + bannerHeight;
     }
 
     private void EnsureWindowsCreated()
@@ -362,6 +338,30 @@ public class TrayPopupWindowManager : IDisposable
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hwnd);
 
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
+
+    [DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
+
+    private static double ResolveTargetScale(POINT pt, IntPtr hwnd)
+    {
+        try
+        {
+            IntPtr monitor = MonitorFromPoint(pt, MonitorDefaultToNearest);
+            if (monitor != IntPtr.Zero && GetDpiForMonitor(monitor, MdtEffectiveDpi, out uint dpiX, out _) == 0 && dpiX >= 96)
+            {
+                return dpiX / 96.0;
+            }
+        }
+        catch
+        {
+        }
+
+        uint windowDpi = GetDpiForWindow(hwnd);
+        return windowDpi >= 96 ? windowDpi / 96.0 : 1.0;
+    }
+
     private static void PositionAndShow(ReactorWindow window, int widthDip, int heightDip, bool animateEntrance = true, bool isContextMenu = false)
     {
         GetCursorPos(out var pt);
@@ -369,10 +369,9 @@ public class TrayPopupWindowManager : IDisposable
         var workArea = displayArea.WorkArea;
 
         var hwnd = Win32Interop.GetWindowFromWindowId(window.AppWindow.Id);
-        // Move to the target monitor before reading DPI; an existing flyout may belong to another monitor.
+        // Move to the target monitor before sizing so WinUI rasterizes at target DPI cleanly.
         window.AppWindow.Move(new PointInt32(workArea.X + 12, workArea.Y + 12));
-        double scale = GetDpiForWindow(hwnd) / 96.0;
-        if (scale <= 0) scale = 1;
+        double scale = ResolveTargetScale(pt, hwnd);
 
         int effectiveHeightDip = heightDip;
         if (isContextMenu && (window.Host?.ContentTarget ?? window.NativeWindow?.Content) is FrameworkElement menuRoot)
@@ -389,6 +388,11 @@ public class TrayPopupWindowManager : IDisposable
             catch
             {
             }
+        }
+        else if (!isContextMenu)
+        {
+            int maxProportionalHeightDip = Math.Max(420, (int)Math.Floor((workArea.Height / scale) * 0.80));
+            effectiveHeightDip = Math.Min(heightDip, maxProportionalHeightDip);
         }
 
         int gapPx = Math.Min((int)Math.Round(12 * scale), Math.Min(workArea.Width, workArea.Height) / 4);

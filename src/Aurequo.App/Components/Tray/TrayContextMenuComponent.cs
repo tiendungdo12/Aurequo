@@ -1,3 +1,4 @@
+using Aurequo.App.Components.Common;
 using Aurequo.App.Localization;
 using Aurequo.App.State;
 using Aurequo.App.Styling;
@@ -54,13 +55,19 @@ public class TrayContextMenuComponent : AurequoThemedComponent
         Action onClick,
         string automationId,
         bool isEnabled = true,
-        ThemeRef? iconBrush = null)
+        ThemeRef? iconBrush = null) =>
+        MenuItem(text, FluentGlyph(iconGlyph, 16, iconBrush), onClick, automationId, isEnabled);
+
+    private static Element MenuItem(
+        string text,
+        Element iconElement,
+        Action onClick,
+        string automationId,
+        bool isEnabled = true)
     {
         return Button(
             HStack(12,
-                Border(
-                    FluentGlyph(iconGlyph, 16, iconBrush)
-                )
+                Border(iconElement)
                 .Width(20)
                 .HAlign(HorizontalAlignment.Center)
                 .VAlign(VerticalAlignment.Center),
@@ -114,7 +121,7 @@ public class TrayContextMenuComponent : AurequoThemedComponent
 
         return Border(
             VStack(2,
-                MenuItem(AppStrings.Get(lang, "Tray.Menu.OpenMcp"), FluentIcons.Code, _onOpenMcp, "TrayMenu_OpenMcp"),
+                MenuItem(AppStrings.Get(lang, "Tray.Menu.OpenMcp"), AgentBrandIcon.RenderMcpIcon(16), _onOpenMcp, "TrayMenu_OpenMcp"),
                 MenuItem(AppStrings.Get(lang, "Tray.Menu.OpenSkills"), FluentIcons.Tool, _onOpenSkills, "TrayMenu_OpenSkills"),
                 MenuItem(AppStrings.Get(lang, "Tray.Menu.Rescan"), FluentIcons.Refresh, _onRescan, "TrayMenu_Rescan", isEnabled: !slice.IsScanning),
                 MenuItem(AppStrings.Get(lang, "Tray.Menu.Settings"), FluentIcons.Settings, _onOpenSettings, "TrayMenu_Settings"),

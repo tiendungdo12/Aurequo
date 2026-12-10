@@ -157,7 +157,7 @@ public sealed class McpScannerService : IMcpScannerService
             {
                 TargetId = "global:cursor",
                 AgentTarget = McpAgentTarget.Cursor,
-                DisplayName = "Cursor",
+                DisplayName = "Grok Build",
                 ConfigPath = cursorConfigPath,
                 IsReadOnly = false,
                 ExistsOnDisk = File.Exists(McpSafetyGuard.ResolveFinalTargetPath(cursorConfigPath)),

@@ -1,192 +1,144 @@
-# Aurequo - MCP Servers & Agent Skills Hub
+# Aurequo
 
-> **A local-first native Windows 11 desktop hub for managing MCP server configurations and `SKILL.md` Agent Skills across every AI coding agent and project workspace.**
+A Windows 11 desktop app for managing MCP servers and Agent Skills (`SKILL.md`) across your AI coding tools in one place.
 
-[![Homepage](https://img.shields.io/badge/Homepage-tiendungdo12.github.io%2FAurequo-93000B?style=flat-square&logo=googlechrome&logoColor=white)](https://tiendungdo12.github.io/Aurequo/)
-[![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-Available%20Now-0078D4?style=flat-square&logo=microsoft)](https://apps.microsoft.com/detail/9P7GJMTMDXZ3)
-[![Repository](https://img.shields.io/badge/GitHub-tiendungdo12%2FAurequo-181717?style=flat-square&logo=github)](https://github.com/tiendungdo12/Aurequo)
-[![Platform](https://img.shields.io/badge/Platform-Windows%2011%20(x64)-0078D4?style=flat-square&logo=windows)](https://www.microsoft.com/windows)
-[![.NET](https://img.shields.io/badge/.NET-11.0-512BD4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com/)
-[![UI](https://img.shields.io/badge/UI-WinUI%203%20%2B%20Microsoft.UI.Reactor-0078D4?style=flat-square)](#architecture)
-[![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)](https://github.com/tiendungdo12/Aurequo/blob/main/LICENSE)
+[![Homepage](https://img.shields.io/badge/Homepage-tiendungdo12.github.io%2FAurequo-93000B?style=flat-square)](https://tiendungdo12.github.io/Aurequo/)
+[![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-Install-0078D4?style=flat-square&logo=microsoft)](https://apps.microsoft.com/detail/9P7GJMTMDXZ3)
+[![.NET 11](https://img.shields.io/badge/.NET-11.0-512BD4?style=flat-square)](https://dotnet.microsoft.com/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
 
-Aurequo replaces scattered JSON, TOML, and `.skills` folder edits with one cohesive native Fluent 2 workspace. Inspect active MCP bindings, translate server definitions across JSON and TOML hosts, probe remote endpoints or local commands, check upstream npm/PyPI package updates, import and sync `SKILL.md` skills, and toggle everything effortlessly from the System Tray Quick Switcher.
+If you use multiple AI coding tools on Windows (Antigravity, OpenAI Codex, Claude Code, Copilot, VS Code, Grok Build), each one keeps its own MCP config (`mcp_config.json`, `config.toml`, `mcp.json`, `.claude.json`) and its own `skills` folder. Aurequo reads and writes those files directly so you do not have to edit JSON and TOML by hand or copy skill folders around.
+
+It is built in C# on WinUI 3 using `Microsoft.UI.Reactor` (no XAML files, no WebView). Everything runs locally on your machine with no telemetry or background tracking.
 
 ---
 
-## About
+## Demo & Screenshots
 
-| | |
+![Aurequo Demo](assets/demo.gif)
+
+| MCP Servers (Light / Mica) | Agent Skills (Dark) |
 | --- | --- |
-| **Description** | Native Windows 11 hub for managing MCP servers and Agent Skills across AI coding agents |
-| **Author** | [tiendungdo12](https://github.com/tiendungdo12) |
-| **Version** | `1.0.0` |
-| **Platform** | Windows 11 x64, WinUI 3, .NET 11 |
-| **UI framework** | 100% C# `Microsoft.UI.Reactor` (no app-authored XAML) |
-| **Languages** | English, Tiếng Việt |
-| **Topics** | `mcp` `model-context-protocol` `agent-skills` `winui3` `windows` `claude-code` `codex` `cursor` `copilot` |
-| **License** | [MIT](LICENSE) |
+| ![MCP Servers](assets/screenshots/mcp-servers.png) | ![Agent Skills](assets/screenshots/agent-skills.png) |
 
----
-
-## Screenshots
-
-| MCP Servers (Light / Mica) | Agent Skills & `SKILL.md` Inspector (Dark) |
+| System Tray Quick Switcher | Appearance & Seasonal Themes |
 | --- | --- |
-| ![MCP Servers Management](assets/screenshots/mcp-servers.png) | ![Agent Skills Hub](assets/screenshots/agent-skills.png) |
-
-| Seasonal Holiday Theme - Christmas (Dark) | System Tray Quick Switcher (Acrylic) |
-| --- | --- |
-| ![Seasonal Holiday Theme](assets/screenshots/settings-seasonal.png) | ![Tray Quick Switcher](assets/screenshots/tray-quick-switcher.png) |
+| ![Tray Quick Switcher](assets/screenshots/tray-quick-switcher.png) | ![Settings](assets/screenshots/settings-seasonal.png) |
 
 ---
 
-## Key Features
+## What it does
 
-### Unified MCP Server Management
-- **Cross-Agent Discovery:** Automatically discovers configured servers across global agents, workspace configs, and read-only plugin/built-in entries.
-- **Native Format Preservation:** JSON and TOML adapters preserve host comments, unrelated settings, and formatting.
-- **Seamless Sync & 2-Level Menu:** Install to new agents, update existing bindings, or open editable host configuration files directly with automatic JSON ↔ TOML translation (`serverUrl` ↔ `url`, etc.).
-- **Enable / Disable Stashing:** Disabling a server on JSON-based agents safely stashes its definition in local storage (`mcp-stash.json`) and restores it cleanly when re-enabled; TOML hosts toggle native `enabled = false`.
-- **Health Checks & Live Update Diagnostics:** Test HTTP/SSE/Stdio endpoints, check npm & PyPI registries for newer package releases or pin floating versions, and batch-update in one click.
-- **Secret Protection:** Sensitive environment variables and HTTP headers are masked by default with an explicit per-server **Reveal / Hide** toggle, plus atomic `.aurequo.bak` backups before writes.
+### MCP Servers
+- **Finds existing configs automatically:** Scans global user configs, added workspace folders, and read-only built-in/plugin entries.
+- **Preserves your config files:** Edits JSON and TOML without stripping comments or unrelated settings, and writes a `.aurequo.bak` backup first.
+- **Syncs across tools:** Copy a server definition to another agent (translating JSON fields to Codex `config.toml` and back) or open the underlying config file directly.
+- **Safe toggle & stash:** Disables servers cleanly using native `enabled = false` in TOML or a local `mcp-stash.json` for JSON hosts that do not have an enable flag.
+- **Endpoint probes & package checks:** Test Stdio/HTTP/SSE servers, check npm or PyPI for newer package versions, and reveal/hide sensitive env vars or headers per server.
 
-### Agent Skills (`SKILL.md`) Hub
-- **3-Column Sortable Table:** Browse installed skills with source repository/plugin info, real agent brand icons, and live search/target/status filtering.
-- **Rich `SKILL.md` Inspector:** Switch between formatted Markdown Preview, selectable Raw Markdown source, and Package Files & Metadata.
-- **GitHub & GitLab Link Import:** Paste any GitHub or GitLab URL (including tree subpaths), preview plugin groups, see which agents already have each skill installed, and install selected items with optional PAT storage via Windows Credential Manager.
-- **Update & Missing-Source Recovery:** Provenance metadata (`.aurequo-skill.json`) detects upstream updates or removed upstream repos cleanly, letting users update, keep a local copy, or remove per target.
+### Agent Skills (`SKILL.md`)
+- **Cross-tool overview:** Lists installed skills with their source repo, status, and which agents currently have them.
+- **Built-in viewer:** Read formatted Markdown, switch to raw `SKILL.md` text, or inspect the files inside a skill folder.
+- **Install from GitHub or GitLab:** Paste a repo URL or tree subpath to browse available skills and install them to global or project folders. Optional tokens can be saved in Windows Credential Manager.
+- **Update tracking:** Checks upstream commits/hashes for tracked skills and lets you update per tool or keep a local copy if the upstream repo goes away.
 
-### System Tray Quick Switcher & Notification Center
-- **Tray Widget:** Search and filter MCP servers or skill updates by agent (with brand icons), toggle MCP servers live, apply skill updates, and trigger rescan/update checks without opening the main window.
-- **Shell Notification Bell:** Aggregates pending skill updates, missing sources, MCP package updates, and endpoint issues with multi-select **Mark as read / Delete** and right-click context actions.
-
-### Native Fluent 2 Customization
-- **Backdrops:** Mica, Mica Alt, Acrylic (Base), Acrylic (Thin), Clear Glass, and Solid, with inactive-lit mode.
-- **Live Themes & Bilingual UI:** Instant Light / Dark / System theme and Accent color switching, plus zero-restart **English (`en-US`)** & **Tiếng Việt (`vi-VN`)** localization.
-- **Seasonal Holiday Themes:** Optional **Christmas** (falling snowflakes, gliding Santa sleigh & reindeer, decorated tree), **New Year 1/1** (multi-color animated fireworks & confetti), and **Vietnamese Lunar New Year / Tết** (Bánh Chưng, Bánh Tẻ, Hoa Mai & Hoa Đào blossoms, Lì Xì envelopes) harmonized across backdrop, buttons, sidebar, cards, and tray widget.
+### System Tray & Customization
+- **Tray widget:** Quick-toggle MCP servers, apply pending skill updates, or rescan configs from the Windows notification area.
+- **Windows 11 UI:** Light/Dark/System themes, system or custom accent color, Mica/Mica Alt/Acrylic/Glass backdrops, and instant English / Vietnamese switching without restarting.
+- **Optional holiday themes:** Christmas, New Year (1/1), and Lunar New Year (Tet) accents that can be turned off or left on Auto.
 
 ---
 
-## Supported AI Coding Agents & Config Targets
+## Supported Tools & Config Paths
 
-| Target | MCP Config Path | Skills Directory |
+| Tool | MCP Config | Skills Folder |
 | --- | --- | --- |
 | **Antigravity** | `%USERPROFILE%\.gemini\antigravity\mcp_config.json` | `%USERPROFILE%\.gemini\config\skills` |
 | **OpenAI Codex** | `%USERPROFILE%\.codex\config.toml` | `%USERPROFILE%\.codex\skills` |
 | **GitHub Copilot** | `%USERPROFILE%\.copilot\mcp-config.json` | `%USERPROFILE%\.copilot\skills` |
 | **Claude Code** | `%USERPROFILE%\.claude.json` | `%USERPROFILE%\.claude\skills` |
 | **VS Code** | `%APPDATA%\Code\User\mcp.json` | `.github/skills` *(workspace)* |
-| **Cursor** | `%USERPROFILE%\.cursor\mcp.json` | `%USERPROFILE%\.cursor\skills` |
+| **Grok Build** *(incl. Cursor paths)* | `%USERPROFILE%\.cursor\mcp.json` | `%USERPROFILE%\.cursor\skills` |
 | **Claude Desktop** | `%APPDATA%\Claude\claude_desktop_config.json` | - |
-| **Universal Agents** | - | `%USERPROFILE%\.agents\skills` |
-| **Workspaces** | `.mcp.json`, `.vscode/mcp.json`, `.cursor/mcp.json` | `.agents/skills`, `.github/skills`, `.cursor/skills`, `.codex/skills`, `.claude/skills` |
+| **Universal (`.agents`)** | - | `%USERPROFILE%\.agents\skills` |
+| **Workspace folders** | `.mcp.json`, `.vscode/mcp.json`, `.cursor/mcp.json` | `.agents/skills`, `.github/skills`, `.grok/skills`, `.cursor/skills`, `.codex/skills`, `.claude/skills` |
 
 ---
 
-## Install (Microsoft Store)
+## Install
 
-Aurequo is available as an official signed MSIX (`Junn.Aurequo`, Product ID `9P7GJMTMDXZ3`) for **Windows 11 (x64)** with automatic Store updates and native StartupTask integration:
+You can get the signed Windows 11 (x64) build directly from the Microsoft Store:
 
 <a href="https://apps.microsoft.com/detail/9P7GJMTMDXZ3">
   <img src="https://get.microsoft.com/images/en-us%20dark.svg" width="180" alt="Get it from Microsoft" />
 </a>
 
-- **Web Store page:** [**Get Aurequo from Microsoft Store**](https://apps.microsoft.com/detail/9P7GJMTMDXZ3)
-- **Windows Store deep link:** `ms-windows-store://pdp/?productid=9P7GJMTMDXZ3`
-- **Homepage & Docs:** [**tiendungdo12.github.io/Aurequo**](https://tiendungdo12.github.io/Aurequo/)
+- [Download on Microsoft Store](https://apps.microsoft.com/detail/9P7GJMTMDXZ3)
+- [Documentation & Overview](https://tiendungdo12.github.io/Aurequo/)
 
 ---
 
-## Prerequisites & Quick Start
+## Building from Source
 
-### Prerequisites
-- **OS:** Windows 11 x64 (`10.0.22621.0` or later)
-- **SDK:** .NET 11 SDK (`global.json` pins `11.0.100` with `rollForward: latestFeature`)
-- **Packages:** NuGet packages (`Microsoft.WindowsAppSDK.WinUI`, `Microsoft.UI.Reactor`, and supporting packages) are restored automatically from `nuget.org`
-
-### Clone, Build & Run from Source
+Requires **Windows 11 x64** (`10.0.22621.0`+) and the **.NET 11 SDK** (`global.json` targets `11.0.100`).
 
 ```powershell
-# 1. Clone the repository
 git clone https://github.com/tiendungdo12/Aurequo.git
 cd Aurequo
 
-# 2. Build Release x64 (or run powershell -ExecutionPolicy Bypass -File scripts\Build-Release.ps1)
 dotnet build Aurequo.sln -c Release -p:Platform=x64
-
-# 3. Launch Aurequo
 .\run.cmd
 ```
 
-For Debug development builds:
+For Debug builds:
 
 ```powershell
 dotnet build src\Aurequo.App\Aurequo.App.csproj -c Debug -p:Platform=x64 -m:1
 ```
 
----
+### CLI Flags
 
-## CLI Options & Automation Scripts
+`Aurequo.App.exe` (or `aurequo.cmd`) supports single-instance commands:
 
-Aurequo exposes single-instance IPC and diagnostic command-line flags via `Aurequo.App.exe` (or `aurequo.cmd` / `run.cmd`):
+- `--route <mcp|skills|settings>` - Open or switch directly to a page
+- `--rescan` - Trigger a rescan on the running instance
+- `--minimized` - Start minimized in the System Tray
+- `--status` - Print active PID and working set memory
+- `--kill` - Stop any running `Aurequo.App` instance
+- `--help` - Show available flags
 
-| Flag | Description |
-| --- | --- |
-| `--route <target>` | Navigate the running window directly to `mcp`, `skills`, or `settings` |
-| `--rescan` | Trigger an immediate MCP & Skills configuration rescan |
-| `--minimized` | Start minimized directly to the Windows System Tray |
-| `--status` | Report the running instance PID and working set memory usage |
-| `--kill` | Terminate any running `Aurequo.App` instances cleanly |
-| `--help` | Print available CLI options |
+### Helper Scripts (`scripts/`)
 
-Included PowerShell automation scripts under `scripts/`:
-
-- `scripts\Build-Release.ps1` - Builds `Aurequo.sln` in `Release|x64` (`-m:1`) and shuts down MSBuild build servers.
-- `scripts\Build-StoreMsix.ps1` - Packages the unsigned Microsoft Store MSIX (`Junn.Aurequo`).
-- `scripts\Test-AurequoUi.ps1` - Builds `Aurequo.App.Tests` in `Release|x64` and runs the WinUI 3 automated UI test suite (supports `-NoBuild` and `-Filter`).
-- `scripts\Measure-AurequoPerf.ps1` - Benchmarks startup time, idle working set memory, 600-skill scan latency, and UI tests.
+- `scripts\Build-Release.ps1` - Builds `Aurequo.sln` (`Release|x64`) cleanly.
+- `scripts\Build-StoreMsix.ps1` - Builds the MSIX package.
+- `scripts\Test-AurequoUi.ps1` - Builds and runs the WinUI 3 UI test suite.
+- `scripts\Measure-AurequoPerf.ps1` - Measures startup, memory, and scan latency.
 
 ---
 
-## Running Tests
-
-Run the full Core unit test suite (including EN/VI localization parity checks) and the full WinUI 3 interactive UI test suite from PowerShell:
+## Tests
 
 ```powershell
-# Core unit & localization tests
+# Unit & localization tests
 dotnet test tests\Aurequo.Core.Tests\Aurequo.Core.Tests.csproj -c Release -p:Platform=x64
 
-# Full WinUI 3 automated UI test suite
+# WinUI 3 UI test suite
 powershell -ExecutionPolicy Bypass -File scripts\Test-AurequoUi.ps1
 ```
 
 ---
 
-## Architecture
+## Project Layout
 
-Aurequo is built in **100% pure C# `Microsoft.UI.Reactor`** (component-based MVU over native WinUI 3, with zero app-authored XAML or WebView containers):
-
-- `src/Aurequo.Core` - Platform-clean MCP/Skills discovery, JSON/TOML adapters, update & health checkers, safety guards, GitHub/GitLab providers, Credential Manager wrapper, and EN/VI localization catalogs.
-- `src/Aurequo.App` - Pure Reactor UI shell, themed backdrop/accent engine, GPU Composition seasonal ambient overlays, System Tray controller/quick switcher, and toast notification coordinator.
-- `tests/Aurequo.Core.Tests` - Unit, security, adapter, and localization parity tests.
-- `tests/Aurequo.App.Tests` - In-process WinUI/MSTest UI & E2E layout/contrast/theme tests.
+- `src/Aurequo.Core` - Config discovery, JSON/TOML adapters, update/health checks, safety guards, Credential Manager wrapper, EN/VI localization.
+- `src/Aurequo.App` - Pure C# `Microsoft.UI.Reactor` UI, backdrop/theme handling, System Tray controller, toast notifications.
+- `tests/Aurequo.Core.Tests` - Unit, adapter, security, and localization tests.
+- `tests/Aurequo.App.Tests` - In-process WinUI UI & layout tests.
 
 ---
 
-## Privacy & Security
+## Privacy & Feedback
 
-- **100% Local-First:** All configuration scans, edits, and backups execute locally on your machine. No telemetry or usage tracking is collected.
-- **Windows Credential Manager:** Optional GitHub Personal Access Tokens and GitLab tokens are stored natively in Windows Credential Manager rather than plaintext config files.
-- **Safety Guards:** Read-only built-in and plugin-managed entries cannot be accidentally overwritten or deleted by sync operations, and every host config edit preserves an `.aurequo.bak` backup.
-- **Privacy & Distribution Policy:** Official signed packages are distributed via Microsoft Store. See [SECURITY.md](SECURITY.md) and [PRIVACY.md](PRIVACY.md).
+Aurequo runs offline except when you test remote endpoints, check GitHub/npm/PyPI for updates, or import a skill from GitHub/GitLab. See [SECURITY.md](SECURITY.md) and [PRIVACY.md](PRIVACY.md) for details.
 
----
-
-## Contributing & Feedback
-
-Issues, bug reports, and feature suggestions are welcome at [tiendungdo12/Aurequo Issues](https://github.com/tiendungdo12/Aurequo/issues). Explore the [Homepage](https://tiendungdo12.github.io/Aurequo/) or install via [Microsoft Store](https://apps.microsoft.com/detail/9P7GJMTMDXZ3).
-
-## License
-
-Released under the [MIT License](LICENSE).
+Bug reports and suggestions are welcome on [GitHub Issues](https://github.com/tiendungdo12/Aurequo/issues). Licensed under [MIT](LICENSE).

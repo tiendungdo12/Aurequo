@@ -651,8 +651,8 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
                 // 2. Mode Tabs (MCP Servers | Skill Updates) - WinUI native segmented buttons matching platform standard
                 SelectorBarHelper.SegmentedButtons(
                     [
-                        (AppStrings.Get(lang, "Tray.Tab.Mcp"), FluentIcons.Code),
-                        (AppStrings.Get(lang, "Tray.Tab.SkillUpdates"), FluentIcons.Download)
+                        (AppStrings.Get(lang, "Tray.Tab.Mcp"), null, isSelected => AgentBrandIcon.RenderMcpIcon(13, invertOnAccent: isSelected)),
+                        (AppStrings.Get(lang, "Tray.Tab.SkillUpdates"), FluentIcons.Download, null)
                     ],
                     selectedIndex: activeTab,
                     onSelectedIndexChanged: idx =>
@@ -1317,7 +1317,7 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
         SkillAgentTarget.OpenAiCodex           => "Codex",
         SkillAgentTarget.GitHubCopilot         => "Copilot",
         SkillAgentTarget.ClaudeCode            => "Claude Code",
-        SkillAgentTarget.Cursor                => "Cursor",
+        SkillAgentTarget.Cursor                => "Grok Build",
         SkillAgentTarget.UniversalAgentsGlobal => "Universal (.agents)",
         _                                      => target.DisplayName
     };
@@ -1338,7 +1338,7 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
         McpAgentTarget.GitHubCopilot => "Copilot",
         McpAgentTarget.ClaudeCode    => target.IsGlobal ? "Claude Code" : target.DisplayName,
         McpAgentTarget.VsCode        => target.IsGlobal ? "VS Code" : target.DisplayName,
-        McpAgentTarget.Cursor        => "Cursor",
+        McpAgentTarget.Cursor        => "Grok Build",
         McpAgentTarget.ClaudeDesktop => "Claude Desktop",
         _                            => target.DisplayName
     };

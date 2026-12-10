@@ -1531,7 +1531,7 @@ public class McpPage : Component
             // Card 1: Overview & Actions
             Element overviewCard = Card(VStack(12,
                 (Grid([GridSize.Auto, GridSize.Star()], [GridSize.Auto],
-                    Border(FluentGlyph(FluentIcons.Code, 18, Theme.Accent)
+                    Border(AgentBrandIcon.RenderMcpIcon(18)
                             .HAlign(HorizontalAlignment.Center)
                             .VAlign(VerticalAlignment.Center))
                         .Size(36, 36)

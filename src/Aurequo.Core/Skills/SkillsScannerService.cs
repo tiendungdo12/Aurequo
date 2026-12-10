@@ -37,6 +37,7 @@ public class SkillsScannerService : ISkillsScannerService
     [
         ".agents/skills",
         ".github/skills",
+        ".grok/skills",
         ".cursor/skills",
         ".codex/skills",
         ".claude/skills"
@@ -125,7 +126,7 @@ public class SkillsScannerService : ISkillsScannerService
             {
                 TargetId = "global:cursor",
                 AgentTarget = SkillAgentTarget.Cursor,
-                DisplayName = "Cursor",
+                DisplayName = "Grok Build",
                 RootPath = Path.Combine(userProfile, ".cursor", "skills"),
                 IsGlobal = true,
                 IsReadOnly = false
@@ -181,7 +182,7 @@ public class SkillsScannerService : ISkillsScannerService
             {
                 TargetId = "readonly:cursor-builtin",
                 AgentTarget = SkillAgentTarget.Cursor,
-                DisplayName = "Cursor Built-in",
+                DisplayName = "Grok Build Built-in",
                 RootPath = Path.Combine(userProfile, ".cursor", "skills-cursor"),
                 IsGlobal = true,
                 IsReadOnly = true

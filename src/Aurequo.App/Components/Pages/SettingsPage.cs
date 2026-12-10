@@ -39,6 +39,7 @@ public class SettingsPage : Component
     private static readonly string[] WorkspaceSkillProbeSubpaths =
     [
         ".github/skills",
+        ".grok/skills",
         ".cursor/skills",
         ".codex/skills",
         ".claude/skills"
@@ -285,7 +286,7 @@ public class SettingsPage : Component
             "OpenAI Codex (global)",
             "Claude Code (global)",
             "GitHub Copilot (global)",
-            "Cursor (global)",
+            "Grok Build (global)",
             "Universal agents (.agents)",
             L("Settings.Workspaces.TargetWorkspace")
         ];
@@ -591,7 +592,7 @@ public class SettingsPage : Component
                 }
                 else
                 {
-                    badges.Add(AurequoTokens.FluentBadge("No .github/.cursor/.codex/.claude skills found", BadgeTone.Neutral));
+                    badges.Add(AurequoTokens.FluentBadge("No .github/.grok/.cursor/.codex/.claude skills found", BadgeTone.Neutral));
                 }
 
                 foreach (string mcpRel in probe.DetectedMcpConfigs)
@@ -1323,8 +1324,9 @@ public class SettingsPage : Component
                     ActionCard(L("Settings.About.IssueTitle"), L("Settings.About.IssueDesc"), FluentIcons.Warning, AppBuildInfo.ReportIssueUrl, "About_ReportIssue"),
                     ActionCard(L("Settings.About.LicenseTitle"), L("Settings.About.LicenseDesc"), FluentIcons.Shield, AppBuildInfo.LicenseUrl, "About_License"))
             ).MaxWidth(AurequoTokens.SettingsMaxWidth).HAlign(HorizontalAlignment.Stretch).AutomationId("SettingsContent")
+                .Set(static el => el.UseLayoutRounding = true)
                 .Margin(AurequoTokens.PageHorizontalMargin, AurequoTokens.PageVerticalMargin, AurequoTokens.PageHorizontalMargin, 32)
-        ).AutomationId("SettingsPage");
+        ).Set(static el => el.UseLayoutRounding = true).AutomationId("SettingsPage");
     }
 
     private static string MaskTokenValue(string token)

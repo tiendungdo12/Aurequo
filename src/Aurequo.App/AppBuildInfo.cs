@@ -11,7 +11,7 @@ namespace Aurequo.App;
 /// </summary>
 public static class AppBuildInfo
 {
-    public static string AppVersion { get; } = ResolveAppVersion("v1.0.0");
+    public static string AppVersion { get; } = ResolveAppVersion("v1.0.1");
     public static string ReactorVersion { get; } = ResolveMetadata("Microsoft.UI.Reactor.Version", "0.1.0-preview.18");
     public static string WindowsAppSdkVersion { get; } = ResolveMetadata("WindowsAppSDK.Version", "2.6.5");
     public static string DotNetVersion { get; } = RuntimeInformation.FrameworkDescription;
