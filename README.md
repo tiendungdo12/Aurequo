@@ -3,7 +3,7 @@
 > **A local-first native Windows 11 desktop hub for managing MCP server configurations and `SKILL.md` Agent Skills across every AI coding agent and project workspace.**
 
 [![Homepage](https://img.shields.io/badge/Homepage-tiendungdo12.github.io%2FAurequo-93000B?style=flat-square&logo=googlechrome&logoColor=white)](https://tiendungdo12.github.io/Aurequo/)
-[![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-9P7GJMTMDXZ3-0078D4?style=flat-square&logo=microsoft)](https://apps.microsoft.com/detail/9P7GJMTMDXZ3)
+[![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-Available%20Now-0078D4?style=flat-square&logo=microsoft)](https://apps.microsoft.com/detail/9P7GJMTMDXZ3)
 [![Repository](https://img.shields.io/badge/GitHub-tiendungdo12%2FAurequo-181717?style=flat-square&logo=github)](https://github.com/tiendungdo12/Aurequo)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2011%20(x64)-0078D4?style=flat-square&logo=windows)](https://www.microsoft.com/windows)
 [![.NET](https://img.shields.io/badge/.NET-11.0-512BD4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com/)
@@ -86,10 +86,15 @@ Aurequo replaces scattered JSON, TOML, and `.skills` folder edits with one cohes
 
 ## Install (Microsoft Store)
 
-Aurequo is packaged as an official signed MSIX (`Junn.Aurequo`, Product ID `9P7GJMTMDXZ3`) for **Windows 11 (x64)** with automatic Store updates and native StartupTask integration:
+Aurequo is available as an official signed MSIX (`Junn.Aurequo`, Product ID `9P7GJMTMDXZ3`) for **Windows 11 (x64)** with automatic Store updates and native StartupTask integration:
 
-- [**Get Aurequo from Microsoft Store**](https://apps.microsoft.com/detail/9P7GJMTMDXZ3) *(Store certification / rollout in progress)*
-- Browse features and docs on the [**Aurequo Homepage**](https://tiendungdo12.github.io/Aurequo/)
+<a href="https://apps.microsoft.com/detail/9P7GJMTMDXZ3">
+  <img src="https://get.microsoft.com/images/en-us%20dark.svg" width="180" alt="Get it from Microsoft" />
+</a>
+
+- **Web Store page:** [**Get Aurequo from Microsoft Store**](https://apps.microsoft.com/detail/9P7GJMTMDXZ3)
+- **Windows Store deep link:** `ms-windows-store://pdp/?productid=9P7GJMTMDXZ3`
+- **Homepage & Docs:** [**tiendungdo12.github.io/Aurequo**](https://tiendungdo12.github.io/Aurequo/)
 
 ---
 
