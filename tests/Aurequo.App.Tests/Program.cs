@@ -52,8 +52,8 @@ public static class Program
                         ? new WindowSpec
                         {
                             Title = "Aurequo - MCP & Skills Manager",
-                            Width = 1280,
-                            Height = 800,
+                            Width = 1640,
+                            Height = 980,
                             CornerStyle = WindowCornerStyle.Rounded,
                             Backdrop = AurequoTokens.ToBackdropChoice(BackdropPreset.Mica, keepLit: true, theme: previewTheme),
                             ActivateOnOpen = true
