@@ -2,6 +2,8 @@
 
 > **A local-first native Windows 11 desktop hub for managing MCP server configurations and `SKILL.md` Agent Skills across every AI coding agent and project workspace.**
 
+[![Homepage](https://img.shields.io/badge/Homepage-tiendungdo12.github.io%2FAurequo-93000B?style=flat-square&logo=googlechrome&logoColor=white)](https://tiendungdo12.github.io/Aurequo/)
+[![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-9P7GJMTMDXZ3-0078D4?style=flat-square&logo=microsoft)](https://apps.microsoft.com/detail/9P7GJMTMDXZ3)
 [![Repository](https://img.shields.io/badge/GitHub-tiendungdo12%2FAurequo-181717?style=flat-square&logo=github)](https://github.com/tiendungdo12/Aurequo)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2011%20(x64)-0078D4?style=flat-square&logo=windows)](https://www.microsoft.com/windows)
 [![.NET](https://img.shields.io/badge/.NET-11.0-512BD4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com/)
@@ -82,6 +84,15 @@ Aurequo replaces scattered JSON, TOML, and `.skills` folder edits with one cohes
 
 ---
 
+## Install (Microsoft Store)
+
+Aurequo is packaged as an official signed MSIX (`Junn.Aurequo`, Product ID `9P7GJMTMDXZ3`) for **Windows 11 (x64)** with automatic Store updates and native StartupTask integration:
+
+- [**Get Aurequo from Microsoft Store**](https://apps.microsoft.com/detail/9P7GJMTMDXZ3) *(Store certification / rollout in progress)*
+- Browse features and docs on the [**Aurequo Homepage**](https://tiendungdo12.github.io/Aurequo/)
+
+---
+
 ## Prerequisites & Quick Start
 
 ### Prerequisites
@@ -127,7 +138,6 @@ Aurequo exposes single-instance IPC and diagnostic command-line flags via `Aureq
 Included PowerShell automation scripts under `scripts/`:
 
 - `scripts\Build-Release.ps1` - Builds `Aurequo.sln` in `Release|x64` (`-m:1`) and shuts down MSBuild build servers.
-- `scripts\Build-GitHubRelease.ps1` - Publishes unpackaged standalone builds (`Aurequo-v*-win-x64-portable.zip`, optional Inno Setup `.exe`, and `SHA256SUMS.txt`) for GitHub Releases without conflicting with the Microsoft Store package identity.
 - `scripts\Build-StoreMsix.ps1` - Packages the unsigned Microsoft Store MSIX (`Junn.Aurequo`).
 - `scripts\Test-AurequoUi.ps1` - Builds `Aurequo.App.Tests` in `Release|x64` and runs the WinUI 3 automated UI test suite (supports `-NoBuild` and `-Filter`).
 - `scripts\Measure-AurequoPerf.ps1` - Benchmarks startup time, idle working set memory, 600-skill scan latency, and UI tests.
@@ -164,13 +174,13 @@ Aurequo is built in **100% pure C# `Microsoft.UI.Reactor`** (component-based MVU
 - **100% Local-First:** All configuration scans, edits, and backups execute locally on your machine. No telemetry or usage tracking is collected.
 - **Windows Credential Manager:** Optional GitHub Personal Access Tokens and GitLab tokens are stored natively in Windows Credential Manager rather than plaintext config files.
 - **Safety Guards:** Read-only built-in and plugin-managed entries cannot be accidentally overwritten or deleted by sync operations, and every host config edit preserves an `.aurequo.bak` backup.
-- **Privacy & Code Signing Policy:** Free code signing for official GitHub Releases is provided by SignPath.io, certificate by SignPath Foundation. See [SECURITY.md](SECURITY.md) and [PRIVACY.md](PRIVACY.md).
+- **Privacy & Distribution Policy:** Official signed packages are distributed via Microsoft Store. See [SECURITY.md](SECURITY.md) and [PRIVACY.md](PRIVACY.md).
 
 ---
 
 ## Contributing & Feedback
 
-Issues, bug reports, and feature suggestions are welcome at [tiendungdo12/Aurequo Issues](https://github.com/tiendungdo12/Aurequo/issues). Prebuilt binaries and experimental releases will be published under [Releases](https://github.com/tiendungdo12/Aurequo/releases).
+Issues, bug reports, and feature suggestions are welcome at [tiendungdo12/Aurequo Issues](https://github.com/tiendungdo12/Aurequo/issues). Explore the [Homepage](https://tiendungdo12.github.io/Aurequo/) or install via [Microsoft Store](https://apps.microsoft.com/detail/9P7GJMTMDXZ3).
 
 ## License
 
