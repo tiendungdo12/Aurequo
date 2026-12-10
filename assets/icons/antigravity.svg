@@ -1,0 +1,32 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <title>Google Antigravity</title>
+  <defs>
+    <radialGradient id="ag-green" cx="5.2" cy="9.4" r="9.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00B95C" stop-opacity="1"/>
+      <stop offset="48%" stop-color="#00B95C" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#00B95C" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="ag-red" cx="18.2" cy="6.6" r="9.8" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FC413D" stop-opacity="1"/>
+      <stop offset="48%" stop-color="#FC413D" stop-opacity="0.74"/>
+      <stop offset="100%" stop-color="#FC413D" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="ag-yellow" cx="11.0" cy="2.6" r="8.2" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFE030" stop-opacity="1"/>
+      <stop offset="46%" stop-color="#FBBC04" stop-opacity="0.82"/>
+      <stop offset="100%" stop-color="#FBBC04" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="ag-blue" cx="12.0" cy="17.2" r="10.8" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3186FF" stop-opacity="0.98"/>
+      <stop offset="52%" stop-color="#3186FF" stop-opacity="0.62"/>
+      <stop offset="100%" stop-color="#3186FF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <g transform="translate(0.5 0.5) scale(0.9583)">
+    <path d="M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z" fill="#3186FF"/>
+    <path d="M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z" fill="url(#ag-green)"/>
+    <path d="M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z" fill="url(#ag-red)"/>
+    <path d="M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z" fill="url(#ag-yellow)"/>
+    <path d="M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z" fill="url(#ag-blue)"/>
+  </g>
+</svg>
