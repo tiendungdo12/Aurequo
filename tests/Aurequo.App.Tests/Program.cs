@@ -268,7 +268,7 @@ public static class Program
                   "command": "npx",
                   "args": ["-y", "@modelcontextprotocol/server-github"],
                   "env": {
-                    "GITHUB_PERSONAL_ACCESS_TOKEN": "ghp_demo_showcase_token_9876"
+                    "GITHUB_PERSONAL_ACCESS_TOKEN": "example_demo_showcase_token_9876"
                   }
                 },
                 "filesystem": {

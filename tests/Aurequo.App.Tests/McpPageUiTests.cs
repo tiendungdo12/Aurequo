@@ -155,7 +155,7 @@ public sealed class McpPageUiTests
                   "command": "cmd.exe",
                   "args": ["/c", "echo", "secret"],
                   "env": {
-                    "GITHUB_TOKEN": "ghp_supersecretvalue99",
+                    "GITHUB_TOKEN": "example_supersecretvalue99",
                     "LOG_LEVEL": "info"
                   }
                 }
@@ -193,7 +193,7 @@ public sealed class McpPageUiTests
             var initialTexts = Texts();
             Assert.IsTrue(initialTexts.Any(t => t.Contains("GITHUB_TOKEN=", StringComparison.Ordinal) && t.Contains("••••", StringComparison.Ordinal)),
                 "Expected masked GITHUB_TOKEN badge.");
-            Assert.IsFalse(initialTexts.Any(t => t.Contains("ghp_supersecretvalue99", StringComparison.Ordinal)),
+            Assert.IsFalse(initialTexts.Any(t => t.Contains("example_supersecretvalue99", StringComparison.Ordinal)),
                 "Secret token must NOT be shown verbatim before clicking Reveal secrets.");
             Assert.IsTrue(initialTexts.Any(t => t.Contains("LOG_LEVEL=info", StringComparison.Ordinal)),
                 "Non-sensitive env value should remain readable.");
@@ -204,7 +204,7 @@ public sealed class McpPageUiTests
                 "Mcp_RevealSecrets_github-secret",
                 includePopups: true);
             await InvokeAsync(revealMenuItem, 200);
-            Assert.IsTrue(Texts().Any(t => t.Contains("ghp_supersecretvalue99", StringComparison.Ordinal)),
+            Assert.IsTrue(Texts().Any(t => t.Contains("example_supersecretvalue99", StringComparison.Ordinal)),
                 "Secret token should appear after clicking Reveal secrets.");
 
             await InvokeAsync(FindByAutomationId<Button>("Mcp_Overflow_github-secret"), 120);
@@ -212,7 +212,7 @@ public sealed class McpPageUiTests
                 "Mcp_RevealSecrets_github-secret",
                 includePopups: true);
             await InvokeAsync(hideMenuItem, 200);
-            Assert.IsFalse(Texts().Any(t => t.Contains("ghp_supersecretvalue99", StringComparison.Ordinal)),
+            Assert.IsFalse(Texts().Any(t => t.Contains("example_supersecretvalue99", StringComparison.Ordinal)),
                 "Secret token should be masked again after clicking Hide secrets.");
 
             // 3. Built-in / plugin MCPs hidden when ShowBuiltInMcps == false

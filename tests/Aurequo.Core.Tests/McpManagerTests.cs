@@ -594,10 +594,10 @@ public class McpManagerTests
     {
         var input = new Dictionary<string, string>
         {
-            ["OPENAI_API_KEY"] = "sk-proj-1234567890abcdef",
-            ["GITHUB_TOKEN"] = "ghp_abcdefghijk12345",
+            ["OPENAI_API_KEY"] = "example-openai-val-1234567890",
+            ["GITHUB_TOKEN"] = "example-gh-val-abcdefghijk12345",
             ["CLIENT_SECRET"] = "shortsec",
-            ["Authorization"] = "Bearer eyJhbGciOiJIUzI1NiJ9.payload",
+            ["Authorization"] = "Bearer example-header.payload-value",
             ["DB_PASSWORD"] = "p@ssw0rd!",
             ["NODE_ENV"] = "production",
             ["Accept"] = "application/json"
@@ -608,7 +608,7 @@ public class McpManagerTests
         masked["OPENAI_API_KEY"].Should().NotContain("1234567890").And.Contain("••••");
         masked["GITHUB_TOKEN"].Should().NotContain("abcdefghijk").And.Contain("••••");
         masked["CLIENT_SECRET"].Should().Be("••••••••");
-        masked["Authorization"].Should().NotContain("eyJhbGciOiJIUzI1NiJ9").And.Contain("••••");
+        masked["Authorization"].Should().NotContain("example-header").And.Contain("••••");
         masked["DB_PASSWORD"].Should().Be("••••••••");
         masked["NODE_ENV"].Should().Be("production");
         masked["Accept"].Should().Be("application/json");

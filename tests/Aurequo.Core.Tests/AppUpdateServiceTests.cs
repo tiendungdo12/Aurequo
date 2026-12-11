@@ -99,14 +99,14 @@ public class AppUpdateServiceTests
         using var client = new HttpClient(handler);
         var service = new AppUpdateService(client);
 
-        AppUpdateCheckResult result = await service.CheckForUpdateAsync("v1.0.0", githubToken: "ghp_test123");
+        AppUpdateCheckResult result = await service.CheckForUpdateAsync("v1.0.0", githubToken: "example-test-token-123");
 
         result.Status.Should().Be(AppUpdateStatus.UpdateAvailable);
         result.CurrentVersion.Should().Be("v1.0.0");
         result.LatestVersion.Should().Be("v1.0.1");
         result.ReleaseTitle.Should().Be("Aurequo v1.0.1");
         result.ReleaseUrl.Should().Be("https://github.com/tiendungdo12/Aurequo/releases/tag/v1.0.1");
-        handler.LastRequest!.Headers.Authorization?.Parameter.Should().Be("ghp_test123");
+        handler.LastRequest!.Headers.Authorization?.Parameter.Should().Be("example-test-token-123");
     }
 
     [TestMethod]

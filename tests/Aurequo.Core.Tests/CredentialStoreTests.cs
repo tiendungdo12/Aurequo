@@ -41,12 +41,12 @@ public class CredentialStoreTests
 
         try
         {
-            Win32CredentialStore.SaveGitHubSkillsPat("  ghp_skills_token_v1  ").Should().BeTrue();
-            Win32CredentialStore.ReadGitHubSkillsPat().Should().Be("ghp_skills_token_v1");
+            Win32CredentialStore.SaveGitHubSkillsPat("  example_skills_token_v1  ").Should().BeTrue();
+            Win32CredentialStore.ReadGitHubSkillsPat().Should().Be("example_skills_token_v1");
 
             // Overwrite
-            Win32CredentialStore.SaveGitHubSkillsPat("ghp_skills_token_v2").Should().BeTrue();
-            Win32CredentialStore.ReadGitHubSkillsPat().Should().Be("ghp_skills_token_v2");
+            Win32CredentialStore.SaveGitHubSkillsPat("example_skills_token_v2").Should().BeTrue();
+            Win32CredentialStore.ReadGitHubSkillsPat().Should().Be("example_skills_token_v2");
 
             // Delete and verify idempotent delete
             Win32CredentialStore.DeleteGitHubSkillsPat().Should().BeTrue();

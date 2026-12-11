@@ -136,17 +136,17 @@ public sealed class SkillsAndSettingsUiTests
             await WaitForUiAsync(200);
 
             // GitHub PAT save/preview/reveal/copy/clear uses isolated in-memory delegates.
-            await SetPasswordAsync(FindByAutomationId<PasswordBox>("Setting_GitHubSkillsPat_Input"), "ghp_hermetic_pat_123");
+            await SetPasswordAsync(FindByAutomationId<PasswordBox>("Setting_GitHubSkillsPat_Input"), "pat_hermetic_sample_123");
             await InvokeAsync(FindByAutomationId<Button>("Setting_GitHubSkillsPat_Save"), 200);
-            Assert.AreEqual("ghp_hermetic_pat_123", patStore.Pat);
+            Assert.AreEqual("pat_hermetic_sample_123", patStore.Pat);
             Assert.AreEqual(1, patStore.SaveCount);
             Assert.AreEqual("GitHub token saved", FindByAutomationId<InfoBar>("Setting_GitHubSkillsPat_Feedback").Title);
 
             var patValueText = await WaitForElementAsync<TextBlock>("Setting_GitHubSkillsPat_Value");
-            Assert.IsTrue(patValueText.Text.Contains("ghp_", StringComparison.Ordinal) && patValueText.Text.Contains("_123", StringComparison.Ordinal) && patValueText.Text.Contains("••••", StringComparison.Ordinal),
+            Assert.IsTrue(patValueText.Text.Contains("pat_", StringComparison.Ordinal) && patValueText.Text.Contains("_123", StringComparison.Ordinal) && patValueText.Text.Contains("••••", StringComparison.Ordinal),
                 $"Expected masked PAT preview, got '{patValueText.Text}'.");
             await InvokeAsync(FindByAutomationId<Button>("Setting_GitHubSkillsPat_Reveal"), 140);
-            Assert.AreEqual("ghp_hermetic_pat_123", FindByAutomationId<TextBlock>("Setting_GitHubSkillsPat_Value").Text);
+            Assert.AreEqual("pat_hermetic_sample_123", FindByAutomationId<TextBlock>("Setting_GitHubSkillsPat_Value").Text);
             await InvokeAsync(FindByAutomationId<Button>("Setting_GitHubSkillsPat_Reveal"), 140);
             Assert.IsTrue(FindByAutomationId<TextBlock>("Setting_GitHubSkillsPat_Value").Text.Contains("••••", StringComparison.Ordinal));
             var copyPatBtn = FindByAutomationId<Button>("Setting_GitHubSkillsPat_Copy");
@@ -158,9 +158,9 @@ public sealed class SkillsAndSettingsUiTests
             Assert.IsNull(TryFindByAutomationId<TextBlock>("Setting_GitHubSkillsPat_Value"));
 
             // GitLab token save/clear is independently routed through the credential delegates.
-            await SetPasswordAsync(FindByAutomationId<PasswordBox>("Setting_GitLabSkillsToken_Input"), "glpat_hermetic_123");
+            await SetPasswordAsync(FindByAutomationId<PasswordBox>("Setting_GitLabSkillsToken_Input"), "example_gitlab_123");
             await InvokeAsync(FindByAutomationId<Button>("Setting_GitLabSkillsToken_Save"), 200);
-            Assert.AreEqual("glpat_hermetic_123", gitLabToken);
+            Assert.AreEqual("example_gitlab_123", gitLabToken);
             Assert.AreEqual(1, gitLabSaves);
             await InvokeAsync(FindByAutomationId<Button>("Setting_GitLabSkillsToken_Clear"), 200);
             Assert.IsNull(gitLabToken);

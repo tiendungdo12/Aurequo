@@ -159,12 +159,12 @@ public class GitHubSkillsRegistryServiceTests
         });
 
         using var http = new HttpClient(handler);
-        var registry = new GitHubSkillsRegistryService(http, Path.Combine(_tempDir, "cache.json"), patProvider: () => "  ghp_test_secret_123  ");
+        var registry = new GitHubSkillsRegistryService(http, Path.Combine(_tempDir, "cache.json"), patProvider: () => "  example_test_secret_123  ");
         var repo = new SkillSourceRepo { OwnerRepo = "private/skills", Branch = "main", IsEnabled = true };
 
         await registry.RefreshUpstreamAsync([repo], forceRefresh: true);
 
-        handler.AuthorizationHeaders[0].Should().Be("Bearer ghp_test_secret_123");
+        handler.AuthorizationHeaders[0].Should().Be("Bearer example_test_secret_123");
     }
 
     [TestMethod]
