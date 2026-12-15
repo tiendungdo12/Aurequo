@@ -80,7 +80,7 @@ You can get the signed Windows 11 (x64) build directly from the Microsoft Store:
 
 ## Building from Source
 
-Requires **Windows 11 x64** (`10.0.22621.0`+) and the **.NET 11 SDK** (`global.json` targets `11.0.100`).
+Requires **Windows 11 x64** (`10.0.22621.0`+) and the **.NET 11 SDK** (`global.json` targets `11.0.101`).
 
 ```powershell
 git clone https://github.com/tiendungdo12/Aurequo.git

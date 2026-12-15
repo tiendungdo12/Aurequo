@@ -7,42 +7,32 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
     <Platforms>x64</Platforms>
-    <Platform>x64</Platform>
+    <Platform Condition="'$(Platform)' == ''">x64</Platform>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <UseWinUI>true</UseWinUI>
     <WindowsPackageType Condition="'$(WindowsPackageType)' == ''">None</WindowsPackageType>
     <EnableMsixTooling Condition="'$(WindowsPackageType)' != 'None'">true</EnableMsixTooling>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
-    <WindowsAppSDKWinUIIncludesWebView2>false</WindowsAppSDKWinUIIncludesWebView2>
     <SatelliteResourceLanguages>en;vi</SatelliteResourceLanguages>
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <TieredPGO>true</TieredPGO>
     <InvariantGlobalization>false</InvariantGlobalization>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <LangVersion>preview</LangVersion>
   </PropertyGroup>
 
   <ItemGroup>
     <!-- Truncate bloat: only include WinUI and minimal Runtime, dropping AI, ML, Search, and Widgets -->
-    <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.2.251219" />
-    <PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer" Version="0.7.1" PrivateAssets="all">
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-      <PrivateAssets>all</PrivateAssets>
-    </PackageReference>
-    <!-- Satisfy Toolkit's legacy dependency without importing its old runtime/build assets.
-         WinUI/runtime are supplied by the explicit split 2.6.5 packages above. -->
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250108002" ExcludeAssets="all" PrivateAssets="all" />
-    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.6.5" />
-    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.6.5" />
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3719.77" ExcludeAssets="runtime;native" />
-    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.4654" />
-    <PackageReference Include="Microsoft.UI.Reactor" Version="0.1.0-preview.18" />
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" />
+    <!-- Block transitive WebView2 assets so Core/Projection DLLs and WinMD are excluded from output -->
+    <PackageReference Include="Microsoft.Web.WebView2" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.UI.Reactor" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(Configuration)' == 'Debug'">
-    <PackageReference Include="Microsoft.UI.Reactor.Devtools" Version="0.1.0-preview.18" />
+    <PackageReference Include="Microsoft.UI.Reactor.Devtools" />
     <RuntimeHostConfigurationOption Include="Reactor.DevtoolsSupport" Value="true" Trim="true" />
   </ItemGroup>
 
@@ -89,10 +79,8 @@
 
   <Target Name="GeneratePackageBuildMetadata" BeforeTargets="GetAssemblyAttributes">
     <ItemGroup>
-      <AssemblyMetadata Include="Microsoft.UI.Reactor.Version"
-                        Value="@(PackageReference->WithMetadataValue('Identity', 'Microsoft.UI.Reactor')->Metadata('Version'))" />
-      <AssemblyMetadata Include="WindowsAppSDK.Version"
-                        Value="@(PackageReference->WithMetadataValue('Identity', 'Microsoft.WindowsAppSDK.WinUI')->Metadata('Version'))" />
+      <AssemblyMetadata Include="Microsoft.UI.Reactor.Version" Value="@(PackageVersion-&gt;WithMetadataValue('Identity', 'Microsoft.UI.Reactor')-&gt;Metadata('Version'))" />
+      <AssemblyMetadata Include="WindowsAppSDK.Version" Value="@(PackageVersion-&gt;WithMetadataValue('Identity', 'Microsoft.WindowsAppSDK.WinUI')-&gt;Metadata('Version'))" />
     </ItemGroup>
   </Target>
 

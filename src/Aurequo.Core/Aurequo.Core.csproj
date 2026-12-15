@@ -2,12 +2,10 @@
 
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Tomlyn" Version="2.11.1" />
+    <PackageReference Include="Tomlyn" />
   </ItemGroup>
 
 </Project>
