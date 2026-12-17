@@ -48,6 +48,17 @@ public class McpPage : Component
     private sealed record ToggleRequest(McpInventoryItem Item, McpTargetInstance Target, bool Enabled);
     private sealed record SyncRequest(McpInventoryItem Item, McpTargetInstance DestinationTarget);
     private sealed record RemoveRequest(McpInventoryItem Item, IReadOnlyList<McpTargetInstance> Targets);
+    private sealed record BulkMcpRequest(
+        BulkTargetOperation Operation,
+        IReadOnlyList<McpInventoryItem> Items,
+        IReadOnlyList<McpTargetInstance> Targets);
+    private sealed record BulkMcpSummary(
+        BulkTargetOperation Operation,
+        int SucceededBindings,
+        int TargetCount,
+        int SkippedCount,
+        IReadOnlyList<string> Errors,
+        IReadOnlyList<string> Warnings);
     private sealed record RemoveConfirmState(McpInventoryItem Item, string? PreselectedTargetId, int Sequence);
     private sealed record RemoveMcpDialogProps(
         RemoveConfirmState? State,
@@ -198,8 +209,12 @@ public class McpPage : Component
         var (updateCheckRevision, bumpUpdateCheckRevision) = UseReducer(0);
         var (editorState, setEditorState) = UseState<McpEditorState?>(null, threadSafe: true);
         var (removingState, setRemovingState) = UseState<RemoveConfirmState?>(null, threadSafe: true);
+        var (isSelectMode, setIsSelectMode) = UseState(false);
+        var (selectedServerIds, setSelectedServerIds) = UseState(EmptyIdSet);
+        var (bulkDialogState, setBulkDialogState) = UseState<BulkTargetActionDialogState?>(null, threadSafe: true);
         var editorSeqRef = UseRef(0);
         var removeSeqRef = UseRef(0);
+        var bulkSeqRef = UseRef(0);
         var lastSelfMutationTickRef = UseRef(0L);
 
         string settingsDepsKey = BuildSettingsDependencyKey(settings);
@@ -262,6 +277,7 @@ public class McpPage : Component
             {
                 setEditorState(null);
                 setRemovingState(null);
+                setBulkDialogState(null);
             }
         }), EmptyDeps);
 
@@ -964,9 +980,191 @@ public class McpPage : Component
                     setFeedback(new McpFeedback(false, l => AppStrings.Get(l, "Mcp.UpdateAll.FailedTitle"), _ => ex.Message));
                 }));
 
+        var bulkMcpMutation = UseMutation<BulkMcpRequest, BulkMcpSummary>(
+            mutator: async (req, ct) =>
+            {
+                await operationGate.WaitAsync(ct).ConfigureAwait(false);
+                try
+                {
+                    int succeeded = 0;
+                    int skipped = 0;
+                    var errors = new List<string>();
+                    var warnings = new List<string>();
+
+                    foreach (McpInventoryItem item in req.Items)
+                    {
+                        if (req.Operation != BulkTargetOperation.Delete && item.IsBuiltIn)
+                        {
+                            skipped++;
+                            continue;
+                        }
+
+                        foreach (McpTargetInstance target in req.Targets)
+                        {
+                            McpTargetEntryState entryState = item.GetState(target.TargetId);
+                            if (req.Operation == BulkTargetOperation.InstallTo)
+                            {
+                                if (target.IsReadOnly || entryState != McpTargetEntryState.NotInstalled)
+                                {
+                                    skipped++;
+                                    continue;
+                                }
+
+                                try
+                                {
+                                    McpMutationResult res = await _sync
+                                        .SyncToTargetAsync(item.PrimaryDefinition, target, item.PrimaryDefinition.Id, ct)
+                                        .ConfigureAwait(false);
+                                    if (res.Success) succeeded++;
+                                    else if (!string.IsNullOrWhiteSpace(res.Message)) errors.Add($"{item.DisplayName}/{target.DisplayName}: {res.Message}");
+                                    foreach (string w in res.Warnings)
+                                    {
+                                        if (!warnings.Contains(w, StringComparer.Ordinal)) warnings.Add(w);
+                                    }
+                                }
+                                catch (Exception ex) when (ex is not OperationCanceledException)
+                                {
+                                    errors.Add($"{item.DisplayName}/{target.DisplayName}: {ex.Message}");
+                                }
+                            }
+                            else if (req.Operation == BulkTargetOperation.Sync)
+                            {
+                                string destKey = item.DefinitionsByTarget.ContainsKey(target.TargetId)
+                                    ? item.GetNativeKey(target.TargetId)
+                                    : item.PrimaryDefinition.Id;
+                                bool locked = target.IsReadOnly
+                                    || entryState == McpTargetEntryState.ReadOnlyBuiltIn
+                                    || (entryState != McpTargetEntryState.NotInstalled
+                                        && McpSafetyGuard.IsReadOnlyBuiltInServer(target, destKey, item.GetDefinition(target.TargetId)));
+                                if (locked)
+                                {
+                                    skipped++;
+                                    continue;
+                                }
+
+                                try
+                                {
+                                    McpMutationResult res = await _sync
+                                        .SyncToTargetAsync(item.PrimaryDefinition, target, destKey, ct)
+                                        .ConfigureAwait(false);
+                                    if (res.Success) succeeded++;
+                                    else if (!string.IsNullOrWhiteSpace(res.Message)) errors.Add($"{item.DisplayName}/{target.DisplayName}: {res.Message}");
+                                    foreach (string w in res.Warnings)
+                                    {
+                                        if (!warnings.Contains(w, StringComparer.Ordinal)) warnings.Add(w);
+                                    }
+                                }
+                                catch (Exception ex) when (ex is not OperationCanceledException)
+                                {
+                                    errors.Add($"{item.DisplayName}/{target.DisplayName}: {ex.Message}");
+                                }
+                            }
+                            else
+                            {
+                                string nativeKey = item.GetNativeKey(target.TargetId);
+                                bool removable = !target.IsReadOnly
+                                    && entryState != McpTargetEntryState.NotInstalled
+                                    && entryState != McpTargetEntryState.ReadOnlyBuiltIn
+                                    && !McpSafetyGuard.IsReadOnlyBuiltInServer(target, nativeKey, item.GetDefinition(target.TargetId));
+                                if (!removable)
+                                {
+                                    skipped++;
+                                    continue;
+                                }
+
+                                try
+                                {
+                                    McpMutationResult res = await _sync
+                                        .RemoveServerAsync(target, nativeKey, ct)
+                                        .ConfigureAwait(false);
+                                    if (res.Success) succeeded++;
+                                    else if (!string.IsNullOrWhiteSpace(res.Message)) errors.Add($"{item.DisplayName}/{target.DisplayName}: {res.Message}");
+                                }
+                                catch (Exception ex) when (ex is not OperationCanceledException)
+                                {
+                                    errors.Add($"{item.DisplayName}/{target.DisplayName}: {ex.Message}");
+                                }
+                            }
+                        }
+                    }
+
+                    return new BulkMcpSummary(req.Operation, succeeded, req.Targets.Count, skipped, errors, warnings);
+                }
+                finally
+                {
+                    lastSelfMutationTickRef.Current = Environment.TickCount64;
+                    operationGate.Release();
+                }
+            },
+            options: new MutationOptions<BulkMcpRequest, BulkMcpSummary>(
+                OnOptimistic: req =>
+                {
+                    string key = req.Operation switch
+                    {
+                        BulkTargetOperation.InstallTo => "Bulk.Mcp.Install.Busy",
+                        BulkTargetOperation.Sync => "Bulk.Mcp.Sync.Busy",
+                        _ => "Bulk.Mcp.Delete.Busy"
+                    };
+                    setBusyText(LiveLf(key, req.Items.Count, req.Targets.Count));
+                },
+                OnSuccess: (summary, _) =>
+                {
+                    setBusyText(null);
+                    setBulkDialogState(null);
+                    bumpScanNonce(n => n + 1);
+                    if (summary.SucceededBindings > 0)
+                    {
+                        setIsSelectMode(false);
+                        setSelectedServerIds(EmptyIdSet);
+                    }
+
+                    string opPrefix = summary.Operation switch
+                    {
+                        BulkTargetOperation.InstallTo => "Bulk.Mcp.Install",
+                        BulkTargetOperation.Sync => "Bulk.Mcp.Sync",
+                        _ => "Bulk.Mcp.Delete"
+                    };
+
+                    if (summary.SucceededBindings == 0 && summary.Errors.Count == 0)
+                    {
+                        setFeedback(new McpFeedback(
+                            false,
+                            l => AppStrings.Get(l, "Bulk.NoChangesTitle"),
+                            l => AppStrings.Get(l, "Bulk.NoChangesBody")));
+                        return;
+                    }
+
+                    bool isSuccess = summary.Errors.Count == 0 || summary.SucceededBindings > 0;
+                    setFeedback(new McpFeedback(
+                        isSuccess,
+                        l => AppStrings.Get(l, $"{opPrefix}.DoneTitle"),
+                        l =>
+                        {
+                            string baseMsg = summary.Operation == BulkTargetOperation.InstallTo
+                                ? AppStrings.Format(l, $"{opPrefix}.DoneBody", summary.SucceededBindings, summary.TargetCount, summary.SkippedCount)
+                                : AppStrings.Format(l, $"{opPrefix}.DoneBody", summary.SucceededBindings, summary.TargetCount);
+                            if (summary.Errors.Count > 0)
+                            {
+                                baseMsg += AppStrings.Format(l, "Bulk.PartialErrorSuffix", summary.Errors.Count, string.Join(" ", summary.Errors.Take(2)));
+                            }
+                            return BuildResultMessage(baseMsg, summary.Warnings);
+                        },
+                        IsWarning: summary.Warnings.Count > 0 || summary.Errors.Count > 0));
+                },
+                OnError: (ex, req) =>
+                {
+                    setBusyText(null);
+                    setBulkDialogState(null);
+                    setFeedback(new McpFeedback(
+                        false,
+                        l => AppStrings.Get(l, req.Operation == BulkTargetOperation.Delete ? "Mcp.RemoveFailedTitle" : "Mcp.SyncFailedTitle"),
+                        _ => ex.Message));
+                }));
+
         bool isMutating = toggleMutation.IsPending
             || syncMutation.IsPending
             || removeMutation.IsPending
+            || bulkMcpMutation.IsPending
             || healthCheckMutation.IsPending
             || checkUpdatesMutation.IsPending
             || updateServerMutation.IsPending
@@ -2151,6 +2349,79 @@ public class McpPage : Component
             McpInventoryItem? selectedServer = filteredServers.FirstOrDefault(item =>
                 string.Equals(item.CanonicalId, selectedServerId, StringComparison.OrdinalIgnoreCase))
                 ?? filteredServers.FirstOrDefault();
+            List<McpInventoryItem> selectedVisibleServers = filteredServers
+                .Where(item => selectedServerIds.Contains(item.CanonicalId))
+                .ToList();
+            bool allVisibleSelected = filteredServers.Count > 0 && selectedVisibleServers.Count == filteredServers.Count;
+
+            void SetServerChecked(string canonicalId, bool isChecked)
+            {
+                var next = new HashSet<string>(selectedServerIds, StringComparer.OrdinalIgnoreCase);
+                if (isChecked) next.Add(canonicalId);
+                else next.Remove(canonicalId);
+                setSelectedServerIds(next);
+            }
+
+            void OpenBulkDialog(BulkTargetOperation op)
+            {
+                if (selectedVisibleServers.Count == 0) return;
+
+                List<McpInventoryItem> eligibleItems = selectedVisibleServers
+                    .Where(item => op == BulkTargetOperation.Delete
+                        ? allTargets.Any(t => !t.IsReadOnly
+                            && item.GetState(t.TargetId) != McpTargetEntryState.NotInstalled
+                            && item.GetState(t.TargetId) != McpTargetEntryState.ReadOnlyBuiltIn
+                            && !McpSafetyGuard.IsReadOnlyBuiltInServer(t, item.GetNativeKey(t.TargetId), item.GetDefinition(t.TargetId)))
+                        : !item.IsBuiltIn)
+                    .ToList();
+
+                int skippedReadOnly = selectedVisibleServers.Count - eligibleItems.Count;
+                var targetOptions = new List<BulkTargetOption>();
+
+                foreach (McpTargetInstance target in writableTargets)
+                {
+                    int eligibleForTarget = op switch
+                    {
+                        BulkTargetOperation.InstallTo => eligibleItems.Count(item =>
+                            item.GetState(target.TargetId) == McpTargetEntryState.NotInstalled),
+                        BulkTargetOperation.Sync => eligibleItems.Count(item =>
+                        {
+                            McpTargetEntryState st = item.GetState(target.TargetId);
+                            if (st == McpTargetEntryState.NotInstalled) return true;
+                            if (st == McpTargetEntryState.ReadOnlyBuiltIn) return false;
+                            return !McpSafetyGuard.IsReadOnlyBuiltInServer(target, item.GetNativeKey(target.TargetId), item.GetDefinition(target.TargetId));
+                        }),
+                        _ => eligibleItems.Count(item =>
+                        {
+                            McpTargetEntryState st = item.GetState(target.TargetId);
+                            return st != McpTargetEntryState.NotInstalled
+                                && st != McpTargetEntryState.ReadOnlyBuiltIn
+                                && !McpSafetyGuard.IsReadOnlyBuiltInServer(target, item.GetNativeKey(target.TargetId), item.GetDefinition(target.TargetId));
+                        })
+                    };
+
+                    if (eligibleForTarget > 0)
+                    {
+                        targetOptions.Add(new BulkTargetOption(
+                            target.TargetId,
+                            target.DisplayName,
+                            Path.GetFileName(target.ConfigPath),
+                            eligibleForTarget,
+                            eligibleItems.Count));
+                    }
+                }
+
+                string[] previewNames = selectedVisibleServers.Take(5).Select(i => i.DisplayName).ToArray();
+                setBulkDialogState(new BulkTargetActionDialogState(
+                    op,
+                    selectedVisibleServers.Count,
+                    eligibleItems.Count,
+                    skippedReadOnly,
+                    previewNames,
+                    targetOptions,
+                    ++bulkSeqRef.Current));
+            }
+
             Element emptyServers = SettingsCard(
                 header: L("Mcp.Empty.Title"),
                 description: L("Mcp.Empty.Subtitle"),
@@ -2181,22 +2452,72 @@ public class McpPage : Component
                     .AutomationName($"Sort by {label}");
             }
 
-            Element? serverTableHeader = tabularServerRows
+            void EnterSelectMode()
+            {
+                setSelectedServerIds(EmptyIdSet);
+                setIsSelectMode(true);
+            }
+
+            Element agentsHeaderCell = Grid([GridSize.Star(), GridSize.Auto], [GridSize.Auto],
+                BuildSortHeader("agents", L("Mcp.Column.Agents")).Grid(0, 0),
+                !isSelectMode
+                    ? BulkSelectionBar.RenderSelectButton("Mcp", filteredServers.Count, isBusy, EnterSelectMode, lang, compact: true)
+                        .VAlign(VerticalAlignment.Center)
+                        .Grid(0, 1)
+                    : null);
+
+            Element? serverTableColumnsHeader = tabularServerRows
                 ? Border(
                         (Grid(
                             [GridSize.Star(), GridSize.Px(McpServerRow.TransportColumnWidth), GridSize.Px(McpServerRow.AgentsColumnWidth)],
                             [GridSize.Auto],
                             BuildSortHeader("server", L("Mcp.Column.Server")).Grid(0, 0),
                             BuildSortHeader("transport", L("Mcp.Column.Transport")).Grid(0, 1),
-                            BuildSortHeader("agents", L("Mcp.Column.Agents")).Grid(0, 2)) with
+                            agentsHeaderCell.Grid(0, 2)) with
                         {
                             ColumnSpacing = 12
-                        }).Margin(10, 0, 0, 0))
+                        }).Margin(isSelectMode ? 42 : 10, 0, 0, 0))
                     .Padding(6, 6, 12, 6)
                     .Background(Theme.Ref("CardBackgroundFillColorSecondaryBrush"))
                     .HAlign(HorizontalAlignment.Stretch)
                     .WithKey($"mcp-table-header:{lang}")
                 : null;
+
+            Element? selectionBar = (!tabularServerRows || isSelectMode)
+                ? BulkSelectionBar.Render(new BulkSelectionBarProps(
+                    AutomationPrefix: "Mcp",
+                    TotalVisibleCount: filteredServers.Count,
+                    IsSelectMode: isSelectMode,
+                    SelectedCount: selectedVisibleServers.Count,
+                    AllSelected: allVisibleSelected,
+                    IsBusy: isBusy,
+                    OnEnterSelectMode: EnterSelectMode,
+                    OnCancelSelectMode: () =>
+                    {
+                        setSelectedServerIds(EmptyIdSet);
+                        setIsSelectMode(false);
+                    },
+                    OnToggleSelectAll: () =>
+                    {
+                        setSelectedServerIds(allVisibleSelected
+                            ? EmptyIdSet
+                            : filteredServers.Select(i => i.CanonicalId).ToHashSet(StringComparer.OrdinalIgnoreCase));
+                    },
+                    OnBulkInstall: () => OpenBulkDialog(BulkTargetOperation.InstallTo),
+                    OnBulkSync: () => OpenBulkDialog(BulkTargetOperation.Sync),
+                    OnBulkDelete: () => OpenBulkDialog(BulkTargetOperation.Delete),
+                    Language: lang))
+                : null;
+
+            Element serverTableHeader = serverTableColumnsHeader is not null
+                ? (selectionBar is not null
+                    ? VStack(0,
+                        selectionBar,
+                        Border().Height(1).Background(Theme.DividerStroke),
+                        serverTableColumnsHeader)
+                        .HAlign(HorizontalAlignment.Stretch)
+                    : serverTableColumnsHeader)
+                : selectionBar!;
 
             bodyContent = Component<ListDetailLayout<McpInventoryItem>, ListDetailLayoutProps<McpInventoryItem>>(
                     new ListDetailLayoutProps<McpInventoryItem>(
@@ -2264,7 +2585,10 @@ public class McpPage : Component
                                 UpdateBadgeLabel: rowUpdateLabel,
                                 UpdateBadgeTone: rowUpdateTone,
                                 Language: lang,
-                                UpdateBadgeToolTip: rowUpdateToolTip));
+                                UpdateBadgeToolTip: rowUpdateToolTip,
+                                IsSelectMode: isSelectMode,
+                                IsChecked: selectedServerIds.Contains(item.CanonicalId),
+                                OnCheckedChanged: nextChecked => SetServerChecked(item.CanonicalId, nextChecked)));
                         },
                         selectedServer,
                         RenderServerCard,
@@ -2298,11 +2622,35 @@ public class McpPage : Component
                 () => setEditorState(null),
                 lang));
 
+        Element bulkActionDialog = Component<BulkTargetActionDialog, BulkTargetActionDialogProps>(
+            new BulkTargetActionDialogProps(
+                "Mcp",
+                "Mcp",
+                bulkDialogState,
+                isBusy,
+                (op, chosenTargetIds) =>
+                {
+                    var selectedSet = chosenTargetIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    McpTargetInstance[] chosenTargets = writableTargets
+                        .Where(t => selectedSet.Contains(t.TargetId))
+                        .ToArray();
+                    McpInventoryItem[] chosenItems = filteredServers
+                        .Where(i => selectedServerIds.Contains(i.CanonicalId))
+                        .ToArray();
+                    if (chosenItems.Length > 0 && chosenTargets.Length > 0)
+                    {
+                        _ = bulkMcpMutation.RunAsync(new BulkMcpRequest(op, chosenItems, chosenTargets));
+                    }
+                },
+                () => setBulkDialogState(null),
+                lang));
+
         return (FlexColumn(
             headerAndToolbar,
             bodyContent,
             addEditDialog,
-            removeConfirmDialog
+            removeConfirmDialog,
+            bulkActionDialog
         ) with
         {
             RowGap = 16

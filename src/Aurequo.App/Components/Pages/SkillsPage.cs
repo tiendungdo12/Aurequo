@@ -27,6 +27,8 @@ namespace Aurequo.App.Components.Pages;
 /// </summary>
 public class SkillsPage : Component
 {
+    private static readonly IReadOnlySet<string> EmptyIdSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
     private readonly record struct SkillsPageSlice(AppSettings Settings, SkillsScanResult? SkillsInventory);
     private sealed record SkillFeedback(bool IsSuccess, Func<string, string> ResolveTitle, Func<string, string> ResolveMessage);
     private sealed record TargetActionRequest(SkillItem Skill, SkillTargetInstance Target);
@@ -39,6 +41,16 @@ public class SkillsPage : Component
         Action OnClose,
         string? Language = null);
     private sealed record SyncAllTargetsRequest(SkillItem Skill, SkillTargetInstance[] Targets);
+    private sealed record BulkSkillsRequest(
+        BulkTargetOperation Operation,
+        IReadOnlyList<SkillItem> Items,
+        IReadOnlyList<SkillTargetInstance> Targets);
+    private sealed record BulkSkillsSummary(
+        BulkTargetOperation Operation,
+        int SucceededTargets,
+        int TargetCount,
+        int SkippedCount,
+        IReadOnlyList<string> Errors);
 
     private readonly AppStore _store;
     private readonly IGitHubSkillsRegistryService _registry;
@@ -178,6 +190,10 @@ public class SkillsPage : Component
         var (isLocalImporting, setLocalImporting) = UseState(false, threadSafe: true);
         var (removingSkillState, setRemovingSkillState) = UseState<RemoveSkillState?>(null);
         var removeSeqRef = UseRef(0);
+        var (isSelectMode, setIsSelectMode) = UseState(false);
+        var (selectedSkillKeys, setSelectedSkillKeys) = UseState(EmptyIdSet);
+        var (bulkDialogState, setBulkDialogState) = UseState<BulkTargetActionDialogState?>(null, threadSafe: true);
+        var bulkSeqRef = UseRef(0);
         var (isImportDialogOpen, setImportDialogOpen) = UseState(false);
         var (importLink, setImportLink) = UseState(string.Empty);
         var (importCandidates, setImportCandidates) = UseState<IReadOnlyList<SkillImportCandidate>>(Array.Empty<SkillImportCandidate>());
@@ -451,12 +467,198 @@ public class SkillsPage : Component
                     setFeedback(new SkillFeedback(false, l => AppStrings.Get(l, "Skills.SyncFailedTitle"), _ => $"'{req.Skill.Name}': {ex.Message}"));
                 }));
 
+        var bulkSkillsMutation = UseMutation<BulkSkillsRequest, BulkSkillsSummary>(
+            mutator: async (req, ct) =>
+            {
+                await operationGate.WaitAsync(ct).ConfigureAwait(false);
+                try
+                {
+                    int succeeded = 0;
+                    int skipped = 0;
+                    var errors = new List<string>();
+
+                    foreach (SkillItem skill in req.Items)
+                    {
+                        if (skill.IsBuiltIn)
+                        {
+                            skipped++;
+                            continue;
+                        }
+
+                        string? primaryLocalSource = skill.UpstreamFiles.Count == 0
+                            ? skill.InstalledPaths.Values.FirstOrDefault(Directory.Exists)
+                            : null;
+
+                        foreach (SkillTargetInstance target in req.Targets)
+                        {
+                            if (target.IsReadOnly)
+                            {
+                                skipped++;
+                                continue;
+                            }
+
+                            bool isInstalled = skill.InstalledPaths.TryGetValue(target.TargetId, out string? existingPath);
+
+                            if (req.Operation == BulkTargetOperation.InstallTo)
+                            {
+                                if (isInstalled)
+                                {
+                                    skipped++;
+                                    continue;
+                                }
+
+                                try
+                                {
+                                    if (await _sync.InstallSkillAsync(skill, target, ct).ConfigureAwait(false))
+                                    {
+                                        succeeded++;
+                                    }
+                                    else
+                                    {
+                                        skipped++;
+                                    }
+                                }
+                                catch (Exception ex) when (ex is not OperationCanceledException)
+                                {
+                                    errors.Add($"{skill.Name}/{target.DisplayName}: {ex.Message}");
+                                }
+                            }
+                            else if (req.Operation == BulkTargetOperation.Sync)
+                            {
+                                if (isInstalled
+                                    && skill.UpstreamFiles.Count == 0
+                                    && !string.IsNullOrWhiteSpace(primaryLocalSource)
+                                    && !string.IsNullOrWhiteSpace(existingPath)
+                                    && string.Equals(
+                                        SkillSafetyGuard.NormalizePath(existingPath),
+                                        SkillSafetyGuard.NormalizePath(primaryLocalSource),
+                                        StringComparison.OrdinalIgnoreCase))
+                                {
+                                    skipped++;
+                                    continue;
+                                }
+
+                                try
+                                {
+                                    if (await _sync.InstallSkillAsync(skill, target, ct).ConfigureAwait(false))
+                                    {
+                                        succeeded++;
+                                    }
+                                    else
+                                    {
+                                        skipped++;
+                                    }
+                                }
+                                catch (Exception ex) when (ex is not OperationCanceledException)
+                                {
+                                    errors.Add($"{skill.Name}/{target.DisplayName}: {ex.Message}");
+                                }
+                            }
+                            else
+                            {
+                                if (!isInstalled)
+                                {
+                                    skipped++;
+                                    continue;
+                                }
+
+                                try
+                                {
+                                    if (await _sync.UninstallSkillAsync(skill.Id, target, ct).ConfigureAwait(false))
+                                    {
+                                        succeeded++;
+                                    }
+                                    else
+                                    {
+                                        skipped++;
+                                    }
+                                }
+                                catch (Exception ex) when (ex is not OperationCanceledException)
+                                {
+                                    errors.Add($"{skill.Name}/{target.DisplayName}: {ex.Message}");
+                                }
+                            }
+                        }
+                    }
+
+                    return new BulkSkillsSummary(req.Operation, succeeded, req.Targets.Count, skipped, errors);
+                }
+                finally
+                {
+                    operationGate.Release();
+                }
+            },
+            options: new MutationOptions<BulkSkillsRequest, BulkSkillsSummary>(
+                OnOptimistic: req =>
+                {
+                    string key = req.Operation switch
+                    {
+                        BulkTargetOperation.InstallTo => "Bulk.Skills.Install.Busy",
+                        BulkTargetOperation.Sync => "Bulk.Skills.Sync.Busy",
+                        _ => "Bulk.Skills.Delete.Busy"
+                    };
+                    setBusyText(LiveLf(key, req.Items.Count, req.Targets.Count));
+                },
+                OnSuccess: (summary, _) =>
+                {
+                    setBusyText(null);
+                    setBulkDialogState(null);
+                    bumpScanNonce(n => n + 1);
+                    if (summary.SucceededTargets > 0)
+                    {
+                        setIsSelectMode(false);
+                        setSelectedSkillKeys(EmptyIdSet);
+                    }
+
+                    string opPrefix = summary.Operation switch
+                    {
+                        BulkTargetOperation.InstallTo => "Bulk.Skills.Install",
+                        BulkTargetOperation.Sync => "Bulk.Skills.Sync",
+                        _ => "Bulk.Skills.Delete"
+                    };
+
+                    if (summary.SucceededTargets == 0 && summary.Errors.Count == 0)
+                    {
+                        setFeedback(new SkillFeedback(
+                            false,
+                            l => AppStrings.Get(l, "Bulk.NoChangesTitle"),
+                            l => AppStrings.Get(l, "Bulk.NoChangesBody")));
+                        return;
+                    }
+
+                    bool isSuccess = summary.Errors.Count == 0;
+                    setFeedback(new SkillFeedback(
+                        isSuccess,
+                        l => AppStrings.Get(l, $"{opPrefix}.DoneTitle"),
+                        l =>
+                        {
+                            string baseMsg = summary.Operation == BulkTargetOperation.InstallTo
+                                ? AppStrings.Format(l, $"{opPrefix}.DoneBody", summary.SucceededTargets, summary.TargetCount, summary.SkippedCount)
+                                : AppStrings.Format(l, $"{opPrefix}.DoneBody", summary.SucceededTargets, summary.TargetCount);
+                            if (summary.Errors.Count > 0)
+                            {
+                                baseMsg += AppStrings.Format(l, "Bulk.PartialErrorSuffix", summary.Errors.Count, string.Join(" ", summary.Errors.Take(2)));
+                            }
+                            return baseMsg;
+                        }));
+                },
+                OnError: (ex, req) =>
+                {
+                    setBusyText(null);
+                    setBulkDialogState(null);
+                    setFeedback(new SkillFeedback(
+                        false,
+                        l => AppStrings.Get(l, req.Operation == BulkTargetOperation.Delete ? "Skills.RemoveFailedTitle" : "Skills.SyncFailedTitle"),
+                        _ => ex.Message));
+                }));
+
         bool isMutating = updateMutation.IsPending
             || uninstallMutation.IsPending
             || updateAllMutation.IsPending
             || refreshMutation.IsPending
             || syncTargetMutation.IsPending
             || syncAllTargetsMutation.IsPending
+            || bulkSkillsMutation.IsPending
             || isLocalImporting
             || isImportScanning
             || isImportInstalling;
@@ -543,6 +745,7 @@ public class SkillsPage : Component
             {
                 setImportDialogOpen(false);
                 setRemovingSkillState(null);
+                setBulkDialogState(null);
             }
         }), Array.Empty<object>());
 
@@ -1067,7 +1270,16 @@ public class SkillsPage : Component
                 OnRemove: writableInstalled.Length > 0 ? () => OpenRemoveSkillDialog(skill, preselectedTargetId: null) : null,
                 CanRemove: !skill.IsBuiltIn && writableInstalled.Length > 0,
                 IsBusy: isMutating || isScanning,
-                Language: lang));
+                Language: lang,
+                IsSelectMode: isSelectMode,
+                IsChecked: selectedSkillKeys.Contains(skill.CatalogKey),
+                OnCheckedChanged: nextChecked =>
+                {
+                    var next = new HashSet<string>(selectedSkillKeys, StringComparer.OrdinalIgnoreCase);
+                    if (nextChecked) next.Add(skill.CatalogKey);
+                    else next.Remove(skill.CatalogKey);
+                    setSelectedSkillKeys(next);
+                }));
         }
 
         Element RenderSkillDetail(SkillItem skill)
@@ -1425,22 +1637,135 @@ public class SkillsPage : Component
                     .AutomationName($"Sort by {label}");
             }
 
-            Element? skillsTableHeader = tabularSkillRows
+            var writableTargets = targets.Where(t => !t.IsReadOnly).ToArray();
+            List<SkillItem> selectedVisibleSkills = installedSkills
+                .Where(skill => selectedSkillKeys.Contains(skill.CatalogKey))
+                .ToList();
+            bool allVisibleSelected = installedSkills.Count > 0 && selectedVisibleSkills.Count == installedSkills.Count;
+
+            void OpenBulkSkillsDialog(BulkTargetOperation op)
+            {
+                if (selectedVisibleSkills.Count == 0) return;
+
+                List<SkillItem> eligibleItems = selectedVisibleSkills
+                    .Where(skill => op == BulkTargetOperation.Delete
+                        ? !skill.IsBuiltIn && skill.TargetInstances.Any(t => !t.IsReadOnly && skill.InstalledPaths.ContainsKey(t.TargetId))
+                        : !skill.IsBuiltIn)
+                    .ToList();
+
+                int skippedReadOnly = selectedVisibleSkills.Count - eligibleItems.Count;
+                var targetOptions = new List<BulkTargetOption>();
+
+                foreach (SkillTargetInstance target in writableTargets)
+                {
+                    int eligibleForTarget = op switch
+                    {
+                        BulkTargetOperation.InstallTo => eligibleItems.Count(s => !s.InstalledPaths.ContainsKey(target.TargetId)),
+                        BulkTargetOperation.Sync => eligibleItems.Count(s =>
+                        {
+                            if (s.UpstreamFiles.Count > 0 || !s.InstalledPaths.TryGetValue(target.TargetId, out string? existingPath))
+                            {
+                                return true;
+                            }
+
+                            string? primaryLocalSource = s.InstalledPaths.Values.FirstOrDefault(Directory.Exists);
+                            return string.IsNullOrWhiteSpace(primaryLocalSource)
+                                || !string.Equals(
+                                    SkillSafetyGuard.NormalizePath(existingPath),
+                                    SkillSafetyGuard.NormalizePath(primaryLocalSource),
+                                    StringComparison.OrdinalIgnoreCase);
+                        }),
+                        _ => eligibleItems.Count(s => s.InstalledPaths.ContainsKey(target.TargetId))
+                    };
+
+                    if (eligibleForTarget > 0)
+                    {
+                        targetOptions.Add(new BulkTargetOption(
+                            target.TargetId,
+                            target.DisplayName,
+                            target.RootPath,
+                            eligibleForTarget,
+                            eligibleItems.Count));
+                    }
+                }
+
+                string[] previewNames = selectedVisibleSkills.Take(5).Select(s => s.Name).ToArray();
+                setBulkDialogState(new BulkTargetActionDialogState(
+                    op,
+                    selectedVisibleSkills.Count,
+                    eligibleItems.Count,
+                    skippedReadOnly,
+                    previewNames,
+                    targetOptions,
+                    ++bulkSeqRef.Current));
+            }
+
+            void EnterSelectMode()
+            {
+                setSelectedSkillKeys(EmptyIdSet);
+                setIsSelectMode(true);
+            }
+
+            Element agentsHeaderCell = Grid([GridSize.Star(), GridSize.Auto], [GridSize.Auto],
+                BuildSkillsSortHeader("targets", L("Skills.Column.Agents")).Grid(0, 0),
+                !isSelectMode
+                    ? BulkSelectionBar.RenderSelectButton("Skills", installedSkills.Count, isMutating || isScanning, EnterSelectMode, lang, compact: true)
+                        .VAlign(VerticalAlignment.Center)
+                        .Grid(0, 1)
+                    : null);
+
+            Element? skillsTableColumnsHeader = tabularSkillRows
                 ? Border(
                         (Grid(
                             [GridSize.Star(), GridSize.Px(SkillRow.SourceColumnWidth), GridSize.Px(SkillRow.AgentsColumnWidth)],
                             [GridSize.Auto],
                             BuildSkillsSortHeader("name", L("Skills.Column.Skills")).Grid(0, 0),
                             BuildSkillsSortHeader("source", L("Skills.Column.Source")).Grid(0, 1),
-                            BuildSkillsSortHeader("targets", L("Skills.Column.Agents")).Grid(0, 2)) with
+                            agentsHeaderCell.Grid(0, 2)) with
                         {
                             ColumnSpacing = 12
-                        }).Margin(10, 0, 0, 0))
+                        }).Margin(isSelectMode ? 42 : 10, 0, 0, 0))
                     .Padding(6, 6, 12, 6)
                     .Background(Theme.Ref("CardBackgroundFillColorSecondaryBrush"))
                     .HAlign(HorizontalAlignment.Stretch)
                     .WithKey($"skills-table-header:{lang}")
                 : null;
+
+            Element? selectionBar = (!tabularSkillRows || isSelectMode)
+                ? BulkSelectionBar.Render(new BulkSelectionBarProps(
+                    AutomationPrefix: "Skills",
+                    TotalVisibleCount: installedSkills.Count,
+                    IsSelectMode: isSelectMode,
+                    SelectedCount: selectedVisibleSkills.Count,
+                    AllSelected: allVisibleSelected,
+                    IsBusy: isMutating || isScanning,
+                    OnEnterSelectMode: EnterSelectMode,
+                    OnCancelSelectMode: () =>
+                    {
+                        setSelectedSkillKeys(EmptyIdSet);
+                        setIsSelectMode(false);
+                    },
+                    OnToggleSelectAll: () =>
+                    {
+                        setSelectedSkillKeys(allVisibleSelected
+                            ? EmptyIdSet
+                            : installedSkills.Select(s => s.CatalogKey).ToHashSet(StringComparer.OrdinalIgnoreCase));
+                    },
+                    OnBulkInstall: () => OpenBulkSkillsDialog(BulkTargetOperation.InstallTo),
+                    OnBulkSync: () => OpenBulkSkillsDialog(BulkTargetOperation.Sync),
+                    OnBulkDelete: () => OpenBulkSkillsDialog(BulkTargetOperation.Delete),
+                    Language: lang))
+                : null;
+
+            Element skillsTableHeader = skillsTableColumnsHeader is not null
+                ? (selectionBar is not null
+                    ? VStack(0,
+                        selectionBar,
+                        Border().Height(1).Background(Theme.DividerStroke),
+                        skillsTableColumnsHeader)
+                        .HAlign(HorizontalAlignment.Stretch)
+                    : skillsTableColumnsHeader)
+                : selectionBar!;
 
             Element emptyState = SettingsCard(
                 header: L("Skills.Empty.Title"),
@@ -1501,11 +1826,36 @@ public class SkillsPage : Component
                 () => setRemovingSkillState(null),
                 lang));
 
+        var writableSkillTargets = targets.Where(target => !target.IsReadOnly).ToArray();
+        Element bulkActionDialog = Component<BulkTargetActionDialog, BulkTargetActionDialogProps>(
+            new BulkTargetActionDialogProps(
+                "Skills",
+                "Skills",
+                bulkDialogState,
+                isMutating || isScanning,
+                (op, chosenTargetIds) =>
+                {
+                    var selectedSet = chosenTargetIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    SkillTargetInstance[] chosenTargets = writableSkillTargets
+                        .Where(t => selectedSet.Contains(t.TargetId))
+                        .ToArray();
+                    SkillItem[] chosenSkills = installedSkills
+                        .Where(s => selectedSkillKeys.Contains(s.CatalogKey))
+                        .ToArray();
+                    if (chosenSkills.Length > 0 && chosenTargets.Length > 0)
+                    {
+                        _ = bulkSkillsMutation.RunAsync(new BulkSkillsRequest(op, chosenSkills, chosenTargets));
+                    }
+                },
+                () => setBulkDialogState(null),
+                lang));
+
         return (FlexColumn(
             headerAndToolbar,
             bodyContent,
             importDialog,
-            removeConfirmDialog
+            removeConfirmDialog,
+            bulkActionDialog
         ) with
         {
             RowGap = 16

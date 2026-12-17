@@ -222,6 +222,48 @@ public static class AgentBrandIcon
             .AccessibilityHidden();
     }
 
+    /// <summary>Renders a compact horizontal strip of mini agent brand icons with an overflow count.</summary>
+    public static Element RenderStrip(
+        IReadOnlyList<string> targetIds,
+        double iconSize = 14,
+        int maxVisible = 4,
+        string? automationId = null,
+        string? fallbackBadgeLabel = null)
+    {
+        var items = new List<Element>();
+        int shown = Math.Min(maxVisible, targetIds.Count);
+        for (int i = 0; i < shown; i++)
+        {
+            string targetId = targetIds[i];
+            if (!string.IsNullOrWhiteSpace(fallbackBadgeLabel) && !HasBrandSvg(targetId))
+            {
+                items.Add(AurequoTokens.FluentBadge(fallbackBadgeLabel, BadgeTone.Neutral)
+                    .ToolTip(FormatShortTargetName(targetId))
+                    .VAlign(VerticalAlignment.Center));
+            }
+            else
+            {
+                items.Add(RenderMini(targetId, iconSize)
+                    .ToolTip(FormatShortTargetName(targetId))
+                    .VAlign(VerticalAlignment.Center));
+            }
+        }
+
+        if (targetIds.Count > maxVisible)
+        {
+            items.Add(Caption($"+{targetIds.Count - maxVisible}")
+                .SemiBold()
+                .Foreground(Theme.SecondaryText)
+                .VAlign(VerticalAlignment.Center));
+        }
+
+        Element strip = HStack(4, items.ToArray())
+            .VAlign(VerticalAlignment.Center);
+        return string.IsNullOrWhiteSpace(automationId)
+            ? strip
+            : strip.AutomationId(automationId);
+    }
+
     /// <summary>Creates a native WinUI <see cref="Microsoft.UI.Xaml.Controls.IconElement"/> for <see cref="MenuFlyoutItem"/> rows.</summary>
     public static Microsoft.UI.Xaml.Controls.IconElement? TryCreateMenuIcon(string? targetId, ElementTheme theme)
     {

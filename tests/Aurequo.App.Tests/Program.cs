@@ -117,6 +117,8 @@ public static class Program
                             SeasonalTheme = args.Contains("--christmas") ? SeasonalThemeResolver.ChristmasMode : SeasonalThemeResolver.NoneMode,
                             EnableSeasonalEffects = true
                         });
+                        SystemTheme.Refresh();
+                        AccentColorService.Apply(store.GetSnapshot().Settings, previewTheme);
                         (layoutPreviewPaths, var showcaseRegistry) = CreateShowcaseFixture();
                         if (isTrayOnly)
                         {

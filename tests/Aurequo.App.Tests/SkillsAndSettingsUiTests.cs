@@ -271,6 +271,114 @@ public sealed class SkillsAndSettingsUiTests
         }
     }
 
+    [UITestMethod]
+    public async Task SkillsPage_MultiSelect_BulkInstall_BulkSync_AndBulkDelete()
+    {
+        using var paths = new TestPathsScope();
+        string agSkills = Path.Combine(paths.UserProfileDir, ".gemini", "config", "skills");
+        string codexSkills = Path.Combine(paths.UserProfileDir, ".codex", "skills");
+        Directory.CreateDirectory(codexSkills);
+
+        TestPathsScope.WriteSkill(agSkills, "alpha-skill", "---\nname: alpha-skill\ndescription: Alpha v2\n---\n# Alpha v2\n");
+        TestPathsScope.WriteSkill(agSkills, "beta-skill", "---\nname: beta-skill\ndescription: Beta v2\n---\n# Beta v2\n");
+        TestPathsScope.WriteSkill(codexSkills, "beta-skill", "---\nname: beta-skill\ndescription: Beta v1\n---\n# Beta v1\n");
+
+        using var scope = new IsolatedStoreScope();
+        var registry = new StubGitHubSkillsRegistryService([]);
+
+        try
+        {
+            await MountAsync(CreateHermeticSkillsPage(scope.Store, paths, registry: registry), settleMs: 360);
+            await ResetSkillsPageFiltersAsync();
+
+            // 1. Select all -> Install to Codex (only alpha-skill installed; beta-skill v1 NOT overwritten)
+            await EnterSelectModeAsync("Skills");
+            await InvokeAsync(FindByAutomationId<Button>("Skills_SelectAll"), 160);
+            await InvokeAsync(FindByAutomationId<Button>("Skills_BulkInstall"), 220);
+
+            await WaitForElementAsync<ContentDialog>("Skills_BulkDialog", includePopups: true);
+            await ToggleBulkTargetAsync("Skills_BulkTarget_global_codex", true);
+            await InvokeAsync(FindByAutomationId<Button>("Skills_BulkConfirmButton", includePopups: true), 360);
+
+            Assert.IsTrue(Directory.Exists(Path.Combine(codexSkills, "alpha-skill")), "Bulk Install to… must install missing alpha-skill to Codex.");
+            string betaOnCodexAfterInstall = File.ReadAllText(Path.Combine(codexSkills, "beta-skill", "SKILL.md"));
+            Assert.IsTrue(betaOnCodexAfterInstall.Contains("Beta v1", StringComparison.Ordinal), "Bulk Install to… must NOT overwrite existing beta-skill on Codex.");
+
+            // 2. Select beta-skill -> Bulk Sync to Codex (overwrites Beta v1 with primary Beta v2)
+            await EnterSelectModeAsync("Skills");
+            var betaCheckBox = Tree(FindByAutomationId<FrameworkElement>("Skills_InstalledList"))
+                .OfType<CheckBox>()
+                .FirstOrDefault(cb => string.Equals(Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(cb), "beta-skill", StringComparison.Ordinal));
+            Assert.IsNotNull(betaCheckBox, "Expected CheckBox for beta-skill in Skills_InstalledList during select mode.");
+            await ToggleCheckBoxElementAsync(betaCheckBox, true);
+            await InvokeAsync(FindByAutomationId<Button>("Skills_BulkSync"), 220);
+
+            await WaitForElementAsync<ContentDialog>("Skills_BulkDialog", includePopups: true);
+            await ToggleBulkTargetAsync("Skills_BulkTarget_global_codex", true);
+            await InvokeAsync(FindByAutomationId<Button>("Skills_BulkConfirmButton", includePopups: true), 360);
+
+            string betaOnCodexAfterSync = File.ReadAllText(Path.Combine(codexSkills, "beta-skill", "SKILL.md"));
+            Assert.IsTrue(betaOnCodexAfterSync.Contains("Beta v2", StringComparison.Ordinal), "Bulk Sync must overwrite beta-skill on Codex with primary Beta v2.");
+
+            // 3. Select all -> Bulk Delete from Codex only (uncheck Antigravity)
+            await EnterSelectModeAsync("Skills");
+            await InvokeAsync(FindByAutomationId<Button>("Skills_SelectAll"), 160);
+            await InvokeAsync(FindByAutomationId<Button>("Skills_BulkDelete"), 220);
+
+            await WaitForElementAsync<ContentDialog>("Skills_BulkDialog", includePopups: true);
+            await ToggleBulkTargetAsync("Skills_BulkTarget_global_antigravity", false);
+            await InvokeAsync(FindByAutomationId<Button>("Skills_BulkConfirmButton", includePopups: true), 360);
+
+            Assert.IsFalse(Directory.Exists(Path.Combine(codexSkills, "alpha-skill")));
+            Assert.IsFalse(Directory.Exists(Path.Combine(codexSkills, "beta-skill")));
+            Assert.IsTrue(Directory.Exists(Path.Combine(agSkills, "alpha-skill")));
+            Assert.IsTrue(Directory.Exists(Path.Combine(agSkills, "beta-skill")));
+        }
+        finally
+        {
+            await DismissAllOpenDialogsAsync();
+        }
+
+        static async Task EnterSelectModeAsync(string prefix)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            while (DateTime.UtcNow < deadline)
+            {
+                if (TryFindByAutomationId<Button>($"{prefix}_SelectMode") is { IsEnabled: true } btn)
+                {
+                    await InvokeAsync(btn, 180);
+                    if (TryFindByAutomationId<Button>($"{prefix}_SelectAll") is not null)
+                    {
+                        return;
+                    }
+                }
+                await WaitForUiAsync(80);
+            }
+            Assert.Fail($"Timed out waiting for {prefix}_SelectMode to become enabled and enter select mode.");
+        }
+
+        static async Task ToggleBulkTargetAsync(string automationId, bool desired)
+        {
+            var box = await WaitForElementAsync<CheckBox>(automationId, includePopups: true);
+            await ToggleCheckBoxElementAsync(box, desired);
+        }
+
+        static async Task ToggleCheckBoxElementAsync(CheckBox box, bool desired)
+        {
+            if (box.IsChecked == desired) return;
+            var peer = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(box);
+            if (peer?.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Toggle) is Microsoft.UI.Xaml.Automation.Provider.IToggleProvider toggle)
+            {
+                toggle.Toggle();
+            }
+            else
+            {
+                box.IsChecked = desired;
+            }
+            await WaitForUiAsync(140);
+        }
+    }
+
     private sealed class GatedRegistryService(Func<bool, CancellationToken, Task> onRefresh) : IGitHubSkillsRegistryService
     {
         public Task<string> GetDefaultBranchAsync(string ownerRepo, CancellationToken cancellationToken = default) =>

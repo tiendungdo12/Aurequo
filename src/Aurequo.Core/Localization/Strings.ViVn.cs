@@ -233,6 +233,11 @@ internal static class StringsViVn
         ["Filter.Sort"] = "Sắp xếp",
         ["Filter.Group"] = "Nhóm",
         ["Common.SelectAll"] = "Chọn tất cả",
+        ["Common.Select"] = "Chọn",
+        ["Common.UnselectAll"] = "Bỏ chọn",
+        ["Common.SelectedCount"] = "Đã chọn {0}",
+        ["Common.InstallTo"] = "Cài vào…",
+        ["Common.Delete"] = "Xóa",
         ["Common.Installed"] = "Đã cài đặt",
         ["Common.Sync"] = "Đồng bộ",
         ["Common.Locked"] = "Đã khóa",
@@ -565,7 +570,7 @@ internal static class StringsViVn
         // Tray Quick Switcher & Menu & Tooltip
         ["Tray.Subtitle"] = "Chuyển nhanh Agent",
         ["Tray.Tab.Mcp"] = "MCP Servers",
-        ["Tray.Tab.SkillUpdates"] = "Cập nhật Skill",
+        ["Tray.Tab.Skills"] = "Agent Skills",
         ["Tray.SearchMcp"] = "Tìm MCP server…",
         ["Tray.SearchSkills"] = "Tìm skill…",
         ["Tray.ScanningMcp"] = "Đang quét cấu hình MCP…",
@@ -631,6 +636,62 @@ internal static class StringsViVn
         ["Toast.AppUpdate.Title"] = "Đã có Aurequo {0}",
         ["Toast.AppUpdate.StoreBody"] = "Đã có phiên bản mới. Mở Cài đặt hoặc Microsoft Store để cập nhật.",
         ["Toast.AppUpdate.GitHubBody"] = "Đã có bản phát hành mới đã ký chữ ký số trên GitHub Releases.",
-        ["Toast.AppUpdate.Button"] = "Xem cập nhật"
+        ["Toast.AppUpdate.Button"] = "Xem cập nhật",
+
+        // Multi-select & Bulk Actions
+        ["Bulk.ItemsSelectedSummary"] = "Mục đã chọn ({0}): {1}",
+        ["Bulk.ReadOnlySkippedNote"] = "Sẽ bỏ qua {0} mục mặc định / chỉ đọc.",
+        ["Bulk.SelectTargetsPrompt"] = "Agent & workspace đích",
+        ["Bulk.SelectedTargetsCount"] = "Đích đã chọn: {0} / {1}",
+        ["Bulk.NoWritableTargets"] = "Không tìm thấy đích có thể ghi phù hợp cho các mục đã chọn.",
+        ["Bulk.NoChangesTitle"] = "Không có thay đổi nào được áp dụng",
+        ["Bulk.NoChangesBody"] = "Không có mục hợp lệ hoặc đích ghi được nào được cập nhật.",
+        ["Bulk.PartialErrorSuffix"] = " ({0} lỗi: {1})",
+
+        ["Bulk.Mcp.Install.Title"] = "Cài đặt các MCP server đã chọn",
+        ["Bulk.Mcp.Install.Desc"] = "Cài đặt {0} MCP server đã chọn vào các agent chưa có. Cấu hình đã tồn tại trên agent khác sẽ không bị ghi đè.",
+        ["Bulk.Mcp.Install.Confirm"] = "Cài đặt",
+        ["Bulk.Mcp.Install.Busy"] = "Đang cài đặt {0} MCP server trên {1} đích…",
+        ["Bulk.Mcp.Install.DoneTitle"] = "Đã cài đặt các MCP server",
+        ["Bulk.Mcp.Install.DoneBody"] = "Đã cài {0} liên kết server trên {1} đích (bỏ qua {2} liên kết đã có sẵn).",
+
+        ["Bulk.Mcp.Sync.Title"] = "Đồng bộ các MCP server đã chọn",
+        ["Bulk.Mcp.Sync.Desc"] = "Đồng bộ {0} MCP server đã chọn sang các agent được chọn (cập nhật cấu hình hiện có và cài nếu còn thiếu).",
+        ["Bulk.Mcp.Sync.Confirm"] = "Đồng bộ",
+        ["Bulk.Mcp.Sync.Busy"] = "Đang đồng bộ {0} MCP server trên {1} đích…",
+        ["Bulk.Mcp.Sync.DoneTitle"] = "Đã đồng bộ các MCP server",
+        ["Bulk.Mcp.Sync.DoneBody"] = "Đã đồng bộ {0} liên kết server trên {1} đích.",
+
+        ["Bulk.Mcp.Delete.Title"] = "Xóa các MCP server đã chọn",
+        ["Bulk.Mcp.Delete.Desc"] = "Gỡ {0} MCP server đã chọn khỏi các cấu hình agent hoặc workspace được tích. Bản sao lưu .aurequo.bak ban đầu trên đĩa vẫn được giữ lại.",
+        ["Bulk.Mcp.Delete.Confirm"] = "Xóa",
+        ["Bulk.Mcp.Delete.Busy"] = "Đang gỡ {0} MCP server khỏi {1} đích…",
+        ["Bulk.Mcp.Delete.DoneTitle"] = "Đã gỡ các MCP server",
+        ["Bulk.Mcp.Delete.DoneBody"] = "Đã gỡ {0} liên kết server trên {1} đích.",
+
+        ["Bulk.Skills.Install.Title"] = "Cài đặt các Agent Skills đã chọn",
+        ["Bulk.Skills.Install.Desc"] = "Cài đặt {0} skill đã chọn vào các agent chưa có. Bản đã cài đặt sẵn sẽ không bị ghi đè.",
+        ["Bulk.Skills.Install.Confirm"] = "Cài đặt",
+        ["Bulk.Skills.Install.Busy"] = "Đang cài đặt {0} skill vào {1} đích…",
+        ["Bulk.Skills.Install.DoneTitle"] = "Đã cài đặt Agent Skills",
+        ["Bulk.Skills.Install.DoneBody"] = "Đã cài {0} vị trí skill trên {1} agent (bỏ qua {2} vị trí đã có sẵn).",
+
+        ["Bulk.Skills.Sync.Title"] = "Đồng bộ các Agent Skills đã chọn",
+        ["Bulk.Skills.Sync.Desc"] = "Đồng bộ {0} skill đã chọn sang các agent được chọn (ghi đè bản hiện có và cài nếu còn thiếu).",
+        ["Bulk.Skills.Sync.Confirm"] = "Đồng bộ",
+        ["Bulk.Skills.Sync.Busy"] = "Đang đồng bộ {0} skill sang {1} đích…",
+        ["Bulk.Skills.Sync.DoneTitle"] = "Đã đồng bộ Agent Skills",
+        ["Bulk.Skills.Sync.DoneBody"] = "Đã đồng bộ {0} vị trí skill trên {1} agent.",
+
+        ["Bulk.Skills.Delete.Title"] = "Xóa các Agent Skills đã chọn",
+        ["Bulk.Skills.Delete.Desc"] = "Gỡ {0} skill đã chọn khỏi các agent hoặc thư mục workspace được tích. Thao tác này sẽ xóa các thư mục skill đã chọn khỏi ổ đĩa.",
+        ["Bulk.Skills.Delete.Confirm"] = "Xóa",
+        ["Bulk.Skills.Delete.Busy"] = "Đang gỡ {0} skill khỏi {1} đích…",
+        ["Bulk.Skills.Delete.DoneTitle"] = "Đã gỡ Agent Skills",
+        ["Bulk.Skills.Delete.DoneBody"] = "Đã gỡ {0} vị trí skill trên {1} agent.",
+
+        // Tray grouped row details
+        ["Tray.McpToggle.AllAgentsCount"] = "{0} agent",
+        ["Tray.McpRow.DisabledAgentsTooltip"] = "{0} tắt: {1}"
     };
 }

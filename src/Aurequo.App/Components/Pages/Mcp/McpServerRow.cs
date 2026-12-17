@@ -30,7 +30,10 @@ public sealed record McpServerRowProps(
     string? UpdateBadgeLabel = null,
     BadgeTone UpdateBadgeTone = BadgeTone.Neutral,
     string? Language = null,
-    string? UpdateBadgeToolTip = null);
+    string? UpdateBadgeToolTip = null,
+    bool IsSelectMode = false,
+    bool IsChecked = false,
+    Action<bool>? OnCheckedChanged = null);
 
 /// <summary>
 /// Renders a seamless native WinUI 3 Fluent table row matching the sticky table header
@@ -129,46 +132,17 @@ public static class McpServerRow
                 ColumnSpacing = 8
             }).HAlign(HorizontalAlignment.Stretch);
 
-        Element decorated = Grid([GridSize.Star()], [GridSize.Auto],
-            rowBody.Margin(10, 0, 0, 0).Grid(0, 0),
-            props.IsSelected
-                ? Border(Empty())
-                    .Width(3)
-                    .Height(20)
-                    .CornerRadius(2)
-                    .Background(Theme.Accent)
-                    .HAlign(HorizontalAlignment.Left)
-                    .VAlign(VerticalAlignment.Center)
-                    .IsHitTestVisible(false)
-                    .Grid(0, 0)
-                : null);
-
-        Element selectButton = Button(decorated, props.OnSelect)
-            .SubtleButton()
-            .Padding(6, 9, 12, 9)
-            .CornerRadius(0)
-            .BorderThickness(0)
-            .AutomationId(props.AutomationId)
-            .AutomationName($"Select {props.DisplayName}")
-            .HorizontalContentAlignment(HorizontalAlignment.Stretch)
-            .HAlign(HorizontalAlignment.Stretch)
-            .SelectOnRightClick(props.OnSelect);
-
-        var contextItems = BuildContextMenuItems(props);
-        if (contextItems.Length > 0)
-        {
-            selectButton = selectButton.WithContextFlyout(MenuItems(contextItems));
-        }
-
-        return Border(selectButton)
-            .Background(props.IsSelected
-                ? Theme.Ref("SubtleFillColorSecondaryBrush")
-                : Theme.Ref("SystemControlTransparentBrush"))
-            .BorderBrush(Theme.DividerStroke)
-            .BorderThickness(0, 0, 0, 1)
-            .CornerRadius(0)
-            .HAlign(HorizontalAlignment.Stretch)
-            .AutomationId($"{props.AutomationId}_Container");
+        return BulkSelectionBar.WrapTableRow(
+            rowBody,
+            props.AutomationId,
+            props.DisplayName,
+            props.IsSelected,
+            props.IsSelectMode,
+            props.IsChecked,
+            props.OnSelect,
+            props.OnCheckedChanged,
+            BuildContextMenuItems(props),
+            buttonAutomationName: $"Select {props.DisplayName}");
     }
 
     private static Element BuildAgentsCell(

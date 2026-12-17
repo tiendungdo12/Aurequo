@@ -233,6 +233,11 @@ internal static class StringsEnUs
         ["Filter.Sort"] = "Sort",
         ["Filter.Group"] = "Group",
         ["Common.SelectAll"] = "Select all",
+        ["Common.Select"] = "Select",
+        ["Common.UnselectAll"] = "Clear selection",
+        ["Common.SelectedCount"] = "{0} selected",
+        ["Common.InstallTo"] = "Install to…",
+        ["Common.Delete"] = "Delete",
         ["Common.Installed"] = "Installed",
         ["Common.Sync"] = "Sync",
         ["Common.Locked"] = "Locked",
@@ -565,7 +570,7 @@ internal static class StringsEnUs
         // Tray Quick Switcher & Menu & Tooltip
         ["Tray.Subtitle"] = "Agent Quick Switcher",
         ["Tray.Tab.Mcp"] = "MCP Servers",
-        ["Tray.Tab.SkillUpdates"] = "Skill Updates",
+        ["Tray.Tab.Skills"] = "Agent Skills",
         ["Tray.SearchMcp"] = "Search MCP servers…",
         ["Tray.SearchSkills"] = "Search skills…",
         ["Tray.ScanningMcp"] = "Scanning MCP configurations…",
@@ -631,6 +636,62 @@ internal static class StringsEnUs
         ["Toast.AppUpdate.Title"] = "Aurequo {0} is available",
         ["Toast.AppUpdate.StoreBody"] = "A newer release is out. Open Settings or Microsoft Store to update.",
         ["Toast.AppUpdate.GitHubBody"] = "A newer signed release is available on GitHub Releases.",
-        ["Toast.AppUpdate.Button"] = "View update"
+        ["Toast.AppUpdate.Button"] = "View update",
+
+        // Multi-select & Bulk Actions
+        ["Bulk.ItemsSelectedSummary"] = "Selected items ({0}): {1}",
+        ["Bulk.ReadOnlySkippedNote"] = "{0} built-in / read-only item(s) will be skipped.",
+        ["Bulk.SelectTargetsPrompt"] = "Target agents & workspaces",
+        ["Bulk.SelectedTargetsCount"] = "Targets selected: {0} of {1}",
+        ["Bulk.NoWritableTargets"] = "No eligible writable targets found for the selected items.",
+        ["Bulk.NoChangesTitle"] = "No changes applied",
+        ["Bulk.NoChangesBody"] = "No eligible items or writable targets were updated.",
+        ["Bulk.PartialErrorSuffix"] = " ({0} error(s): {1})",
+
+        ["Bulk.Mcp.Install.Title"] = "Install selected MCP servers",
+        ["Bulk.Mcp.Install.Desc"] = "Install {0} selected MCP server(s) to target agents where they are not yet added. Existing configurations will not be overwritten.",
+        ["Bulk.Mcp.Install.Confirm"] = "Install",
+        ["Bulk.Mcp.Install.Busy"] = "Installing {0} MCP server(s) across {1} target(s)…",
+        ["Bulk.Mcp.Install.DoneTitle"] = "MCP servers installed",
+        ["Bulk.Mcp.Install.DoneBody"] = "Installed {0} server binding(s) across {1} target(s) ({2} already present skipped).",
+
+        ["Bulk.Mcp.Sync.Title"] = "Sync selected MCP servers",
+        ["Bulk.Mcp.Sync.Desc"] = "Sync {0} selected MCP server(s) to the chosen target agents (updates existing definitions and installs where missing).",
+        ["Bulk.Mcp.Sync.Confirm"] = "Sync",
+        ["Bulk.Mcp.Sync.Busy"] = "Syncing {0} MCP server(s) across {1} target(s)…",
+        ["Bulk.Mcp.Sync.DoneTitle"] = "MCP servers synced",
+        ["Bulk.Mcp.Sync.DoneBody"] = "Synced {0} server binding(s) across {1} target(s).",
+
+        ["Bulk.Mcp.Delete.Title"] = "Delete selected MCP servers",
+        ["Bulk.Mcp.Delete.Desc"] = "Remove {0} selected MCP server(s) from the checked agent or workspace configurations. Initial .aurequo.bak backups on disk are preserved.",
+        ["Bulk.Mcp.Delete.Confirm"] = "Delete",
+        ["Bulk.Mcp.Delete.Busy"] = "Removing {0} MCP server(s) from {1} target(s)…",
+        ["Bulk.Mcp.Delete.DoneTitle"] = "MCP servers removed",
+        ["Bulk.Mcp.Delete.DoneBody"] = "Removed {0} server binding(s) across {1} target(s).",
+
+        ["Bulk.Skills.Install.Title"] = "Install selected Agent Skills",
+        ["Bulk.Skills.Install.Desc"] = "Install {0} selected skill(s) to target agents where they are not yet installed. Existing copies will not be overwritten.",
+        ["Bulk.Skills.Install.Confirm"] = "Install",
+        ["Bulk.Skills.Install.Busy"] = "Installing {0} skill(s) to {1} target(s)…",
+        ["Bulk.Skills.Install.DoneTitle"] = "Agent Skills installed",
+        ["Bulk.Skills.Install.DoneBody"] = "Installed {0} skill target(s) across {1} agent(s) ({2} already present skipped).",
+
+        ["Bulk.Skills.Sync.Title"] = "Sync selected Agent Skills",
+        ["Bulk.Skills.Sync.Desc"] = "Sync {0} selected skill(s) to the chosen target agents (overwrites existing copies and installs where missing).",
+        ["Bulk.Skills.Sync.Confirm"] = "Sync",
+        ["Bulk.Skills.Sync.Busy"] = "Syncing {0} skill(s) to {1} target(s)…",
+        ["Bulk.Skills.Sync.DoneTitle"] = "Agent Skills synced",
+        ["Bulk.Skills.Sync.DoneBody"] = "Synced {0} skill target(s) across {1} agent(s).",
+
+        ["Bulk.Skills.Delete.Title"] = "Delete selected Agent Skills",
+        ["Bulk.Skills.Delete.Desc"] = "Uninstall {0} selected skill(s) from the checked agents or workspace folders. This deletes the selected skill folders from disk.",
+        ["Bulk.Skills.Delete.Confirm"] = "Delete",
+        ["Bulk.Skills.Delete.Busy"] = "Removing {0} skill(s) from {1} target(s)…",
+        ["Bulk.Skills.Delete.DoneTitle"] = "Agent Skills removed",
+        ["Bulk.Skills.Delete.DoneBody"] = "Removed {0} skill target(s) across {1} agent(s).",
+
+        // Tray grouped row details
+        ["Tray.McpToggle.AllAgentsCount"] = "{0} agents",
+        ["Tray.McpRow.DisabledAgentsTooltip"] = "{0} off: {1}"
     };
 }

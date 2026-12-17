@@ -905,6 +905,136 @@ public sealed class McpPageUiTests
         }
     }
 
+    [UITestMethod]
+    public async Task McpPage_MultiSelect_BulkInstall_BulkSync_AndBulkDelete()
+    {
+        using var fixture = new McpTestFixture();
+        fixture.WriteAntigravityConfig(
+            """
+            {
+              "mcpServers": {
+                "context7": {
+                  "command": "npx",
+                  "args": ["-y", "@upstash/context7-mcp"]
+                },
+                "docs-http": {
+                  "serverUrl": "https://mcp.example.test/v2"
+                }
+              }
+            }
+            """);
+        fixture.WriteCodexConfig(
+            """
+            model = "gpt-5"
+
+            [mcp_servers."docs-http"]
+            url = "https://mcp.example.test/v1"
+            enabled = true
+            """);
+        fixture.WriteAntigravityPluginConfig(
+            "demo-plugin",
+            """
+            {
+              "mcpServers": {
+                "plugin-readonly": {
+                  "command": "node",
+                  "args": ["plugin.js"]
+                }
+              }
+            }
+            """);
+
+        using var scope = new IsolatedStoreScope(configureSettings: s => s with { ShowBuiltInMcps = true });
+
+        try
+        {
+            await MountAsync(fixture.CreatePage(scope.Store), settleMs: 360);
+            await ResetMcpPageFiltersAsync();
+
+            // 1. Enter Select mode -> Select all -> Cancel -> Re-enter Select mode
+            await EnterMcpSelectModeAsync();
+            Assert.IsNotNull(TryFindByAutomationId<Button>("Mcp_SelectAll"));
+            Assert.IsFalse(FindByAutomationId<Button>("Mcp_BulkInstall").IsEnabled);
+            Assert.IsFalse(FindByAutomationId<Button>("Mcp_BulkSync").IsEnabled);
+            Assert.IsFalse(FindByAutomationId<Button>("Mcp_BulkDelete").IsEnabled);
+
+            await InvokeAsync(FindByAutomationId<Button>("Mcp_SelectAll"), 160);
+            Assert.IsTrue(FindByAutomationId<Button>("Mcp_BulkInstall").IsEnabled);
+
+            await InvokeAsync(FindByAutomationId<Button>("Mcp_CancelSelect"), 160);
+            Assert.IsNotNull(TryFindByAutomationId<Button>("Mcp_SelectMode"));
+
+            // 2. Select context7 + docs-http + plugin-readonly -> Install to Codex (only context7 installed; docs-http NOT overwritten)
+            await EnterMcpSelectModeAsync();
+            await InvokeAsync(FindByAutomationId<Button>("Mcp_SelectAll"), 160);
+            await InvokeAsync(FindByAutomationId<Button>("Mcp_BulkInstall"), 220);
+
+            var installDialog = await WaitForElementAsync<ContentDialog>("Mcp_BulkDialog", includePopups: true);
+            await SetCheckBoxAsync(FindByAutomationId<CheckBox>("Mcp_BulkTarget_global_codex", includePopups: true), true, 140);
+            await InvokeAsync(FindByAutomationId<Button>("Mcp_BulkConfirmButton", includePopups: true), 340);
+
+            string codexAfterInstall = File.ReadAllText(fixture.CodexConfigPath);
+            Assert.IsTrue(codexAfterInstall.Contains("context7", StringComparison.Ordinal), "Bulk Install to… must add missing context7 to Codex.");
+            Assert.IsTrue(codexAfterInstall.Contains("https://mcp.example.test/v1", StringComparison.Ordinal), "Bulk Install to… must NOT overwrite existing docs-http on Codex.");
+            Assert.IsFalse(codexAfterInstall.Contains("plugin-readonly", StringComparison.Ordinal), "Built-in read-only MCP must be skipped by bulk Install to….");
+
+            // 3. Select docs-http -> Bulk Sync to Codex (overwrites /v1 with /v2)
+            await EnterMcpSelectModeAsync();
+            await SetCheckBoxAsync(await WaitForElementAsync<CheckBox>("Mcp_ServerRow_docs-http_Check"), true, 140);
+            await InvokeAsync(FindByAutomationId<Button>("Mcp_BulkSync"), 220);
+
+            await WaitForElementAsync<ContentDialog>("Mcp_BulkDialog", includePopups: true);
+            await SetCheckBoxAsync(FindByAutomationId<CheckBox>("Mcp_BulkTarget_global_codex", includePopups: true), true, 140);
+            await InvokeAsync(FindByAutomationId<Button>("Mcp_BulkConfirmButton", includePopups: true), 340);
+
+            string codexAfterSync = File.ReadAllText(fixture.CodexConfigPath);
+            Assert.IsTrue(codexAfterSync.Contains("https://mcp.example.test/v2", StringComparison.Ordinal), "Bulk Sync must overwrite docs-http on Codex with primary /v2 definition.");
+
+            // 4. Select context7 + docs-http -> Bulk Delete (targets pre-checked; uncheck Antigravity so only Codex is removed)
+            await EnterMcpSelectModeAsync();
+            await SetCheckBoxAsync(await WaitForElementAsync<CheckBox>("Mcp_ServerRow_context7_Check"), true, 140);
+            await SetCheckBoxAsync(await WaitForElementAsync<CheckBox>("Mcp_ServerRow_docs-http_Check"), true, 140);
+            await InvokeAsync(FindByAutomationId<Button>("Mcp_BulkDelete"), 220);
+
+            await WaitForElementAsync<ContentDialog>("Mcp_BulkDialog", includePopups: true);
+            var agDeleteBox = FindByAutomationId<CheckBox>("Mcp_BulkTarget_global_antigravity", includePopups: true);
+            var codexDeleteBox = FindByAutomationId<CheckBox>("Mcp_BulkTarget_global_codex", includePopups: true);
+            Assert.AreEqual(true, agDeleteBox.IsChecked, "Bulk Delete must pre-check installed writable targets.");
+            Assert.AreEqual(true, codexDeleteBox.IsChecked, "Bulk Delete must pre-check installed writable targets.");
+            await SetCheckBoxAsync(agDeleteBox, false, 140);
+            await InvokeAsync(FindByAutomationId<Button>("Mcp_BulkConfirmButton", includePopups: true), 340);
+
+            string codexAfterDelete = File.ReadAllText(fixture.CodexConfigPath);
+            string agAfterDelete = File.ReadAllText(fixture.AntigravityConfigPath);
+            Assert.IsFalse(codexAfterDelete.Contains("context7", StringComparison.Ordinal));
+            Assert.IsFalse(codexAfterDelete.Contains("docs-http", StringComparison.Ordinal));
+            Assert.IsTrue(agAfterDelete.Contains("context7", StringComparison.Ordinal), "Unchecked Antigravity target must be preserved.");
+            Assert.IsTrue(agAfterDelete.Contains("docs-http", StringComparison.Ordinal), "Unchecked Antigravity target must be preserved.");
+        }
+        finally
+        {
+            await DismissAllOpenDialogsAsync();
+        }
+
+        static async Task EnterMcpSelectModeAsync()
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            while (DateTime.UtcNow < deadline)
+            {
+                if (TryFindByAutomationId<Button>("Mcp_SelectMode") is { IsEnabled: true } btn)
+                {
+                    await InvokeAsync(btn, 180);
+                    if (TryFindByAutomationId<Button>("Mcp_SelectAll") is not null)
+                    {
+                        return;
+                    }
+                }
+                await WaitForUiAsync(80);
+            }
+            Assert.Fail("Timed out waiting for Mcp_SelectMode to become enabled and enter select mode.");
+        }
+    }
+
     private sealed class StubMcpUpdateService(Func<McpInventoryItem, McpUpdateCheckResult> selector) : IMcpUpdateService
     {
         private readonly McpUpdateService _inner = new(enableNetwork: false);

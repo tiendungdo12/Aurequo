@@ -11,7 +11,7 @@ namespace Aurequo.App.Shell;
 /// </summary>
 public static class IconGenerator
 {
-    private const string IconVersionMarker = "aurequo-fluent-v8";
+    internal const string IconVersionMarker = "aurequo-fluent-v8";
     internal static readonly int[] IconSizes = [16, 20, 24, 32, 48, 64, 128, 256];
 
     public static void EnsureIconFile(string filePath)

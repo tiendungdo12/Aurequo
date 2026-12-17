@@ -229,7 +229,7 @@ internal static class Program
             string? icoDir = Path.GetDirectoryName(targetIco);
             if (!string.IsNullOrEmpty(icoDir)) Directory.CreateDirectory(icoDir);
             File.WriteAllBytes(targetIco, IconGenerator.BuildMultiResolutionIconBytes());
-            File.WriteAllText(targetIco + ".ver", "aurequo-fluent-v6");
+            File.WriteAllText(targetIco + ".ver", IconGenerator.IconVersionMarker);
             if (args.Length >= 3)
             {
                 string targetPng = args[2];
@@ -455,6 +455,9 @@ internal static class Program
                 ReactorApp.Run(startupContext =>
                 {
                     Aurequo.App.Styling.AurequoTokens.InitializeResources();
+                    SystemTheme.Refresh();
+                    var bootSettings = store.GetSnapshot().Settings;
+                    AccentColorService.Apply(bootSettings, SystemTheme.ResolveTheme(bootSettings));
                     ReactorWindow? mainWindow = null;
                     TrayPopupWindowManager? popupManager = null;
                     SystemTrayController? trayController = null;

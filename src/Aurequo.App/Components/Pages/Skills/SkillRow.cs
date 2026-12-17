@@ -25,7 +25,10 @@ public sealed record SkillRowProps(
     Action? OnRemove = null,
     bool CanRemove = false,
     bool IsBusy = false,
-    string? Language = null);
+    string? Language = null,
+    bool IsSelectMode = false,
+    bool IsChecked = false,
+    Action<bool>? OnCheckedChanged = null);
 
 /// <summary>
 /// Renders a seamless native WinUI 3 Fluent table row matching the sticky table header
@@ -34,8 +37,8 @@ public sealed record SkillRowProps(
 /// </summary>
 public static class SkillRow
 {
-    public const double SourceColumnWidth = 148;
-    public const double AgentsColumnWidth = 132;
+    public const double SourceColumnWidth = 140;
+    public const double AgentsColumnWidth = 148;
 
     /// <summary>Creates a virtual-list-friendly skill table row with aligned columns and context menu.</summary>
     public static Element Render(SkillRowProps props)
@@ -118,46 +121,17 @@ public static class SkillRow
                 ColumnSpacing = 8
             }).HAlign(HorizontalAlignment.Stretch);
 
-        Element decorated = Grid([GridSize.Star()], [GridSize.Auto],
-            rowBody.Margin(10, 0, 0, 0).Grid(0, 0),
-            props.IsSelected
-                ? Border(Empty())
-                    .Width(3)
-                    .Height(20)
-                    .CornerRadius(2)
-                    .Background(Theme.Accent)
-                    .HAlign(HorizontalAlignment.Left)
-                    .VAlign(VerticalAlignment.Center)
-                    .IsHitTestVisible(false)
-                    .Grid(0, 0)
-                : null);
-
-        Element selectButton = Button(decorated, props.OnSelect)
-            .SubtleButton()
-            .Padding(6, 9, 12, 9)
-            .CornerRadius(0)
-            .BorderThickness(0)
-            .AutomationId(props.AutomationId)
-            .AutomationName(skill.Name)
-            .HorizontalContentAlignment(HorizontalAlignment.Stretch)
-            .HAlign(HorizontalAlignment.Stretch)
-            .SelectOnRightClick(props.OnSelect);
-
-        var contextItems = BuildContextMenuItems(props);
-        if (contextItems.Count > 0)
-        {
-            selectButton = selectButton.WithContextFlyout(MenuItems(contextItems.ToArray()));
-        }
-
-        return Border(selectButton)
-            .Background(props.IsSelected
-                ? Theme.Ref("SubtleFillColorSecondaryBrush")
-                : Theme.Ref("SystemControlTransparentBrush"))
-            .BorderBrush(Theme.DividerStroke)
-            .BorderThickness(0, 0, 0, 1)
-            .CornerRadius(0)
-            .HAlign(HorizontalAlignment.Stretch)
-            .AutomationId($"{props.AutomationId}_Container");
+        return BulkSelectionBar.WrapTableRow(
+            rowBody,
+            props.AutomationId,
+            skill.Name,
+            props.IsSelected,
+            props.IsSelectMode,
+            props.IsChecked,
+            props.OnSelect,
+            props.OnCheckedChanged,
+            BuildContextMenuItems(props),
+            buttonAutomationName: skill.Name);
     }
 
     public static string FormatSourceLabel(SkillItem skill, string? language)

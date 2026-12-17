@@ -235,6 +235,9 @@ public class SettingsPage : Component
             return () => mounted = false;
         }, []);
 
+        bool osIsDark = UseExternalStore(SystemTheme.Subscribe, static () => SystemTheme.IsDark);
+        ElementTheme resolvedTheme = SystemTheme.ResolveTheme(settings.Theme, osIsDark);
+
         string[] languageLabels =
         [
             L("Settings.Language.FollowSystem"),
@@ -306,13 +309,20 @@ public class SettingsPage : Component
             .AutomationId(id)
             .HAlign(HorizontalAlignment.Stretch);
 
-        static ComboBoxElement WithThemeComboResources(ComboBoxElement combo) =>
-            combo.Resources(r => r
-                .Set("ComboBoxBackground", Theme.Ref("ComboBoxBackground"))
-                .Set("ComboBoxBackgroundPointerOver", Theme.Ref("ComboBoxBackgroundPointerOver"))
-                .Set("ComboBoxBackgroundPressed", Theme.Ref("ComboBoxBackgroundPressed"))
-                .Set("ComboBoxBorderBrush", Theme.Ref("ComboBoxBorderBrush"))
-                .Set("ComboBoxDropDownBackground", Theme.Ref("ComboBoxDropDownBackground")));
+        ComboBoxElement WithThemeComboResources(ComboBoxElement combo)
+        {
+            var bg = AccentColorService.ResolveControlColor("ComboBoxBackground", settings, resolvedTheme);
+            var bgHover = AccentColorService.ResolveControlColor("ComboBoxBackgroundPointerOver", settings, resolvedTheme);
+            var bgPressed = AccentColorService.ResolveControlColor("ComboBoxBackgroundPressed", settings, resolvedTheme);
+            var border = AccentColorService.ResolveControlColor("ComboBoxBorderBrush", settings, resolvedTheme);
+            var dropDown = AccentColorService.ResolveControlColor("ComboBoxDropDownBackground", settings, resolvedTheme);
+            return combo.Resources(r => r
+                .Set("ComboBoxBackground", new SolidColorBrush(bg))
+                .Set("ComboBoxBackgroundPointerOver", new SolidColorBrush(bgHover))
+                .Set("ComboBoxBackgroundPressed", new SolidColorBrush(bgPressed))
+                .Set("ComboBoxBorderBrush", new SolidColorBrush(border))
+                .Set("ComboBoxDropDownBackground", new SolidColorBrush(dropDown)));
+        }
 
         Element Row(string title, string description, string icon, Element control, string id) =>
             SettingsCard(

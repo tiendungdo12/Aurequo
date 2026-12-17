@@ -339,6 +339,34 @@ public static class AccentColorService
         }
     }
 
+    /// <summary>
+    /// Resolves the exact theme-aware Fluent/seasonal control color for <paramref name="key"/>
+    /// against an explicit <paramref name="resolvedTheme"/> (never falling back to OS Light when App is Dark).
+    /// </summary>
+    public static Color ResolveControlColor(string key, AppSettings? settings, ElementTheme resolvedTheme)
+    {
+        bool isDark = resolvedTheme == ElementTheme.Dark;
+        SeasonalThemeKind seasonal = settings is not null
+            ? SeasonalThemeResolver.Resolve(settings.SeasonalTheme)
+            : SeasonalThemeKind.None;
+        SeasonalVisualSpec? spec = SeasonalThemePalette.GetSpec(seasonal);
+
+        if (spec is not null)
+        {
+            return key switch
+            {
+                "ComboBoxBackground" or "ControlFillColorDefaultBrush" => isDark ? spec.ControlFillDark : spec.ControlFillLight,
+                "ComboBoxBackgroundPointerOver" or "ControlFillColorSecondaryBrush" => isDark ? spec.ControlFillSecondaryDark : spec.ControlFillSecondaryLight,
+                "ComboBoxBackgroundPressed" or "ControlFillColorTertiaryBrush" => isDark ? spec.ControlFillTertiaryDark : spec.ControlFillTertiaryLight,
+                "ComboBoxBorderBrush" or "ControlStrokeColorDefaultBrush" => isDark ? spec.ControlStrokeDark : spec.ControlStrokeLight,
+                "ComboBoxDropDownBackground" or "FlyoutPresenterBackground" => isDark ? spec.FlyoutSurfaceDark : spec.FlyoutSurfaceLight,
+                _ => GetBaselineColor(key, isDark)
+            };
+        }
+
+        return GetBaselineColor(key, isDark);
+    }
+
     private static Color GetBaselineColor(string key, bool isDark)
     {
         Dictionary<string, Color> map = isDark ? s_baselineDark : s_baselineLight;

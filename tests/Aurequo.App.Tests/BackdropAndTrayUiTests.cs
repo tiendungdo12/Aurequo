@@ -478,26 +478,26 @@ public sealed class BackdropAndTrayUiTests
         Assert.IsNotNull(mcpCheckUpdates);
 
         // Built-ins hidden when ShowBuiltInMcps == false
-        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Tray_McpReadOnly_global:codex_node-repl"));
-        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Tray_McpRow_global:codex_node-repl"));
-        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Tray_McpReadOnly_readonly:antigravity-plugin:demo-plugin_plugin-helper"));
+        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Tray_McpReadOnly_node-repl"));
+        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Tray_McpRow_node-repl"));
+        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Tray_McpReadOnly_plugin-helper"));
 
         // 2. Filter to Antigravity via dropdown -> only Antigravity server visible
         int agIdx = mcpAgentFilter.Items
             .Select((item, idx) => (Label: item?.ToString() ?? string.Empty, Index: idx))
             .First(x => x.Label.Contains("Antigravity", StringComparison.OrdinalIgnoreCase)).Index;
         await SelectComboAsync(mcpAgentFilter, agIdx, 220);
-        Assert.IsNotNull(TryFindByAutomationId<FrameworkElement>("Tray_McpRow_global:antigravity_microsoft-learn"));
-        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Tray_McpRow_global:codex_context7"));
+        Assert.IsNotNull(TryFindByAutomationId<FrameworkElement>("Tray_McpRow_microsoft-learn"));
+        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Tray_McpRow_context7"));
 
         // 3. Toggle Antigravity MCP OFF -> stashes into temp stash & removes from live temp config
-        var agToggle = FindByAutomationId<ToggleSwitch>("Tray_McpToggle_global:antigravity_microsoft-learn");
+        var agToggle = FindByAutomationId<ToggleSwitch>("Tray_McpToggle_microsoft-learn");
         Assert.IsTrue(agToggle.IsOn);
-        var agRowIcon = await WaitForElementAsync<FrameworkElement>("Tray_McpAgentIcon_global:antigravity_microsoft-learn");
+        var agRowIcon = await WaitForElementAsync<FrameworkElement>("Tray_McpAgentIcon_microsoft-learn");
         Assert.IsTrue(Tree(agRowIcon).OfType<Image>().Any(), "Tray MCP row must display an agent brand icon.");
 
         await ToggleAsync(agToggle, false, 350);
-        Assert.IsFalse(FindByAutomationId<ToggleSwitch>("Tray_McpToggle_global:antigravity_microsoft-learn").IsOn);
+        Assert.IsFalse(FindByAutomationId<ToggleSwitch>("Tray_McpToggle_microsoft-learn").IsOn);
         CollectionAssert.Contains(Texts(), "Disabled (Stashed)");
 
         string liveAfterDisable = File.ReadAllText(mcpFixture.AntigravityConfigPath);
@@ -506,8 +506,8 @@ public sealed class BackdropAndTrayUiTests
         Assert.IsTrue(File.ReadAllText(mcpFixture.StashPath).Contains("microsoft-learn", StringComparison.Ordinal));
 
         // 4. Toggle Antigravity MCP ON -> restores verbatim to live temp config
-        await ToggleAsync(FindByAutomationId<ToggleSwitch>("Tray_McpToggle_global:antigravity_microsoft-learn"), true, 350);
-        Assert.IsTrue(FindByAutomationId<ToggleSwitch>("Tray_McpToggle_global:antigravity_microsoft-learn").IsOn);
+        await ToggleAsync(FindByAutomationId<ToggleSwitch>("Tray_McpToggle_microsoft-learn"), true, 350);
+        Assert.IsTrue(FindByAutomationId<ToggleSwitch>("Tray_McpToggle_microsoft-learn").IsOn);
         string liveAfterEnable = File.ReadAllText(mcpFixture.AntigravityConfigPath);
         Assert.IsTrue(liveAfterEnable.Contains("microsoft-learn", StringComparison.Ordinal));
         Assert.IsTrue(liveAfterEnable.Contains("https://learn.microsoft.com/api/mcp", StringComparison.Ordinal));
@@ -517,10 +517,10 @@ public sealed class BackdropAndTrayUiTests
         scope.Store.UpdateSettings(s => s with { ShowBuiltInMcps = true });
         await WaitForUiAsync(400);
 
-        Assert.IsNotNull(await WaitForElementAsync<FrameworkElement>("Tray_McpReadOnly_global:codex_node-repl"));
-        Assert.IsNull(TryFindByAutomationId<ToggleSwitch>("Tray_McpToggle_global:codex_node-repl"));
-        Assert.IsNotNull(await WaitForElementAsync<FrameworkElement>("Tray_McpReadOnly_readonly:antigravity-plugin:demo-plugin_plugin-helper"));
-        Assert.IsNull(TryFindByAutomationId<ToggleSwitch>("Tray_McpToggle_readonly:antigravity-plugin:demo-plugin_plugin-helper"));
+        Assert.IsNotNull(await WaitForElementAsync<FrameworkElement>("Tray_McpReadOnly_node-repl"));
+        Assert.IsNull(TryFindByAutomationId<ToggleSwitch>("Tray_McpToggle_node-repl"));
+        Assert.IsNotNull(await WaitForElementAsync<FrameworkElement>("Tray_McpReadOnly_plugin-helper"));
+        Assert.IsNull(TryFindByAutomationId<ToggleSwitch>("Tray_McpToggle_plugin-helper"));
 
         // 6. Conditional Skill Updates Banner
         Assert.IsNull(TryFindByAutomationId<Button>("Tray_SkillUpdatesBanner"));
@@ -800,10 +800,10 @@ public sealed class BackdropAndTrayUiTests
             .Select((item, idx) => (Label: item?.ToString() ?? string.Empty, Index: idx))
             .First(x => x.Label.Contains("Codex", StringComparison.OrdinalIgnoreCase)).Index;
         await SelectComboAsync(mcpFilter, codexIdx, 220);
-        Assert.IsNotNull(TryFindByAutomationId<FrameworkElement>("Tray_McpRow_global:codex_context7"));
-        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Tray_McpRow_global:antigravity_microsoft-learn"));
+        Assert.IsNotNull(TryFindByAutomationId<FrameworkElement>("Tray_McpRow_context7"));
+        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Tray_McpRow_microsoft-learn"));
 
-        var openMcpBtn = await WaitForElementAsync<Button>("Tray_McpOpen_global:codex_context7");
+        var openMcpBtn = await WaitForElementAsync<Button>("Tray_McpOpen_context7");
         await InvokeAsync(openMcpBtn, 160);
         Assert.AreEqual(1, openMcpCount);
         Assert.AreEqual("context7", openedMcpServerId);
@@ -812,13 +812,17 @@ public sealed class BackdropAndTrayUiTests
         await SelectComboAsync(mcpFilter, 0, 180);
         var searchBox = FindByAutomationId<AutoSuggestBox>("Tray_SearchInput");
         await SetAutoSuggestTextAsync(searchBox, "context7", submit: true, settleMs: 220);
-        Assert.IsNotNull(TryFindByAutomationId<FrameworkElement>("Tray_McpRow_global:codex_context7"));
-        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Tray_McpRow_global:antigravity_microsoft-learn"));
+        Assert.IsNotNull(TryFindByAutomationId<FrameworkElement>("Tray_McpRow_context7"));
+        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Tray_McpRow_microsoft-learn"));
 
         await SetAutoSuggestTextAsync(searchBox, string.Empty, submit: true, settleMs: 200);
 
-        // 2. Switch to Skill Updates tab -> dropdown agent filter + Check updates + Open in app + 1-click Update
-        await SelectTabAsync(FindByAutomationId<FrameworkElement>("Tray_TabSelector"), 1, 280);
+        // 2. Switch to Agent Skills tab -> dropdown agent filter + Check updates + Open in app + 1-click Update
+        var tabSelector = FindByAutomationId<FrameworkElement>("Tray_TabSelector");
+        var tabTexts = Tree(tabSelector).OfType<TextBlock>().Select(t => t.Text).ToArray();
+        CollectionAssert.Contains(tabTexts, "Agent Skills");
+        CollectionAssert.DoesNotContain(tabTexts, "Skill Updates");
+        await SelectTabAsync(tabSelector, 1, 280);
 
         Assert.IsNotNull(await WaitForElementAsync<ComboBox>("Tray_SkillAgentFilter"));
         Assert.IsNotNull(await WaitForElementAsync<Button>("Tray_SkillsCheckUpdates"));
@@ -867,6 +871,71 @@ public sealed class BackdropAndTrayUiTests
         double bottomGap = menuBounds.Bottom - lastBounds.Bottom;
         Assert.IsTrue(Math.Abs(topGap - bottomGap) <= 2.5,
             $"TrayContextMenu top ({topGap:F1}) and bottom ({bottomGap:F1}) margins must be symmetric.");
+    }
+
+    [UITestMethod]
+    public async Task TrayQuickFlyout_GroupedMcpRows_EliminateDuplicatesAndToggleAllTargets()
+    {
+        using var scope = new IsolatedStoreScope(configureSettings: s => s with { ShowBuiltInMcps = false });
+        using var mcpFixture = new HermeticMcpFixtureScope();
+
+        File.WriteAllText(
+            mcpFixture.AntigravityConfigPath,
+            """
+            {
+              "mcpServers": {
+                "shared-ida": {
+                  "command": "uvx",
+                  "args": ["idamcp-hub", "stdio"]
+                }
+              }
+            }
+            """,
+            new UTF8Encoding(false));
+
+        File.WriteAllText(
+            mcpFixture.CodexConfigPath,
+            """
+            model = "o3"
+
+            [mcp_servers."shared-ida"]
+            command = "uvx"
+            args = ["idamcp-hub", "stdio"]
+            enabled = true
+            """,
+            new UTF8Encoding(false));
+
+        await MountAsync(new TrayQuickFlyoutComponent(
+            scope.Store,
+            onOpenMain: () => { },
+            onOpenSettings: () => { },
+            onExit: () => { },
+            scanner: mcpFixture.Scanner,
+            sync: mcpFixture.Sync), settleMs: 360);
+
+        var mcpList = await WaitForElementAsync<FrameworkElement>("Tray_McpList");
+        var sharedRows = Tree(mcpList).OfType<FrameworkElement>()
+            .Where(el => AutomationProperties.GetAutomationId(el) == "Tray_McpRow_shared-ida")
+            .ToArray();
+        Assert.AreEqual(1, sharedRows.Length, "Grouped MCP server across Antigravity and Codex must render exactly once in Tray Widget.");
+
+        var agentsStrip = await WaitForElementAsync<FrameworkElement>("Tray_McpAgents_shared-ida");
+        Assert.IsTrue(Tree(agentsStrip).OfType<Image>().Count() >= 2, "Grouped Tray MCP row must render mini brand icons for linked agents.");
+
+        var groupedToggle = FindByAutomationId<ToggleSwitch>("Tray_McpToggle_shared-ida");
+        Assert.IsTrue(groupedToggle.IsOn);
+
+        // Toggling OFF in All Agents disables both Antigravity and Codex
+        await ToggleAsync(groupedToggle, false, 400);
+        Assert.IsFalse(FindByAutomationId<ToggleSwitch>("Tray_McpToggle_shared-ida").IsOn);
+        Assert.IsFalse(File.ReadAllText(mcpFixture.AntigravityConfigPath).Contains("shared-ida", StringComparison.Ordinal));
+        Assert.IsTrue(File.ReadAllText(mcpFixture.CodexConfigPath).Contains("enabled = false", StringComparison.Ordinal));
+
+        // Toggling ON restores both Antigravity and Codex
+        await ToggleAsync(FindByAutomationId<ToggleSwitch>("Tray_McpToggle_shared-ida"), true, 400);
+        Assert.IsTrue(FindByAutomationId<ToggleSwitch>("Tray_McpToggle_shared-ida").IsOn);
+        Assert.IsTrue(File.ReadAllText(mcpFixture.AntigravityConfigPath).Contains("shared-ida", StringComparison.Ordinal));
+        Assert.IsTrue(File.ReadAllText(mcpFixture.CodexConfigPath).Contains("enabled = true", StringComparison.Ordinal));
     }
 
     private sealed class StubSkillsScannerService : ISkillsScannerService
@@ -1702,6 +1771,25 @@ public sealed class BackdropAndTrayUiTests
         {
             await WaitForUiAsync(350);
             await widget.Host.WaitForIdleAsync();
+
+            // Pure Dark mode Settings ComboBoxes must resolve Dark background (not Light #B3FFFFFF when OS is Light)
+            foreach (string comboId in new[]
+            {
+                "Setting_Language",
+                "Setting_ThemeMode",
+                "Setting_AccentColor_Mode",
+                "Setting_SeasonalTheme",
+                "Setting_Backdrop",
+                "Setting_WidgetBackdrop"
+            })
+            {
+                var combo = FindByAutomationId<ComboBox>(comboId);
+                Assert.AreEqual(ElementTheme.Dark, combo.ActualTheme, $"{comboId} must resolve ActualTheme=Dark.");
+                var bg = combo.Background as SolidColorBrush;
+                Assert.IsNotNull(bg, $"{comboId}.Background must be a SolidColorBrush.");
+                Assert.IsTrue(bg.Color.A <= 0x40,
+                    $"{comboId} in Dark mode must not use opaque/bright Light fill (#{bg.Color.A:X2}{bg.Color.R:X2}{bg.Color.G:X2}{bg.Color.B:X2}).");
+            }
 
             // Sub-case A: Pure Dark -> Light (Seasonal never turned on)
             await SelectComboAsync(FindByAutomationId<ComboBox>("Setting_ThemeMode"), 0, 380);

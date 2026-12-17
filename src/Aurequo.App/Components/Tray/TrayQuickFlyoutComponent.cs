@@ -20,7 +20,7 @@ namespace Aurequo.App.Components.Tray;
 
 /// <summary>
 /// Pure-Reactor System Tray Agent Quick Switcher flyout widget.
-/// Provides MCP Servers and Skill Updates tabs, search bar, agent filter dropdowns,
+/// Provides grouped MCP Servers and Agent Skills tabs, search bar, agent filter dropdowns,
 /// instant serialized MCP enable/disable toggles, 1-click skill update checks/updates,
 /// conditional skill update banner, custom accent support, and live localization.
 /// </summary>
@@ -37,9 +37,8 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
     private static readonly IReadOnlyDictionary<string, McpUpdateCheckResult> EmptyMcpUpdateMap = new Dictionary<string, McpUpdateCheckResult>(StringComparer.OrdinalIgnoreCase);
 
     private sealed record ToggleMcpRequest(
-        McpTargetInstance Target,
-        string NativeKey,
-        string DisplayName,
+        McpInventoryItem Item,
+        McpTargetInstance[] Targets,
         bool Enabled);
 
     private sealed record UpdateSkillTargetsRequest(
@@ -48,8 +47,13 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
 
     private sealed record QuickMcpRow(
         McpInventoryItem Item,
-        McpTargetInstance Target,
-        McpTargetEntryState State);
+        McpTargetInstance[] MatchedTargets,
+        McpTargetInstance[] WritableTargets,
+        string[] DisabledTargetNames,
+        bool AnyWritableEnabled,
+        int DisabledCount,
+        bool IsReadOnlyOnly,
+        McpTargetEntryState? SingleTargetState);
 
     private sealed record TrayFeedback(bool IsError, Func<string, string> ResolveMessage);
 
@@ -179,12 +183,33 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
                 await operationGate.WaitAsync(ct).ConfigureAwait(false);
                 try
                 {
-                    McpMutationResult mutation = await _sync
-                        .SetEnabledAsync(req.Target, req.NativeKey, req.Enabled, ct)
-                        .ConfigureAwait(false);
+                    McpMutationResult? lastFailure = null;
+                    McpMutationResult? lastSuccess = null;
+                    foreach (McpTargetInstance target in req.Targets)
+                    {
+                        string nativeKey = req.Item.GetNativeKey(target.TargetId);
+                        bool currentlyEnabled = req.Item.GetState(target.TargetId) == McpTargetEntryState.Enabled;
+                        if (currentlyEnabled == req.Enabled && req.Targets.Length > 1)
+                        {
+                            continue;
+                        }
+
+                        McpMutationResult res = await _sync
+                            .SetEnabledAsync(target, nativeKey, req.Enabled, ct)
+                            .ConfigureAwait(false);
+                        if (res.Success)
+                        {
+                            lastSuccess = res;
+                        }
+                        else
+                        {
+                            lastFailure = res;
+                        }
+                    }
+
                     McpScanResult refreshed = await Task.Run(() => _scanner.ScanAsync(settings, ct), ct).ConfigureAwait(false);
                     _store.SetMcpInventory(refreshed);
-                    return mutation;
+                    return lastFailure ?? lastSuccess ?? new McpMutationResult { Success = true };
                 }
                 finally
                 {
@@ -196,11 +221,11 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
                 {
                     setFeedback(res.Success
                         ? null
-                        : new TrayFeedback(true, l => res.Message ?? AppStrings.Format(l, "Tray.Feedback.ToggleCouldNot", req.DisplayName)));
+                        : new TrayFeedback(true, l => res.Message ?? AppStrings.Format(l, "Tray.Feedback.ToggleCouldNot", req.Item.DisplayName)));
                 },
                 OnError: (ex, req) =>
                 {
-                    setFeedback(new TrayFeedback(true, l => AppStrings.Format(l, "Tray.Feedback.ToggleFailed", req.DisplayName, ex.Message)));
+                    setFeedback(new TrayFeedback(true, l => AppStrings.Format(l, "Tray.Feedback.ToggleFailed", req.Item.DisplayName, ex.Message)));
                 }));
 
         var skillsScanResource = UseResource<SkillsScanResult?>(
@@ -465,13 +490,12 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
                     listChildren.Add(BuildMcpRow(
                         capturedRow,
                         lang,
-                        showTargetBadge: effectiveTargetId == "All",
+                        isFilteredToSingleAgent: effectiveTargetId != "All",
                         isBusy: isMcpBusy,
                         updateCheck: rowUpdate,
                         onToggle: nextOn => _ = toggleMutation.RunAsync(new ToggleMcpRequest(
-                            capturedRow.Target,
-                            capturedRow.Item.GetNativeKey(capturedRow.Target.TargetId),
-                            capturedRow.Item.DisplayName,
+                            capturedRow.Item,
+                            capturedRow.WritableTargets,
                             nextOn)),
                         onOpenInApp: () =>
                         {
@@ -648,11 +672,11 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
                             .Grid(0, 2)
                     ).Flex(shrink: 0),
 
-                // 2. Mode Tabs (MCP Servers | Skill Updates) - WinUI native segmented buttons matching platform standard
+                // 2. Mode Tabs (MCP Servers | Agent Skills) - WinUI native segmented buttons matching platform standard
                 SelectorBarHelper.SegmentedButtons(
                     [
                         (AppStrings.Get(lang, "Tray.Tab.Mcp"), null, isSelected => AgentBrandIcon.RenderMcpIcon(13, invertOnAccent: isSelected)),
-                        (AppStrings.Get(lang, "Tray.Tab.SkillUpdates"), FluentIcons.Download, null)
+                        (AppStrings.Get(lang, "Tray.Tab.Skills"), FluentIcons.Tool, null)
                     ],
                     selectedIndex: activeTab,
                     onSelectedIndexChanged: idx =>
@@ -951,9 +975,12 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
             .VAlign(VerticalAlignment.Center);
 
         Element subtitleLine = installedTargetIds.Length > 0
-            ? HStack(6,
-                BuildSkillAgentIconStrip(installedTargetIds, $"Tray_SkillAgents_{safeKey}"),
-                subtitleCaption)
+            ? (Grid([GridSize.Auto, GridSize.Star()], [GridSize.Auto],
+                BuildSkillAgentIconStrip(installedTargetIds, $"Tray_SkillAgents_{safeKey}").Grid(0, 0),
+                subtitleCaption.Grid(0, 1)) with
+            {
+                ColumnSpacing = 6
+            })
             : subtitleCaption;
 
         Element openButton = Button(
@@ -993,17 +1020,9 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
         return Border(
             Grid([GridSize.Star(), GridSize.Auto], [GridSize.Auto],
                 VStack(4,
-                    updateTargets.Length > 0
-                        ? FlexRow([BodyStrong(skill.Name), AurequoTokens.FluentBadge(statusLabel, isAccent: isAccent)]) with
-                        {
-                            Wrap = FlexWrap.Wrap,
-                            ColumnGap = 8,
-                            RowGap = 4,
-                            AlignItems = FlexAlign.Center
-                        }
-                        : BodyStrong(skill.Name)
-                            .MaxLines(1)
-                            .TextTrimming(TextTrimming.CharacterEllipsis),
+                    BodyStrong(skill.Name)
+                        .MaxLines(1)
+                        .TextTrimming(TextTrimming.CharacterEllipsis),
                     subtitleLine
                 )
                 .Margin(0, 0, 8, 0)
@@ -1023,23 +1042,39 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
     private static Element BuildMcpRow(
         QuickMcpRow row,
         string lang,
-        bool showTargetBadge,
+        bool isFilteredToSingleAgent,
         bool isBusy,
         Action<bool> onToggle,
         Action onOpenInApp,
         McpUpdateCheckResult? updateCheck = null)
     {
-        bool isReadOnly = row.State == McpTargetEntryState.ReadOnlyBuiltIn || row.Target.IsReadOnly;
-        bool isEnabled = row.State == McpTargetEntryState.Enabled;
+        bool isReadOnly = row.IsReadOnlyOnly;
+        bool isEnabled = row.AnyWritableEnabled;
+        McpTargetInstance primaryTarget = row.MatchedTargets[0];
 
-        var badges = new List<Element>(3)
+        var badges = new List<Element>(4)
         {
             AurequoTokens.FluentBadge(FormatTransportLabel(row.Item.Transport), isAccent: row.Item.Transport != McpTransportKind.Stdio)
         };
 
-        if (showTargetBadge)
+        if (!isFilteredToSingleAgent)
         {
-            badges.Add(AurequoTokens.FluentBadge(ShortTargetLabel(row.Target)));
+            string[] matchedIds = row.MatchedTargets.Select(t => t.TargetId).ToArray();
+            badges.Add(AgentBrandIcon.RenderStrip(
+                matchedIds,
+                iconSize: 13,
+                maxVisible: 4,
+                automationId: $"Tray_McpAgents_{row.Item.CanonicalId}"));
+        }
+
+        if (row.DisabledCount > 0 && row.MatchedTargets.Length > 1)
+        {
+            Element offBadge = AurequoTokens.FluentBadge(AppStrings.Format(lang, "Mcp.Row.OffCount", row.DisabledCount), BadgeTone.Caution);
+            if (row.DisabledTargetNames.Length > 0)
+            {
+                offBadge = offBadge.ToolTip(AppStrings.Format(lang, "Tray.McpRow.DisabledAgentsTooltip", row.DisabledCount, string.Join(", ", row.DisabledTargetNames)));
+            }
+            badges.Add(offBadge);
         }
 
         if (updateCheck?.Status == McpUpdateStatus.UpdateAvailable)
@@ -1047,15 +1082,36 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
             badges.Add(AurequoTokens.FluentBadge(updateCheck.Summary, BadgeTone.Caution));
         }
 
-        string subtitle = row.State switch
-        {
-            McpTargetEntryState.DisabledStashed => AppStrings.Get(lang, "Tray.DisabledStashed"),
-            McpTargetEntryState.DisabledNative  => AppStrings.Get(lang, "Tray.Disabled"),
-            McpTargetEntryState.ReadOnlyBuiltIn => AppStrings.Get(lang, "Tray.BuiltInReadOnly"),
-            _ => FormatSafeEndpointPreview(row.Item.GetDefinition(row.Target.TargetId))
-        };
+        string subtitle = row.MatchedTargets.Length == 1
+            ? row.SingleTargetState switch
+            {
+                McpTargetEntryState.DisabledStashed => AppStrings.Get(lang, "Tray.DisabledStashed"),
+                McpTargetEntryState.DisabledNative  => AppStrings.Get(lang, "Tray.Disabled"),
+                McpTargetEntryState.ReadOnlyBuiltIn => AppStrings.Get(lang, "Tray.BuiltInReadOnly"),
+                _ => FormatSafeEndpointPreview(row.Item.GetDefinition(primaryTarget.TargetId))
+            }
+            : (isReadOnly
+                ? AppStrings.Get(lang, "Tray.BuiltInReadOnly")
+                : !isEnabled
+                    ? AppStrings.Get(lang, "Tray.Disabled")
+                    : FormatSafeEndpointPreview(row.Item.PrimaryDefinition));
 
-        string rowKey = $"{row.Target.TargetId}_{row.Item.CanonicalId}";
+        string rowKey = row.Item.CanonicalId;
+
+        Element leadingIcon = isFilteredToSingleAgent
+            ? AgentBrandIcon.Render(primaryTarget.TargetId, boxSize: 28, iconSize: 15)
+                .ToolTip(primaryTarget.DisplayName)
+                .AutomationId($"Tray_McpAgentIcon_{rowKey}")
+            : Border(FluentGlyph(row.Item.Transport == McpTransportKind.Stdio ? FluentIcons.Terminal : FluentIcons.Globe, 13, Theme.SecondaryText)
+                    .HAlign(HorizontalAlignment.Center)
+                    .VAlign(VerticalAlignment.Center))
+                .Size(28, 28)
+                .CornerRadius(4)
+                .Background(Theme.ControlFillSecondary)
+                .BorderBrush(Theme.CardStroke)
+                .BorderThickness(1)
+                .ToolTip(string.Join(", ", row.MatchedTargets.Select(t => t.DisplayName)))
+                .AutomationId($"Tray_McpAgentIcon_{rowKey}");
 
         Element openButton = Button(
                 RenderConditionals.FluentGlyph(FluentIcons.OpenWindow, 12)
@@ -1070,6 +1126,10 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
             .ToolTip(AppStrings.Get(lang, "Common.OpenInApp"))
             .AutomationId($"Tray_McpOpen_{rowKey}")
             .VAlign(VerticalAlignment.Center);
+
+        string toggleTargetSummary = row.WritableTargets.Length == 1
+            ? row.WritableTargets[0].DisplayName
+            : AppStrings.Format(lang, "Tray.McpToggle.AllAgentsCount", row.WritableTargets.Length);
 
         Element statusOrToggleControl = isReadOnly
             ? AurequoTokens.FluentBadge(AppStrings.Get(lang, "Common.ReadOnly"))
@@ -1089,7 +1149,8 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
                 .MinWidth(0)
                 .IsEnabled(!isBusy)
                 .VAlign(VerticalAlignment.Center)
-                .AutomationName($"Toggle {row.Item.DisplayName} on {row.Target.DisplayName}")
+                .ToolTip(string.Join(", ", row.WritableTargets.Select(t => t.DisplayName)))
+                .AutomationName($"Toggle {row.Item.DisplayName} on {toggleTargetSummary}")
                 .AutomationId($"Tray_McpToggle_{rowKey}");
 
         Element trailingControl = HStack(4, openButton, statusOrToggleControl)
@@ -1097,10 +1158,7 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
 
         return Border(
             (Grid([GridSize.Auto, GridSize.Star(), GridSize.Auto], [GridSize.Auto],
-                AgentBrandIcon.Render(row.Target.TargetId, boxSize: 28, iconSize: 15)
-                    .ToolTip(row.Target.DisplayName)
-                    .AutomationId($"Tray_McpAgentIcon_{rowKey}")
-                    .Grid(0, 0),
+                leadingIcon.Grid(0, 0),
                 VStack(4,
                     FlexRow([BodyStrong(row.Item.DisplayName), .. badges]) with
                     {
@@ -1132,40 +1190,8 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
         .AutomationId($"Tray_McpRow_{rowKey}");
     }
 
-    private static Element BuildSkillAgentIconStrip(IReadOnlyList<string> targetIds, string automationId)
-    {
-        const int maxIcons = 4;
-        var items = new List<Element>();
-        int shown = Math.Min(maxIcons, targetIds.Count);
-        for (int i = 0; i < shown; i++)
-        {
-            string targetId = targetIds[i];
-            if (AgentBrandIcon.HasBrandSvg(targetId))
-            {
-                items.Add(AgentBrandIcon.RenderMini(targetId, 14)
-                    .ToolTip(AgentBrandIcon.FormatShortTargetName(targetId))
-                    .VAlign(VerticalAlignment.Center));
-            }
-            else
-            {
-                items.Add(AurequoTokens.FluentBadge("WS", BadgeTone.Neutral)
-                    .ToolTip(AgentBrandIcon.FormatShortTargetName(targetId))
-                    .VAlign(VerticalAlignment.Center));
-            }
-        }
-
-        if (targetIds.Count > maxIcons)
-        {
-            items.Add(Caption($"+{targetIds.Count - maxIcons}")
-                .SemiBold()
-                .Foreground(AurequoTokens.SecondaryText)
-                .VAlign(VerticalAlignment.Center));
-        }
-
-        return HStack(4, items.ToArray())
-            .VAlign(VerticalAlignment.Center)
-            .AutomationId(automationId);
-    }
+    private static Element BuildSkillAgentIconStrip(IReadOnlyList<string> targetIds, string automationId) =>
+        AgentBrandIcon.RenderStrip(targetIds, iconSize: 14, maxVisible: 4, automationId: automationId, fallbackBadgeLabel: "WS");
 
     private static List<McpTargetInstance> GetDetectedTargets(McpScanResult? inventory, bool showBuiltInMcps)
     {
@@ -1224,6 +1250,12 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
                 continue;
             }
 
+            var matchedTargets = new List<McpTargetInstance>();
+            var writableTargets = new List<McpTargetInstance>();
+            var disabledTargetNames = new List<string>();
+            bool anyWritableEnabled = false;
+            int disabledCount = 0;
+
             foreach (McpTargetInstance target in targetsToShow)
             {
                 McpTargetEntryState entryState = item.GetState(target.TargetId);
@@ -1237,27 +1269,66 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
                     continue;
                 }
 
-                if (!string.IsNullOrEmpty(normalizedQuery))
+                matchedTargets.Add(target);
+                if (entryState is McpTargetEntryState.DisabledNative or McpTargetEntryState.DisabledStashed)
                 {
-                    McpServerDefinition def = item.GetDefinition(target.TargetId);
-                    bool matches = item.DisplayName.Contains(normalizedQuery, StringComparison.OrdinalIgnoreCase)
-                        || item.CanonicalId.Contains(normalizedQuery, StringComparison.OrdinalIgnoreCase)
-                        || target.DisplayName.Contains(normalizedQuery, StringComparison.OrdinalIgnoreCase)
-                        || (!string.IsNullOrWhiteSpace(def.DisplayEndpoint) && def.DisplayEndpoint.Contains(normalizedQuery, StringComparison.OrdinalIgnoreCase));
-                    if (!matches)
-                    {
-                        continue;
-                    }
+                    disabledCount++;
+                    disabledTargetNames.Add(ShortTargetLabel(target));
                 }
 
-                rows.Add(new QuickMcpRow(item, target, entryState));
+                bool isReadOnlyTarget = target.IsReadOnly
+                    || entryState == McpTargetEntryState.ReadOnlyBuiltIn
+                    || McpSafetyGuard.IsReadOnlyBuiltInServer(target, item.GetNativeKey(target.TargetId), item.GetDefinition(target.TargetId));
+
+                if (!isReadOnlyTarget)
+                {
+                    writableTargets.Add(target);
+                    if (entryState == McpTargetEntryState.Enabled)
+                    {
+                        anyWritableEnabled = true;
+                    }
+                }
             }
+
+            if (matchedTargets.Count == 0)
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrEmpty(normalizedQuery))
+            {
+                bool matches = item.DisplayName.Contains(normalizedQuery, StringComparison.OrdinalIgnoreCase)
+                    || item.CanonicalId.Contains(normalizedQuery, StringComparison.OrdinalIgnoreCase)
+                    || matchedTargets.Any(t =>
+                    {
+                        McpServerDefinition def = item.GetDefinition(t.TargetId);
+                        return t.DisplayName.Contains(normalizedQuery, StringComparison.OrdinalIgnoreCase)
+                            || (!string.IsNullOrWhiteSpace(def.DisplayEndpoint) && def.DisplayEndpoint.Contains(normalizedQuery, StringComparison.OrdinalIgnoreCase));
+                    });
+                if (!matches)
+                {
+                    continue;
+                }
+            }
+
+            McpTargetEntryState? singleState = matchedTargets.Count == 1
+                ? item.GetState(matchedTargets[0].TargetId)
+                : null;
+
+            rows.Add(new QuickMcpRow(
+                item,
+                matchedTargets.ToArray(),
+                writableTargets.ToArray(),
+                disabledTargetNames.ToArray(),
+                anyWritableEnabled,
+                disabledCount,
+                writableTargets.Count == 0,
+                singleState));
         }
 
         return rows
-            .OrderBy(r => r.State == McpTargetEntryState.ReadOnlyBuiltIn ? 1 : 0)
+            .OrderBy(r => r.IsReadOnlyOnly ? 1 : 0)
             .ThenBy(r => r.Item.DisplayName, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(r => r.Target.DisplayName, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
 

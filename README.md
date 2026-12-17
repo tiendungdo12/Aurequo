@@ -15,7 +15,7 @@ It is built in C# on WinUI 3 using `Microsoft.UI.Reactor` (no XAML files, no Web
 
 ## Demo & Screenshots
 
-![Aurequo Demo](assets/demo.gif)
+![Aurequo Demo](assets/demo.webp)
 
 | MCP Servers (Light / Mica) | Agent Skills (Dark) |
 | --- | --- |
