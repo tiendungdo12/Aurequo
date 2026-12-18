@@ -4,7 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.3.261208" />
-    <PackageVersion Include="FluentAssertions" Version="8.11.0" />
+    <PackageVersion Include="FluentAssertions" Version="8.12.0" />
     <PackageVersion Include="Microsoft.UI.Reactor" Version="0.1.0-preview.18" />
     <PackageVersion Include="Microsoft.UI.Reactor.Devtools" Version="0.1.0-preview.18" />
     <PackageVersion Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
