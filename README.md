@@ -9,21 +9,25 @@ A Windows 11 desktop app for managing MCP servers and Agent Skills (`SKILL.md`) 
 
 If you use multiple AI coding tools on Windows (Antigravity, OpenAI Codex, Claude Code, Copilot, VS Code, Grok Build), each one keeps its own MCP config (`mcp_config.json`, `config.toml`, `mcp.json`, `.claude.json`) and its own `skills` folder. Aurequo reads and writes those files directly so you do not have to edit JSON and TOML by hand or copy skill folders around.
 
-It is built in C# on WinUI 3 using `Microsoft.UI.Reactor` (no XAML files, no WebView). Everything runs locally on your machine with no telemetry or background tracking.
+It is built in C# on WinUI 3 using `Microsoft.UI.Reactor` (no XAML files, no WebView) and compiled with Native AOT for `x64` releases. Everything runs locally on your machine with no telemetry or background tracking.
 
 ---
 
 ## Demo & Screenshots
 
-![Aurequo Demo](assets/demo.webp)
+<a href="https://tiendungdo12.github.io/Aurequo/#demo">
+  <img src="assets/demo-poster.png" alt="Watch the Aurequo 1080p demo on the homepage" />
+</a>
 
-| MCP Servers (Light / Mica) | Agent Skills (Dark) |
-| --- | --- |
-| ![MCP Servers](assets/screenshots/mcp-servers.png) | ![Agent Skills](assets/screenshots/agent-skills.png) |
+*Click the preview above to watch the 1080p 60fps walkthrough on the [Aurequo homepage](https://tiendungdo12.github.io/Aurequo/#demo).*
 
-| System Tray Quick Switcher | Appearance & Seasonal Themes |
+| MCP Servers | Agent Skills |
 | --- | --- |
-| ![Tray Quick Switcher](assets/screenshots/tray-quick-switcher.png) | ![Settings](assets/screenshots/settings-seasonal.png) |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/mcp-dark.png" /><source media="(prefers-color-scheme: light)" srcset="assets/screenshots/mcp-light.png" /><img src="assets/screenshots/mcp-dark.png" alt="MCP Servers" /></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/skills-dark.png" /><source media="(prefers-color-scheme: light)" srcset="assets/screenshots/skills-light.png" /><img src="assets/screenshots/skills-dark.png" alt="Agent Skills" /></picture> |
+
+| System Tray Quick Switcher | Appearance & Settings |
+| --- | --- |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/tray-dark.png" /><source media="(prefers-color-scheme: light)" srcset="assets/screenshots/tray-light.png" /><img src="assets/screenshots/tray-dark.png" alt="System Tray Quick Switcher" /></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/settings-dark.png" /><source media="(prefers-color-scheme: light)" srcset="assets/screenshots/settings-light.png" /><img src="assets/screenshots/settings-dark.png" alt="Appearance & Settings" /></picture> |
 
 ---
 
@@ -74,13 +78,15 @@ You can get the signed Windows 11 (x64) build directly from the Microsoft Store:
 </a>
 
 - [Download on Microsoft Store](https://apps.microsoft.com/detail/9P7GJMTMDXZ3)
-- [Documentation & Overview](https://tiendungdo12.github.io/Aurequo/)
+- [Homepage & Overview](https://tiendungdo12.github.io/Aurequo/)
+- [Documentation](https://tiendungdo12.github.io/Aurequo/docs.html)
+- [Release Notes](https://tiendungdo12.github.io/Aurequo/releases.html)
 
 ---
 
 ## Building from Source
 
-Requires **Windows 11 x64** (`10.0.22621.0`+) and the **.NET 11 SDK** (`global.json` targets `11.0.101`).
+Runs on **Windows 11 x64** (`10.0.22000.0`+) and builds with the Windows SDK `10.0.22621.0` and **.NET 11 SDK** (`global.json` targets `11.0.101`).
 
 ```powershell
 git clone https://github.com/tiendungdo12/Aurequo.git
@@ -110,9 +116,10 @@ dotnet build src\Aurequo.App\Aurequo.App.csproj -c Debug -p:Platform=x64 -m:1
 ### Helper Scripts (`scripts/`)
 
 - `scripts\Build-Release.ps1` - Builds `Aurequo.sln` (`Release|x64`) cleanly.
-- `scripts\Build-StoreMsix.ps1` - Builds the MSIX package.
+- `scripts\Build-StoreMsix.ps1` - Publishes the Native AOT x64 build and packages the Store MSIX.
 - `scripts\Test-AurequoUi.ps1` - Builds and runs the WinUI 3 UI test suite.
 - `scripts\Measure-AurequoPerf.ps1` - Measures startup, memory, and scan latency.
+- `scripts\Update-Dependencies.ps1` - Checks and updates project NuGet packages and shared .NET templates.
 
 ---
 
