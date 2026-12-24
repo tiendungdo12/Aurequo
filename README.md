@@ -2,7 +2,7 @@
 
 A Windows 11 desktop app for managing MCP servers and Agent Skills (`SKILL.md`) across your AI coding tools in one place.
 
-[![Homepage](https://img.shields.io/badge/Homepage-tiendungdo12.github.io%2FAurequo-93000B?style=flat-square)](https://tiendungdo12.github.io/Aurequo/)
+[![Homepage](https://img.shields.io/badge/Homepage-tiendungdo12.github.io%2FAurequo-2563EB?style=flat-square)](https://tiendungdo12.github.io/Aurequo/)
 [![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-Install-0078D4?style=flat-square&logo=microsoft)](https://apps.microsoft.com/detail/9P7GJMTMDXZ3)
 [![.NET 11](https://img.shields.io/badge/.NET-11.0-512BD4?style=flat-square)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
