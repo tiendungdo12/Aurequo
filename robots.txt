@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://tiendungdo12.github.io/Aurequo/sitemap.xml

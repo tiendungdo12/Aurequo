@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07090E">
+  <title>404 - Route Not Found - Aurequo</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <script>
+    try {
+      if (localStorage.getItem('aurequo-theme') === 'light') {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    } catch (_) {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+  <div class="ambient-field" aria-hidden="true">
+    <div class="ambient-orb ambient-orb--indigo"></div>
+    <div class="ambient-orb ambient-orb--cyan"></div>
+    <canvas id="ambient-canvas" class="ambient-canvas"></canvas>
+    <div class="ambient-grid"></div>
+  </div>
+
+  <!-- Shared Floating Glass Capsule Navbar -->
+  <header class="nav-wrap">
+    <nav class="nav-capsule" aria-label="Primary navigation">
+      <a class="brand" href="index.html">
+        <img class="brand-mark" src="assets/icons/aurequo-dark.svg" data-svg-dark="assets/icons/aurequo-dark.svg" data-svg-light="assets/icons/aurequo-light.svg" alt="" width="28" height="28">
+        <span>Aurequo</span>
+        <span class="brand-ver">v1.0.2</span>
+      </a>
+
+      <div class="nav-links">
+        <span class="nav-pill-slider" aria-hidden="true"></span>
+        <a class="nav-link" href="index.html#agents" data-i18n="nav.agents">Agents</a>
+        <a class="nav-link" href="index.html#sync" data-i18n="nav.features">Features</a>
+        <a class="nav-link" href="index.html#native" data-i18n="nav.native">Windows 11</a>
+        <a class="nav-link" href="releases.html" data-i18n="nav.releases">Releases</a>
+        <a class="nav-link" href="docs.html" data-i18n="nav.docs">Docs</a>
+      </div>
+
+      <div class="nav-actions">
+        <button type="button" class="icon-btn" data-theme-toggle aria-label="Toggle color theme" title="Toggle Light / Dark theme">
+          <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+
+        <button type="button" class="icon-btn lang-toggle" data-lang-toggle aria-label="Switch language (English / Vietnamese)" title="Switch EN / VI">
+          <span data-lang-label>EN</span>
+        </button>
+
+        <a class="nav-cta" data-magnetic href="https://apps.microsoft.com/detail/9P7GJMTMDXZ3" target="_blank" rel="noopener">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M3 3h8.5v8.5H3V3zm9.5 0H21v8.5h-8.5V3zM3 12.5h8.5V21H3v-8.5zm9.5 0H21V21h-8.5v-8.5z"></path>
+          </svg>
+          <span data-i18n="nav.cta">Get Aurequo</span>
+        </a>
+      </div>
+    </nav>
+  </header>
+
+  <main class="container" style="min-height: calc(100vh - 120px); display: grid; place-items: center; padding-block: 48px;">
+    <div class="cta-banner" data-fluent-reveal data-tilt="2.5" style="max-width: 680px; width: 100%;">
+      <span class="eyebrow"><span class="eyebrow-dot"></span><span>404 - ERR_ROUTE_NOT_FOUND</span></span>
+      <h1 class="section-title" data-lang-en="This route is not in your workspace." data-lang-vi="Đường dẫn này không tồn tại trong trang web.">This route is not in your workspace.</h1>
+      <p data-lang-en="The page you requested could not be found on the Aurequo site. Jump back to a verified route below." data-lang-vi="Trang bạn tìm không tồn tại hoặc đã được di chuyển. Chọn một lối tắt hợp lệ bên dưới để tiếp tục.">
+        The page you requested could not be found on the Aurequo site. Jump back to a verified route below.
+      </p>
+
+      <div class="diag-terminal" aria-label="Route diagnostic">
+        <div><span class="tok-com">&gt; aurequo-web --resolve</span></div>
+        <div>status: <span class="tok-err">404 ERR_ROUTE_NOT_FOUND</span></div>
+        <div>path: <span id="diag-path">/unknown</span></div>
+        <div>routes: <span class="tok-ok">/index.html</span> | <span class="tok-ok">/releases.html</span> | <span class="tok-ok">/docs.html</span></div>
+      </div>
+
+      <div class="hero-ctas">
+        <a class="btn btn-primary" data-magnetic href="index.html" data-lang-en="Back to Home" data-lang-vi="Về Trang chủ">Back to Home</a>
+        <a class="btn btn-secondary" href="releases.html" data-lang-en="Release Notes" data-lang-vi="Nhật ký phiên bản">Release Notes</a>
+        <a class="btn btn-secondary" href="docs.html" data-lang-en="Open Documentation" data-lang-vi="Mở Tài liệu">Open Documentation</a>
+      </div>
+    </div>
+  </main>
+
+  <script src="assets/app.js" defer></script>
+</body>
+</html>

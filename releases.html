@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07090E">
+  <title>Release Notes - Aurequo</title>
+  <meta name="description" content="Complete bilingual release timeline for Aurequo (v1.0.2 Native AOT, v1.0.1, v1.0.0) - synced with CHANGELOG.md and GitHub Releases.">
+  <link rel="canonical" href="https://tiendungdo12.github.io/Aurequo/releases.html">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="icon" href="favicon.ico" sizes="any">
+
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Release Notes - Aurequo">
+  <meta property="og:description" content="Every Aurequo release from v1.0.0 to v1.0.2 Native AOT x64 for Windows 11.">
+  <meta property="og:url" content="https://tiendungdo12.github.io/Aurequo/releases.html">
+  <meta property="og:image" content="https://tiendungdo12.github.io/Aurequo/og-image.png">
+
+  <script>
+    try {
+      if (localStorage.getItem('aurequo-theme') === 'light') {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    } catch (_) {}
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#releases-main">Skip to release notes</a>
+
+  <div class="ambient-field" aria-hidden="true">
+    <div class="ambient-orb ambient-orb--indigo"></div>
+    <div class="ambient-orb ambient-orb--cyan"></div>
+    <canvas id="ambient-canvas" class="ambient-canvas"></canvas>
+    <div class="ambient-grid"></div>
+  </div>
+
+  <!-- Shared Floating Glass Capsule Navbar -->
+  <header class="nav-wrap">
+    <nav class="nav-capsule" aria-label="Primary navigation">
+      <a class="brand" href="index.html">
+        <img class="brand-mark" src="assets/icons/aurequo-dark.svg" data-svg-dark="assets/icons/aurequo-dark.svg" data-svg-light="assets/icons/aurequo-light.svg" alt="" width="28" height="28">
+        <span>Aurequo</span>
+        <span class="brand-ver">v1.0.2</span>
+      </a>
+
+      <div class="nav-links">
+        <span class="nav-pill-slider" aria-hidden="true"></span>
+        <a class="nav-link" href="index.html#agents" data-i18n="nav.agents">Agents</a>
+        <a class="nav-link" href="index.html#sync" data-i18n="nav.features">Features</a>
+        <a class="nav-link" href="index.html#native" data-i18n="nav.native">Windows 11</a>
+        <a class="nav-link is-active" href="releases.html" aria-current="page" data-i18n="nav.releases">Releases</a>
+        <a class="nav-link" href="docs.html" data-i18n="nav.docs">Docs</a>
+      </div>
+
+      <div class="nav-actions">
+        <button type="button" class="icon-btn" data-theme-toggle aria-label="Toggle color theme" title="Toggle Light / Dark theme">
+          <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+
+        <button type="button" class="icon-btn lang-toggle" data-lang-toggle aria-label="Switch language (English / Vietnamese)" title="Switch EN / VI">
+          <span data-lang-label>EN</span>
+        </button>
+
+        <a class="nav-cta" data-magnetic href="https://apps.microsoft.com/detail/9P7GJMTMDXZ3" target="_blank" rel="noopener">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M3 3h8.5v8.5H3V3zm9.5 0H21v8.5h-8.5V3zM3 12.5h8.5V21H3v-8.5zm9.5 0H21V21h-8.5v-8.5z"></path>
+          </svg>
+          <span data-i18n="nav.cta">Get Aurequo</span>
+        </a>
+
+        <button type="button" id="mobile-menu-btn" class="icon-btn mobile-menu-btn" aria-label="Open navigation menu" aria-expanded="false" aria-controls="mobile-drawer">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16"></path>
+          </svg>
+        </button>
+      </div>
+      <div class="scroll-progress-bar" aria-hidden="true"></div>
+    </nav>
+
+    <div id="mobile-drawer" class="mobile-drawer" hidden>
+      <a href="index.html" data-lang-en="Home" data-lang-vi="Trang chủ">Home</a>
+      <a href="releases.html" data-i18n="nav.releases">Releases</a>
+      <a href="docs.html" data-i18n="nav.docs">Docs</a>
+      <a class="btn btn-primary" href="https://apps.microsoft.com/detail/9P7GJMTMDXZ3" target="_blank" rel="noopener" data-i18n="hero.cta.store">Get on Microsoft Store</a>
+    </div>
+  </header>
+
+  <main id="releases-main" class="container">
+    <section class="releases-hero" data-stagger="70">
+      <span class="eyebrow" data-reveal><span class="eyebrow-dot"></span><span data-lang-en="Changelog &amp; Release History" data-lang-vi="Nhật ký cập nhật &amp; Lịch sử phiên bản">Changelog &amp; Release History</span></span>
+      <h1 class="hero-title" style="text-align: left; max-width: 820px;" data-reveal>
+        <span data-lang-en="Every Aurequo release," data-lang-vi="Mọi phiên bản Aurequo,">Every Aurequo release,</span><br>
+        <span class="gradient-text" data-lang-en="built in the open." data-lang-vi="minh bạch từng chi tiết.">built in the open.</span>
+      </h1>
+      <p class="section-lead" style="max-width: 680px; margin-bottom: 24px;" data-reveal data-lang-en="Filter by area or press Ctrl+K to search across all Windows 11 releases, performance upgrades, and fixes." data-lang-vi="Lọc theo nhóm tính năng hoặc nhấn Ctrl+K để tìm nhanh trong toàn bộ các bản phát hành Windows 11, cải tiến hiệu năng và bản vá.">
+        Filter by area or press Ctrl+K to search across all Windows 11 releases, performance upgrades, and fixes.
+      </p>
+
+      <div class="metrics-grid" data-stagger="65">
+        <div class="metric-card" data-fluent-reveal data-tilt="4" data-reveal>
+          <div class="metric-val gradient-text">v1.0.2</div>
+          <div class="metric-label" data-lang-en="Latest release" data-lang-vi="Phiên bản mới nhất">Latest release</div>
+          <p class="metric-note" data-lang-en="2026-12-24 - Native AOT x64" data-lang-vi="24/12/2026 - Native AOT x64">2026-12-24 - Native AOT x64</p>
+        </div>
+        <div class="metric-card" data-fluent-reveal data-tilt="4" data-reveal>
+          <div class="metric-val gradient-text" data-count-to="3" data-count-decimals="0" data-count-suffix="">3</div>
+          <div class="metric-label" data-lang-en="Published releases" data-lang-vi="Bản phát hành">Published releases</div>
+          <p class="metric-note" data-lang-en="v1.0.0 -> v1.0.1 -> v1.0.2" data-lang-vi="v1.0.0 -> v1.0.1 -> v1.0.2">v1.0.0 -&gt; v1.0.1 -&gt; v1.0.2</p>
+        </div>
+        <div class="metric-card" data-fluent-reveal data-tilt="4" data-reveal>
+          <div class="metric-val gradient-text" data-count-to="34.04" data-count-decimals="2" data-count-suffix=" MB">34.04 MB</div>
+          <div class="metric-label" data-lang-en="Store MSIX size" data-lang-vi="Dung lượng MSIX">Store MSIX size</div>
+          <p class="metric-note" data-lang-en="-54.6% vs v1.0.1 CoreCLR" data-lang-vi="Giảm -54.6% so với v1.0.1"> -54.6% vs v1.0.1 CoreCLR</p>
+        </div>
+        <div class="metric-card" data-fluent-reveal data-tilt="4" data-reveal>
+          <div class="metric-val gradient-text" data-count-to="348" data-count-decimals="0" data-count-suffix="">348</div>
+          <div class="metric-label" data-lang-en="Verified tests" data-lang-vi="Kiểm thử tự động">Verified tests</div>
+          <p class="metric-note" data-lang-en="211 Core + 137 WinUI 3 UI" data-lang-vi="211 Core + 137 WinUI 3 UI">211 Core + 137 WinUI 3 UI</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Filter Pills + Ctrl+K Search -->
+    <div class="releases-controls" data-fluent-reveal>
+      <div class="filter-pills" role="group" aria-label="Filter release notes by category">
+        <button type="button" class="filter-pill" data-release-filter="all" aria-pressed="true" data-lang-en="All" data-lang-vi="Tất cả">All</button>
+        <button type="button" class="filter-pill" data-release-filter="aot" aria-pressed="false">Native AOT</button>
+        <button type="button" class="filter-pill" data-release-filter="mcp" aria-pressed="false">MCP &amp; Skills</button>
+        <button type="button" class="filter-pill" data-release-filter="tray" aria-pressed="false">Tray &amp; Win11</button>
+        <button type="button" class="filter-pill" data-release-filter="perf" aria-pressed="false" data-lang-en="Perf &amp; UX" data-lang-vi="Hiệu năng &amp; UX">Perf &amp; UX</button>
+        <button type="button" class="filter-pill" data-release-filter="fix" aria-pressed="false" data-lang-en="Fixes" data-lang-vi="Sửa lỗi">Fixes</button>
+      </div>
+      <div class="releases-search-box">
+        <label class="sr-only" for="releases-search">Search release notes</label>
+        <input id="releases-search" class="docs-search" type="search" placeholder="Search releases (AOT, tray, TOML...)" autocomplete="off">
+        <span class="docs-search-kbd" aria-hidden="true">Ctrl K</span>
+      </div>
+    </div>
+
+    <div id="releases-empty" class="docs-card docs-empty" hidden>
+      <p data-lang-en="No release entries match your current filter. Click All or press Esc to reset." data-lang-vi="Không có mục cập nhật nào khớp bộ lọc. Nhấn Tất cả hoặc Esc để đặt lại.">No release entries match your current filter. Click All or press Esc to reset.</p>
+    </div>
+
+    <!-- Glowing Vertical Release Timeline -->
+    <div class="timeline">
+      <!-- v1.0.2 -->
+      <article id="v1.0.2" class="timeline-entry" data-timeline-entry data-reveal>
+        <span class="timeline-dot timeline-dot--latest" aria-hidden="true"></span>
+        <div class="timeline-aside">
+          <div class="timeline-aside-inner">
+            <div class="timeline-ver-row">
+              <span class="timeline-ver gradient-text">v1.0.2</span>
+              <span class="release-pill-latest" data-i18n="releases.latest">Latest</span>
+            </div>
+            <span class="timeline-date">2026-12-24</span>
+            <span class="timeline-size">MSIX 34.04 MB - Native AOT</span>
+          </div>
+        </div>
+
+        <div class="timeline-card" data-fluent-reveal>
+          <h2 class="timeline-card-title" data-lang-en="Native AOT x64, Windows 11 Native Tray Menu &amp; Performance" data-lang-vi="Native AOT x64, Menu Tray Windows 11 gốc &amp; Tối ưu hiệu năng">Native AOT x64, Windows 11 Native Tray Menu &amp; Performance</h2>
+          <p class="timeline-card-summary" data-lang-en="Major engineering milestone moving Aurequo to Native AOT x64, pure-Reactor Settings, startup MCP package versions, and native Windows 11 tray menus." data-lang-vi="Cột mốc kỹ thuật lớn đưa Aurequo lên Native AOT x64, Cài đặt thuần Reactor, hiển thị version MCP ngay khi mở app và menu tray Windows 11 gốc.">
+            Major engineering milestone moving Aurequo to Native AOT x64, pure-Reactor Settings, startup MCP package versions, and native Windows 11 tray menus.
+          </p>
+          <ul class="release-list">
+            <li data-rel-cat="aot">
+              <span class="rel-tag">Native AOT</span>
+              <span data-lang-en="Requires Windows 11 build 22000 or later. The x64 release now compiles with Native AOT (shrinking the Store MSIX from 74.95 MB to 34.04 MB with zero coreclr.dll), using AOT-compatible JSON settings and zero-reflection Codex TOML parsing." data-lang-vi="Yêu cầu Windows 11 bản dựng 22000 trở lên. Bản phát hành x64 biên dịch Native AOT (giảm gói MSIX từ 74.95 MB xuống 34.04 MB, không còn coreclr.dll), hỗ trợ đầy đủ tệp cài đặt JSON và TOML của Codex trên AOT.">Requires Windows 11 build 22000 or later. The x64 release now compiles with Native AOT (shrinking the Store MSIX from 74.95 MB to 34.04 MB with zero coreclr.dll), using AOT-compatible JSON settings and zero-reflection Codex TOML parsing.</span>
+            </li>
+            <li data-rel-cat="mcp">
+              <span class="rel-tag">MCP</span>
+              <span data-lang-en="MCP Servers now shows known package versions immediately at startup without requiring Check updates, and keeps known versions visible if you clear results or an update check fails." data-lang-vi="Trang MCP Servers hiển thị phiên bản gói đã xác định được ngay khi khởi động không cần bấm Check updates, và giữ nguyên version khi bạn xóa kết quả hoặc kiểm tra thất bại.">MCP Servers now shows known package versions immediately at startup without requiring Check updates, and keeps known versions visible if you clear results or an update check fails.</span>
+            </li>
+            <li data-rel-cat="tray">
+              <span class="rel-tag">Tray</span>
+              <span data-lang-en="The system tray now uses a native Windows 11 menu with icons for MCP Servers, Agent Skills, Rescan Configs, Settings, and Exit. Fixed an issue that prevented the right-click menu from opening in the x64 AOT release." data-lang-vi="Menu chuột phải ở khay hệ thống dùng giao diện Windows 11 gốc với biểu tượng cho từng lệnh: MCP Servers, Agent Skills, Quét lại cấu hình, Cài đặt và Thoát. Đã sửa lỗi không mở được menu này trên bản phát hành x64.">The system tray now uses a native Windows 11 menu with icons for MCP Servers, Agent Skills, Rescan Configs, Settings, and Exit. Fixed an issue that prevented the right-click menu from opening in the x64 AOT release.</span>
+            </li>
+            <li data-rel-cat="perf">
+              <span class="rel-tag">Perf &amp; UX</span>
+              <span data-lang-en="MCP Servers and Agent Skills now scroll smoothly like Settings, adapt filters to window width changes with less jumping on maximize/restore, virtualize rows on scroll, reuse unchanged rows, and build right-click menus lazily." data-lang-vi="MCP Servers và Agent Skills cuộn mượt như Cài đặt, bộ lọc điều chỉnh mượt khi phóng to/thu nhỏ cửa sổ, ảo hóa dòng khi cuộn, dùng lại dòng không đổi và chỉ dựng menu chuột phải khi mở.">MCP Servers and Agent Skills now scroll smoothly like Settings, adapt filters to window width changes with less jumping on maximize/restore, virtualize rows on scroll, reuse unchanged rows, and build right-click menus lazily.</span>
+            </li>
+            <li data-rel-cat="perf">
+              <span class="rel-tag">Settings</span>
+              <span data-lang-en="Replaced heavy Toolkit controls with pure-Reactor Settings. Expandable sections, the color picker, and the notification panel load only when opened; lists and Settings align to physical pixel boundaries across display scales." data-lang-vi="Thay thế Toolkit nặng bằng Cài đặt thuần Reactor. Các mục mở rộng, bộ chọn màu và bảng thông báo chỉ tải khi mở; danh sách và Cài đặt căn đúng điểm ảnh vật lý ở mọi mức thu phóng màn hình.">Replaced heavy Toolkit controls with pure-Reactor Settings. Expandable sections, the color picker, and the notification panel load only when opened; lists and Settings align to physical pixel boundaries across display scales.</span>
+            </li>
+            <li data-rel-cat="mcp">
+              <span class="rel-tag">Workspace</span>
+              <span data-lang-en="Workspace settings now show enabled scan counts, where skills are installed, copy-path action, Vietnamese scan details, and screen reader labels. Skills shows a first-scan loading indicator and startup notifications surface per-skill updates." data-lang-vi="Cài đặt Workspace hiển thị số thư mục bật quét, nơi cài đặt skill, nút sao chép đường dẫn, thông tin tiếng Việt và nhãn screen reader. Trang Skills thêm trạng thái đang tải lần đầu và thông báo cập nhật từng skill sau quét khởi động.">Workspace settings now show enabled scan counts, where skills are installed, copy-path action, Vietnamese scan details, and screen reader labels. Skills shows a first-scan loading indicator and startup notifications surface per-skill updates.</span>
+            </li>
+            <li data-rel-cat="fix">
+              <span class="rel-tag rel-tag--fix">Fixes</span>
+              <span data-lang-en="Fixed editing an MCP server in Codex's inline mcp_servers table altering other entries. Microsoft Store now manages updates (Store build no longer checks GitHub). Launching with --route settings prints the startup message even when Start minimized is enabled." data-lang-vi="Sửa lỗi chỉnh sửa MCP trong bảng inline mcp_servers của Codex làm đổi các mục khác. Microsoft Store quản lý cập nhật (bản Store không còn check GitHub). Chạy --route settings hiển thị thông báo khởi động kể cả khi bật khởi động thu nhỏ.">Fixed editing an MCP server in Codex's inline mcp_servers table altering other entries. Microsoft Store now manages updates (Store build no longer checks GitHub). Launching with --route settings prints the startup message even when Start minimized is enabled.</span>
+            </li>
+          </ul>
+          <div class="release-foot">
+            <span data-lang-en="211 Core unit tests + 137 WinUI 3 UI tests - WACK passed." data-lang-vi="211 Core unit tests + 137 WinUI 3 UI tests - WACK đạt chuẩn.">211 Core unit tests + 137 WinUI 3 UI tests - WACK passed.</span>
+            <a class="release-link" href="https://github.com/tiendungdo12/Aurequo/releases/tag/v1.0.2" target="_blank" rel="noopener" data-lang-en="GitHub Release v1.0.2" data-lang-vi="Xem v1.0.2 trên GitHub">GitHub Release v1.0.2</a>
+          </div>
+        </div>
+      </article>
+
+      <!-- v1.0.1 -->
+      <article id="v1.0.1" class="timeline-entry" data-timeline-entry data-reveal>
+        <span class="timeline-dot" aria-hidden="true"></span>
+        <div class="timeline-aside">
+          <div class="timeline-aside-inner">
+            <div class="timeline-ver-row">
+              <span class="timeline-ver">v1.0.1</span>
+            </div>
+            <span class="timeline-date">2026-12-17</span>
+            <span class="timeline-size">MSIX 74.95 MB - CoreCLR</span>
+          </div>
+        </div>
+
+        <div class="timeline-card" data-fluent-reveal>
+          <h2 class="timeline-card-title" data-lang-en="Dark Mode Polish, Startup Behavior &amp; Bulk Reactor Cleanup" data-lang-vi="Hoàn thiện Dark Mode, Khởi động &amp; Thao tác hàng loạt">Dark Mode Polish, Startup Behavior &amp; Bulk Reactor Cleanup</h2>
+          <p class="timeline-card-summary" data-lang-en="Focused polish release resolving Dark mode cold-start theme syncing, launch-at-sign-in window behavior, Jump List icons, and unified bulk actions." data-lang-vi="Bản hoàn thiện tập trung sửa đồng bộ Dark mode lúc khởi động, hành vi khởi động cùng Windows, biểu tượng Jump List và gom gọn thao tác hàng loạt.">
+            Focused polish release resolving Dark mode cold-start theme syncing, launch-at-sign-in window behavior, Jump List icons, and unified bulk actions.
+          </p>
+          <ul class="release-list">
+            <li data-rel-cat="fix">
+              <span class="rel-tag rel-tag--fix">Dark Mode</span>
+              <span data-lang-en="Fixed Settings ComboBox controls rendering bright Light fills in Dark mode when Windows uses Light theme, and applied persisted theme, custom accent, and seasonal dictionaries before frame 1." data-lang-vi="Sửa lỗi ComboBox trong Cài đặt bị nền sáng ở Dark mode khi Windows dùng Light theme, đồng thời áp dụng theme, màu nhấn và bộ giao diện mùa trước khung hình đầu tiên.">Fixed Settings ComboBox controls rendering bright Light fills in Dark mode when Windows uses Light theme, and applied persisted theme, custom accent, and seasonal dictionaries before frame 1.</span>
+            </li>
+            <li data-rel-cat="tray">
+              <span class="rel-tag">Startup</span>
+              <span data-lang-en="Fixed launch-at-sign-in so the main window stays hidden in the System Tray only when Start in tray is enabled, and restored missing Windows taskbar Jump List task icons." data-lang-vi="Sửa khởi động cùng Windows để chỉ ẩn vào khay hệ thống khi bật Start in tray, đồng thời khôi phục đủ biểu tượng cho danh sách Jump List trên thanh tác vụ.">Fixed launch-at-sign-in so the main window stays hidden in the System Tray only when Start in tray is enabled, and restored missing Windows taskbar Jump List task icons.</span>
+            </li>
+            <li data-rel-cat="perf">
+              <span class="rel-tag">Bulk UI</span>
+              <span data-lang-en="Extracted unified pure-Reactor BulkSelectionBar and BulkTargetActionDialog components and refined grouped MCP/Skills views in TrayQuickFlyoutComponent." data-lang-vi="Tách thành phần BulkSelectionBar và BulkTargetActionDialog thuần Reactor và tinh gọn danh sách nhóm MCP/Skills trong TrayQuickFlyoutComponent.">Extracted unified pure-Reactor BulkSelectionBar and BulkTargetActionDialog components and refined grouped MCP/Skills views in TrayQuickFlyoutComponent.</span>
+            </li>
+            <li data-rel-cat="mcp">
+              <span class="rel-tag">Branding</span>
+              <span data-lang-en="Adopted the official Model Context Protocol (MCP) icon, updated Cursor branding to Grok Build, enabled Central Package Management (CPM), and excluded transitive WebView2 binaries." data-lang-vi="Áp dụng biểu tượng Model Context Protocol (MCP) chính thức, cập nhật Cursor thành Grok Build, bật Central Package Management (CPM) và loại bỏ hoàn toàn tệp WebView2 thừa.">Adopted the official Model Context Protocol (MCP) icon, updated Cursor branding to Grok Build, enabled Central Package Management (CPM), and excluded transitive WebView2 binaries.</span>
+            </li>
+          </ul>
+          <div class="release-foot">
+            <span data-lang-en="Published on Microsoft Store &amp; GitHub." data-lang-vi="Đã phát hành trên Microsoft Store &amp; GitHub.">Published on Microsoft Store &amp; GitHub.</span>
+            <a class="release-link" href="https://github.com/tiendungdo12/Aurequo/releases/tag/v1.0.1" target="_blank" rel="noopener" data-lang-en="GitHub Release v1.0.1" data-lang-vi="Xem v1.0.1 trên GitHub">GitHub Release v1.0.1</a>
+          </div>
+        </div>
+      </article>
+
+      <!-- v1.0.0 -->
+      <article id="v1.0.0" class="timeline-entry" data-timeline-entry data-reveal>
+        <span class="timeline-dot" aria-hidden="true"></span>
+        <div class="timeline-aside">
+          <div class="timeline-aside-inner">
+            <div class="timeline-ver-row">
+              <span class="timeline-ver">v1.0.0</span>
+            </div>
+            <span class="timeline-date">2026-12-10</span>
+            <span class="timeline-size">Initial Store Release</span>
+          </div>
+        </div>
+
+        <div class="timeline-card" data-fluent-reveal>
+          <h2 class="timeline-card-title" data-lang-en="First Official Microsoft Store Release" data-lang-vi="Phiên bản chính thức đầu tiên trên Microsoft Store">First Official Microsoft Store Release</h2>
+          <p class="timeline-card-summary" data-lang-en="The initial public release of Aurequo - bringing local-first MCP Server and SKILL.md Agent Skill management to Windows 11 in pure C# and WinUI 3." data-lang-vi="Phiên bản công khai đầu tiên của Aurequo - quản lý tập trung MCP Servers và Agent Skills (SKILL.md) cục bộ trên Windows 11 bằng C# thuần và WinUI 3.">
+            The initial public release of Aurequo - bringing local-first MCP Server and SKILL.md Agent Skill management to Windows 11 in pure C# and WinUI 3.
+          </p>
+          <ul class="release-list">
+            <li data-rel-cat="mcp">
+              <span class="rel-tag">MCP Hub</span>
+              <span data-lang-en="Discover, inspect, probe, toggle, and sync Stdio, Streamable HTTP, and SSE MCP servers across Antigravity, OpenAI Codex (TOML), Copilot, Claude Code, Claude Desktop, VS Code, Cursor, and workspaces with .aurequo.bak backups." data-lang-vi="Tự quét, kiểm tra kết nối, bật tắt và đồng bộ MCP Stdio / Streamable HTTP / SSE xuyên suốt Antigravity, OpenAI Codex (TOML), Copilot, Claude Code, Claude Desktop, VS Code, Cursor và workspace kèm sao lưu .aurequo.bak.">Discover, inspect, probe, toggle, and sync Stdio, Streamable HTTP, and SSE MCP servers across Antigravity, OpenAI Codex (TOML), Copilot, Claude Code, Claude Desktop, VS Code, Cursor, and workspaces with .aurequo.bak backups.</span>
+            </li>
+            <li data-rel-cat="mcp">
+              <span class="rel-tag">Skills</span>
+              <span data-lang-en="Agent Skills (SKILL.md) manager with Preview/Raw/Files inspector, GitHub &amp; GitLab link import (tokens encrypted in Windows Credential Manager), and .aurequo-skill.json SHA update tracking." data-lang-vi="Trình quản lý Agent Skills (SKILL.md) với trình xem Preview/Raw/Files, nhập từ GitHub &amp; GitLab (lưu token trong Windows Credential Manager) và theo dõi cập nhật bằng SHA.">Agent Skills (SKILL.md) manager with Preview/Raw/Files inspector, GitHub &amp; GitLab link import (tokens encrypted in Windows Credential Manager), and .aurequo-skill.json SHA update tracking.</span>
+            </li>
+            <li data-rel-cat="tray">
+              <span class="rel-tag">WinUI 3</span>
+              <span data-lang-en="Pure C# WinUI 3 + Microsoft.UI.Reactor app with Acrylic System Tray Quick Switcher, Mica / Mica Alt / Acrylic / Clear Glass backdrops, instant EN/VI switching, optional GPU seasonal themes, and zero telemetry." data-lang-vi="Ứng dụng 100% C# WinUI 3 + Microsoft.UI.Reactor với Acrylic System Tray Quick Switcher, chất liệu Mica / Mica Alt / Acrylic / Clear Glass, chuyển đổi EN/VI tức thì, giao diện mùa GPU và không telemetry.">Pure C# WinUI 3 + Microsoft.UI.Reactor app with Acrylic System Tray Quick Switcher, Mica / Mica Alt / Acrylic / Clear Glass backdrops, instant EN/VI switching, optional GPU seasonal themes, and zero telemetry.</span>
+            </li>
+          </ul>
+          <div class="release-foot">
+            <span data-lang-en="First approved Microsoft Store package." data-lang-vi="Gói đầu tiên được duyệt trên Microsoft Store.">First approved Microsoft Store package.</span>
+            <a class="release-link" href="https://github.com/tiendungdo12/Aurequo/releases/tag/v1.0.0" target="_blank" rel="noopener" data-lang-en="GitHub Release v1.0.0" data-lang-vi="Xem v1.0.0 trên GitHub">GitHub Release v1.0.0</a>
+          </div>
+        </div>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div data-i18n="footer.note">Aurequo v1.0.2 - Built natively for Windows 11 with WinUI 3 &amp; Microsoft.UI.Reactor.</div>
+      <div class="footer-links">
+        <a href="index.html" data-lang-en="Home" data-lang-vi="Trang chủ">Home</a>
+        <a href="docs.html" data-i18n="nav.docs">Docs</a>
+        <a href="https://github.com/tiendungdo12/Aurequo/blob/main/CHANGELOG.md" target="_blank" rel="noopener" data-i18n="footer.changelog">Changelog</a>
+        <a href="https://github.com/tiendungdo12/Aurequo" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <button type="button" id="back-to-top" class="back-to-top" aria-label="Scroll back to top">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"></path></svg>
+    <span>Top</span>
+  </button>
+
+  <script src="assets/app.js" defer></script>
+</body>
+</html>
