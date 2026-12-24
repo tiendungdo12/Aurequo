@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Aurequo.Core.Models;
+using Aurequo.Core.Serialization;
 using Aurequo.Core.Skills.Sources;
 
 namespace Aurequo.Core.Skills;
@@ -38,11 +39,6 @@ public interface ISkillsSyncService
 
 public class SkillsSyncService : ISkillsSyncService
 {
-    private static readonly JsonSerializerOptions MetaJsonOptions = new()
-    {
-        WriteIndented = true
-    };
-
     private readonly ISkillsScannerService _scanner;
     private readonly IGitHubSkillsRegistryService _registry;
     private readonly ISkillSourceProviderResolver _providers;
@@ -245,7 +241,7 @@ public class SkillsSyncService : ISkillsSyncService
                     InstalledAtUtc = DateTimeOffset.UtcNow
                 };
 
-                string metaJson = JsonSerializer.Serialize(metadata, MetaJsonOptions);
+                string metaJson = JsonSerializer.Serialize(metadata, SkillMetadataWriteJsonContext.Default.AurequoSkillMetadata);
                 await File.WriteAllTextAsync(Path.Combine(stagingDir, ".aurequo-skill.json"), metaJson, cancellationToken)
                     .ConfigureAwait(false);
             }

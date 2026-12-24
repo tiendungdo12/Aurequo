@@ -1,5 +1,7 @@
+using Aurequo.App.Components.Common;
 using Aurequo.App.Components.Pages;
 using Aurequo.Core.Models;
+using Aurequo.Core.Skills;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -219,11 +221,11 @@ public sealed class SkillsLayoutUiTests
                         Assert.IsTrue(resizedMarkdownScrollView.ScrollableHeight > 0,
                             "Narrow Skills Markdown source must remain scrollable when its content exceeds the viewport.");
 
-                        var listScrollViewer = Tree(resizedList).OfType<ScrollViewer>().FirstOrDefault();
-                        Assert.IsNotNull(listScrollViewer, "The narrow Skills virtual list must expose its native scroll viewer.");
-                        Assert.IsTrue(listScrollViewer.ScrollableHeight > 0,
+                        var listScrollView = resizedList as ScrollViewer;
+                        Assert.IsNotNull(listScrollView, "The narrow Skills virtual list must expose its native ScrollViewer.");
+                        Assert.IsTrue(listScrollView.ScrollableHeight > 0,
                             "The narrow Skills list must allow scrolling to rows below the first item.");
-                        await ScrollVirtualListAsync(resizedList, listScrollViewer.ScrollableHeight);
+                        await ScrollVirtualListAsync(resizedList, listScrollView.ScrollableHeight);
                         Assert.IsTrue(Tree(resizedList).OfType<Button>().Any(button =>
                                 Tree(button).OfType<TextBlock>().Any(text => text.Text == "short-layout-fixture")),
                             "Scrolling the narrow Skills list must reveal the second fixture row.");
@@ -303,15 +305,15 @@ public sealed class SkillsLayoutUiTests
         await ResetSkillsPageFiltersAsync();
 
         var list = await WaitForElementAsync<FrameworkElement>("Skills_InstalledList", timeoutMs: 5000);
-        var listScrollViewer = Tree(list).OfType<ScrollViewer>().FirstOrDefault();
+        var listScrollView = list as ScrollViewer;
 
         for (int idx = 0; idx < 12; idx++)
         {
             string targetName = $"skill-{idx:D2}-fixture";
-            if (listScrollViewer is not null && listScrollViewer.ScrollableHeight > 0 && idx > 0)
+            if (listScrollView is not null && listScrollView.ScrollableHeight > 0 && idx > 0)
             {
                 double fraction = (double)idx / 11d;
-                await ScrollVirtualListAsync(list, listScrollViewer.ScrollableHeight * fraction);
+                await ScrollVirtualListAsync(list, listScrollView.ScrollableHeight * fraction);
             }
 
             var btn = Tree(list).OfType<Button>().FirstOrDefault(button =>
@@ -524,6 +526,247 @@ public sealed class SkillsLayoutUiTests
         finally
         {
             await DismissAllOpenDialogsAsync();
+        }
+    }
+
+    [UITestMethod]
+    public async Task SkillsPage_FirstScan_ShowsLoadingUntilInventoryIsReady()
+    {
+        using var paths = new TestPathsScope();
+        using var scope = new IsolatedStoreScope();
+        var scanner = new PendingSkillsScanner();
+
+        await MountAsync(CreateHermeticSkillsPage(scope.Store, paths, scanner: scanner));
+        var loading = await WaitForElementAsync<FrameworkElement>("Skills_Loading");
+        Assert.IsTrue(Tree(loading).OfType<ProgressRing>().Any(ring => ring.IsActive));
+        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("SkillsPage"));
+
+        scanner.Result.SetResult(new SkillsScanResult { Skills = [], ScannedAt = DateTimeOffset.UtcNow });
+        await WaitForElementAsync<FrameworkElement>("SkillsPage");
+        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Skills_Loading"));
+    }
+
+    private sealed class PendingSkillsScanner : ISkillsScannerService
+    {
+        public TaskCompletionSource<SkillsScanResult> Result { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<SkillsScanResult> ScanAsync(AppSettings settings, CancellationToken cancellationToken) =>
+            Result.Task.WaitAsync(cancellationToken);
+
+        public Task<SkillsScanResult> ScanAsync(AppSettings settings, bool forceRefresh = false, CancellationToken cancellationToken = default) =>
+            ScanAsync(settings, cancellationToken);
+
+        public IReadOnlyList<SkillTargetInstance> ResolveTargetInstances(AppSettings settings) => [];
+
+        public string ResolveTargetDirectory(SkillAgentTarget target, string? customWorkspacePath = null) =>
+            throw new NotSupportedException();
+    }
+
+    [UITestMethod]
+    public async Task SkillsPage_EightySkills_UsesNativeScrollViewerWithVirtualizedItemsRepeater()
+    {
+        using var paths = new TestPathsScope();
+        string workspace = paths.CreateWorkspace("VirtWorkspace", ".agents/skills");
+        string skillsRoot = Path.Combine(workspace, ".agents", "skills");
+
+        for (int i = 0; i < 80; i++)
+        {
+            string name = $"virt-skill-{i:D2}";
+            TestPathsScope.WriteSkill(
+                skillsRoot,
+                name,
+                $"---\nname: {name}\ndescription: Virtualization fixture row {i}\n---\n# {name}\n");
+        }
+
+        using var scope = new IsolatedStoreScope(configureSettings: settings => settings with
+        {
+            WorkspaceFolders = new[] { new WorkspaceFolderEntry { Path = workspace, DisplayName = "Virt Workspace" } }
+        });
+
+        await MountAsync(CreateHermeticSkillsPage(scope.Store, paths), settleMs: 420);
+        await ResetSkillsPageFiltersAsync();
+
+        var list = await WaitForElementAsync<ScrollViewer>("Skills_InstalledList", timeoutMs: 5000);
+        Assert.IsTrue(list.IsScrollInertiaEnabled, "Use native scroll inertia like Settings.");
+        var repeater = Tree(list).OfType<ItemsRepeater>().FirstOrDefault();
+        Assert.IsNotNull(repeater, "Skills_InstalledList must host a virtualized ItemsRepeater inside ScrollViewer.");
+
+        int realizedRowsTop = Tree(repeater).OfType<Button>().Count();
+        Assert.IsTrue(realizedRowsTop > 0 && realizedRowsTop < 50,
+            $"Expected ItemsRepeater to virtualize 80 skills (< 50 realized row buttons), found {realizedRowsTop}.");
+
+        // Ensure rows do not eagerly allocate MenuFlyout objects before ContextRequested.
+        var firstRow = Tree(repeater).OfType<Button>().First();
+        Assert.IsNull(firstRow.ContextFlyout, "Skill rows must build their context menu lazily on ContextRequested.");
+
+        Assert.IsTrue(list.ScrollableHeight > 0, "80-skill list must be scrollable.");
+        await ScrollVirtualListAsync(list, list.ScrollableHeight, settleMs: 260);
+
+        Assert.IsTrue(Tree(repeater).OfType<Button>().Any(btn =>
+                Tree(btn).OfType<TextBlock>().Any(text => text.Text == "virt-skill-79")),
+            "Scrolling to the bottom must realize the last skill row (virt-skill-79).");
+    }
+
+    [UITestMethod]
+    public async Task SkillsPage_ResizeAcross1320And1520_PreservesFilterControlsAndUpdatesLayoutInPlace()
+    {
+        using var paths = new TestPathsScope();
+        string workspace = paths.CreateWorkspace("ResizeInPlaceWorkspace", ".agents/skills");
+        string skillsRoot = Path.Combine(workspace, ".agents", "skills");
+
+        for (int i = 0; i < 3; i++)
+        {
+            string name = $"resize-skill-{i:D2}";
+            TestPathsScope.WriteSkill(
+                skillsRoot,
+                name,
+                $"---\nname: {name}\ndescription: Resize in-place fixture skill {i}\n---\n# {name}\n");
+        }
+
+        using var scope = new IsolatedStoreScope(configureSettings: settings => settings with
+        {
+            WorkspaceFolders = new[] { new WorkspaceFolderEntry { Path = workspace, DisplayName = "Resize Workspace" } }
+        });
+
+        var appWindow = Program.TestWindow.NativeWindow.AppWindow;
+        var originalSize = appWindow.Size;
+        try
+        {
+            double initialScale = RootElement.XamlRoot?.RasterizationScale ?? 1.0;
+            appWindow.Resize(new Windows.Graphics.SizeInt32(
+                (int)Math.Round(1080 * initialScale),
+                (int)Math.Round(820 * initialScale)));
+            await WaitForUiAsync(150);
+
+            await MountAsync(CreateHermeticSkillsPage(scope.Store, paths), settleMs: 360);
+            double scale = RootElement.XamlRoot?.RasterizationScale ?? initialScale;
+            if (Math.Abs(scale - initialScale) > 0.001)
+            {
+                appWindow.Resize(new Windows.Graphics.SizeInt32(
+                    (int)Math.Round(1080 * scale),
+                    (int)Math.Round(820 * scale)));
+                await WaitForUiAsync(220);
+            }
+
+            await ResetSkillsPageFiltersAsync();
+
+            static int CountVisibleSelectModeButtons(DependencyObject root) =>
+                Tree(root).OfType<Button>().Count(b =>
+                    b.Visibility == Visibility.Visible &&
+                    AutomationProperties.GetAutomationId(b) == "Skills_SelectMode");
+
+            Button FindOpenFileButton()
+            {
+                var detailPane = FindByAutomationId<FrameworkElement>("Skills_DetailPane");
+                var button = Tree(detailPane).OfType<Button>().FirstOrDefault(b =>
+                    AutomationProperties.GetAutomationId(b)?.StartsWith("Skill_OpenFile_", StringComparison.Ordinal) == true);
+                Assert.IsNotNull(button, "Expected a Skill_OpenFile_* button inside Skills_DetailPane.");
+                return button;
+            }
+
+            var targetBefore = FindByAutomationId<ComboBox>("Skills_TargetFilter");
+            var sourceBefore = FindByAutomationId<ComboBox>("Skills_CategoryFilter");
+            var statusBefore = FindByAutomationId<ComboBox>("Skills_StatusFilter");
+            var openFileBefore = FindOpenFileButton();
+
+            Assert.AreEqual(1, CountVisibleSelectModeButtons(RootElement),
+                "Expected exactly 1 visible Skills_SelectMode button at 1080x820 DIP.");
+
+            appWindow.Resize(new Windows.Graphics.SizeInt32(
+                (int)Math.Round(1680 * scale),
+                (int)Math.Round(960 * scale)));
+            await WaitForUiAsync(220);
+
+            Assert.AreSame(targetBefore, FindByAutomationId<ComboBox>("Skills_TargetFilter"));
+            Assert.AreSame(sourceBefore, FindByAutomationId<ComboBox>("Skills_CategoryFilter"));
+            Assert.AreSame(statusBefore, FindByAutomationId<ComboBox>("Skills_StatusFilter"));
+
+            var sortName = TryFindByAutomationId<Button>("Skills_Sort_name");
+            Assert.IsNotNull(sortName, "Wide layout (1680x960) must render Skills_Sort_name.");
+            Assert.IsTrue(sortName.Visibility == Visibility.Visible && sortName.ActualWidth > 0,
+                $"Expected Skills_Sort_name to be visible with ActualWidth > 0, got Visibility={sortName.Visibility}, ActualWidth={sortName.ActualWidth:F1}.");
+
+            var skillsPage = FindByAutomationId<FrameworkElement>("SkillsPage");
+            var detailPaneWide = FindByAutomationId<FrameworkElement>("Skills_DetailPane");
+            var targetBounds = BoundsRelativeTo(FindByAutomationId<ComboBox>("Skills_TargetFilter"), skillsPage);
+            var detailBounds = BoundsRelativeTo(detailPaneWide, skillsPage);
+            double leftDelta = Math.Abs(targetBounds.Left - detailBounds.Left);
+            Assert.IsTrue(leftDelta <= 4.0,
+                $"Expected Skills_TargetFilter left ({targetBounds.Left:F1}) to align with Skills_DetailPane left ({detailBounds.Left:F1}) within 4.0 DIP, delta={leftDelta:F1}.");
+
+            var openFileAfter = FindOpenFileButton();
+            Assert.AreSame(openFileBefore, openFileAfter,
+                "Expected Skill_OpenFile_* button to be preserved across the 1520px breakpoint.");
+            var wideOpenFileBounds = BoundsRelativeTo(openFileAfter, detailPaneWide);
+
+            Assert.AreEqual(1, CountVisibleSelectModeButtons(RootElement),
+                "Expected exactly 1 visible Skills_SelectMode button at 1680x960 DIP.");
+
+            appWindow.Resize(new Windows.Graphics.SizeInt32(
+                (int)Math.Round(1080 * scale),
+                (int)Math.Round(820 * scale)));
+            await WaitForUiAsync(220);
+
+            Assert.AreSame(targetBefore, FindByAutomationId<ComboBox>("Skills_TargetFilter"));
+            Assert.AreSame(sourceBefore, FindByAutomationId<ComboBox>("Skills_CategoryFilter"));
+            Assert.AreSame(statusBefore, FindByAutomationId<ComboBox>("Skills_StatusFilter"));
+            var detailPaneRestored = FindByAutomationId<FrameworkElement>("Skills_DetailPane");
+            var openFileRestored = FindOpenFileButton();
+            Assert.AreSame(openFileBefore, openFileRestored,
+                "Expected Skill_OpenFile_* button to be preserved after resizing back to 1080x820 DIP.");
+            var restoredOpenFileBounds = BoundsRelativeTo(openFileRestored, detailPaneRestored);
+            Assert.IsTrue(
+                wideOpenFileBounds.Top < restoredOpenFileBounds.Top || wideOpenFileBounds.Left > restoredOpenFileBounds.Left + 200,
+                $"Expected Skill_OpenFile_* button to shift top/right relative to Skills_DetailPane at >=1520px: wide={wideOpenFileBounds}, restored={restoredOpenFileBounds}.");
+            Assert.AreEqual(1, CountVisibleSelectModeButtons(RootElement),
+                "Expected exactly 1 visible Skills_SelectMode button after resizing back to 1080x820 DIP.");
+
+            appWindow.Resize(new Windows.Graphics.SizeInt32(
+                (int)Math.Round(680 * scale),
+                (int)Math.Round(820 * scale)));
+            await WaitForUiAsync(220);
+
+            var filterBarNarrow = FindByAutomationId<FrameworkElement>("Common_FilterBar");
+            var targetNarrow = FindByAutomationId<ComboBox>("Skills_TargetFilter");
+            Assert.AreSame(targetBefore, targetNarrow,
+                "Expected Skills_TargetFilter to be preserved when resizing down to 680x820 DIP.");
+            Assert.AreSame(sourceBefore, FindByAutomationId<ComboBox>("Skills_CategoryFilter"));
+            Assert.AreSame(statusBefore, FindByAutomationId<ComboBox>("Skills_StatusFilter"));
+            Assert.IsTrue(targetNarrow.ActualWidth > 0,
+                $"Expected Skills_TargetFilter ActualWidth > 0 at 680x820 DIP, got {targetNarrow.ActualWidth:F1}.");
+            var narrowTargetBounds = BoundsRelativeTo(targetNarrow, filterBarNarrow);
+            Assert.IsTrue(
+                narrowTargetBounds.Left >= -1.0 &&
+                narrowTargetBounds.Top >= -1.0 &&
+                narrowTargetBounds.Right <= filterBarNarrow.ActualWidth + 1.0 &&
+                narrowTargetBounds.Bottom <= filterBarNarrow.ActualHeight + 1.0,
+                $"Expected Skills_TargetFilter ({narrowTargetBounds}) to stay inside Common_FilterBar ({filterBarNarrow.ActualWidth:F1}x{filterBarNarrow.ActualHeight:F1}) at 680x820 DIP.");
+
+            appWindow.Resize(new Windows.Graphics.SizeInt32(
+                (int)Math.Round(1680 * scale),
+                (int)Math.Round(960 * scale)));
+            await WaitForUiAsync(220);
+
+            Assert.AreSame(targetBefore, FindByAutomationId<ComboBox>("Skills_TargetFilter"));
+            Assert.AreSame(sourceBefore, FindByAutomationId<ComboBox>("Skills_CategoryFilter"));
+            Assert.AreSame(statusBefore, FindByAutomationId<ComboBox>("Skills_StatusFilter"));
+            var sortNameRestoredWide = TryFindByAutomationId<Button>("Skills_Sort_name");
+            Assert.IsNotNull(sortNameRestoredWide, "Wide layout (1680x960) after narrow resize must restore Skills_Sort_name.");
+            Assert.IsTrue(sortNameRestoredWide.Visibility == Visibility.Visible && sortNameRestoredWide.ActualWidth > 0,
+                $"Expected restored Skills_Sort_name to be visible with ActualWidth > 0, got Visibility={sortNameRestoredWide.Visibility}, ActualWidth={sortNameRestoredWide.ActualWidth:F1}.");
+            var restoredWideSkillsPage = FindByAutomationId<FrameworkElement>("SkillsPage");
+            var restoredWideTargetBounds = BoundsRelativeTo(FindByAutomationId<ComboBox>("Skills_TargetFilter"), restoredWideSkillsPage);
+            var restoredWideDetailBounds = BoundsRelativeTo(FindByAutomationId<FrameworkElement>("Skills_DetailPane"), restoredWideSkillsPage);
+            double restoredWideLeftDelta = Math.Abs(restoredWideTargetBounds.Left - restoredWideDetailBounds.Left);
+            Assert.IsTrue(restoredWideLeftDelta <= 4.0,
+                $"Expected Skills_TargetFilter left ({restoredWideTargetBounds.Left:F1}) to align with Skills_DetailPane left ({restoredWideDetailBounds.Left:F1}) within 4.0 DIP after narrow->wide resize, delta={restoredWideLeftDelta:F1}.");
+            Assert.AreEqual(1, CountVisibleSelectModeButtons(RootElement),
+                "Expected exactly 1 visible Skills_SelectMode button after resizing back to 1680x960 DIP.");
+        }
+        finally
+        {
+            appWindow.Resize(originalSize);
+            await WaitForUiAsync(150);
         }
     }
 

@@ -53,7 +53,20 @@ public abstract class AurequoThemedComponent : Component
     private static readonly object[] NoDeps = [];
     private static readonly ConditionalWeakTable<ComboBox, object> s_hookedComboBoxes = new();
     private static readonly ConditionalWeakTable<Popup, StrongBox<int>> s_popupSyncedEpoch = new();
+    private static readonly Windows.UI.ViewManagement.UISettings? s_uiSettings = TryCreateUiSettings();
     private static int s_themeResourceEpoch;
+
+    private static Windows.UI.ViewManagement.UISettings? TryCreateUiSettings()
+    {
+        try
+        {
+            return new Windows.UI.ViewManagement.UISettings();
+        }
+        catch
+        {
+            return null;
+        }
+    }
 
     [DllImport("dwmapi.dll", PreserveSig = true)]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
@@ -181,7 +194,7 @@ public abstract class AurequoThemedComponent : Component
     {
         try
         {
-            return new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
+            return s_uiSettings?.AnimationsEnabled ?? true;
         }
         catch
         {
@@ -516,8 +529,6 @@ public abstract class AurequoThemedComponent : Component
                         break;
 
                     case Microsoft.UI.Xaml.Controls.Expander exp when exp.RequestedTheme == ElementTheme.Default:
-                    case CommunityToolkit.WinUI.Controls.SettingsExpander sexp when sexp.RequestedTheme == ElementTheme.Default:
-                    case CommunityToolkit.WinUI.Controls.SettingsCard scard when scard.RequestedTheme == ElementTheme.Default:
                     case Button btn when btn.RequestedTheme == ElementTheme.Default:
                     case NavigationView nav when nav.RequestedTheme == ElementTheme.Default:
                     case NavigationViewItem navItem when navItem.RequestedTheme == ElementTheme.Default:

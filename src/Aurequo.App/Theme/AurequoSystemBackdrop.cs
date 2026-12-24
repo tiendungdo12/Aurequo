@@ -37,7 +37,7 @@ public enum BackdropPreset
 /// Provides real <see cref="DesktopAcrylicKind.Thin"/>, tuned clear-glass acrylic,
 /// Light/Dark fallback colors, and optional <see cref="KeepLitWhenInactive"/> behavior.
 /// </summary>
-public sealed class AurequoSystemBackdrop : SystemBackdrop
+public sealed partial class AurequoSystemBackdrop : SystemBackdrop
 {
     private static readonly Color AcrylicBaseTintDark = Color.FromArgb(0xFF, 0x2C, 0x2C, 0x2C);
     private static readonly Color AcrylicBaseFallbackDark = Color.FromArgb(0xFF, 0x2C, 0x2C, 0x2C);

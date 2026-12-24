@@ -363,9 +363,13 @@ public sealed record AppSettings
     public bool EnableUpdateNotifications => EnableSkillUpdateNotifications;
 
     /// <summary>
-    /// Whether Aurequo automatically checks for new application releases in the background on startup.
+    /// Explicit opt-in to anonymous background release checks in standalone builds.
+    /// Uses a new key because the old, inactive EnableAppUpdateChecks defaulted to true.
     /// </summary>
-    public bool EnableAppUpdateChecks { get; init; } = true;
+    public bool EnableBackgroundAppUpdateChecks { get; init; }
+
+    public DateTimeOffset? LastSuccessfulAppUpdateCheckUtc { get; init; }
+    public string? LastNotifiedAppUpdateVersion { get; init; }
 
     /// <summary>
     /// UI display language setting: "system" (Follow System), "en-US" (English US), or "vi-VN" (Tiếng Việt).

@@ -172,7 +172,7 @@ public static class BulkSelectionBar
 
     /// <summary>
     /// Wraps a master-list row body with native selection chrome: detail accent indicator (hidden in select mode),
-    /// left checkbox column when selecting, row click toggling, conditional right-click context menu, and hairline divider.
+    /// left checkbox column when selecting, row click toggling, lazy right-click context menu, and hairline divider.
     /// </summary>
     public static Element WrapTableRow(
         Element rowBody,
@@ -183,7 +183,7 @@ public static class BulkSelectionBar
         bool isChecked,
         Action onSelect,
         Action<bool>? onCheckedChanged,
-        IReadOnlyList<MenuFlyoutItemBase> contextMenuItems,
+        Func<IReadOnlyList<LazyContextMenuItem>>? lazyContextMenuFactory,
         string? buttonAutomationName = null)
     {
         ArgumentNullException.ThrowIfNull(rowBody);
@@ -223,14 +223,9 @@ public static class BulkSelectionBar
             .HorizontalContentAlignment(HorizontalAlignment.Stretch)
             .HAlign(HorizontalAlignment.Stretch);
 
-        Element finalRowButton = rowButton;
-        if (!isSelectMode)
-        {
-            var selectableButton = rowButton.SelectOnRightClick(onSelect);
-            finalRowButton = contextMenuItems.Count > 0
-                ? selectableButton.WithContextFlyout(MenuItems(contextMenuItems as MenuFlyoutItemBase[] ?? [.. contextMenuItems]))
-                : selectableButton;
-        }
+        Element finalRowButton = isSelectMode
+            ? rowButton
+            : rowButton.LazyContextMenu(onSelect, lazyContextMenuFactory);
 
         Element rowContent = isSelectMode
             ? Grid([GridSize.Px(34), GridSize.Star()], [GridSize.Auto],
@@ -256,6 +251,7 @@ public static class BulkSelectionBar
             .BorderThickness(0, 0, 0, 1)
             .CornerRadius(0)
             .HAlign(HorizontalAlignment.Stretch)
+            .Set(static b => b.UseLayoutRounding = true)
             .AutomationId($"{automationId}_Container");
     }
 }

@@ -74,9 +74,13 @@ public sealed class CodexTomlMcpConfigAdapter : IMcpConfigAdapter
             return new Dictionary<string, McpServerDefinition>(StringComparer.Ordinal);
         }
 
-        TomlTable? rootTable = TomlSerializer.Deserialize<TomlTable>(tomlText);
-        if (rootTable is null ||
-            !rootTable.TryGetValue("mcp_servers", out object? rawServers) ||
+        return ReadServers(ParseSyntaxStrict(tomlText, resolvedPath));
+    }
+
+    private static IReadOnlyDictionary<string, McpServerDefinition> ReadServers(DocumentSyntax doc)
+    {
+        TomlTable rootTable = ParseRootTableFromSyntax(doc);
+        if (!rootTable.TryGetValue("mcp_servers", out object? rawServers) ||
             rawServers is not TomlTable serversTable)
         {
             return new Dictionary<string, McpServerDefinition>(StringComparer.Ordinal);
@@ -108,15 +112,14 @@ public sealed class CodexTomlMcpConfigAdapter : IMcpConfigAdapter
 
         McpSafetyGuard.VerifyWritable(target, nativeKey, definition, _userProfileOverride);
 
-        // Also check any existing entry on disk before mutating
-        var existingServers = await ReadServersAsync(target, cancellationToken).ConfigureAwait(false);
+        // Check and edit the same snapshot of the existing entry.
+        string existingText = await ReadFileIfExistsAsync(target.ConfigPath, cancellationToken).ConfigureAwait(false);
+        DocumentSyntax doc = ParseSyntaxStrict(existingText, target.ConfigPath);
+        var existingServers = ReadServers(doc);
         if (existingServers.TryGetValue(nativeKey, out McpServerDefinition? existingDef))
         {
             McpSafetyGuard.VerifyWritable(target, nativeKey, existingDef, _userProfileOverride);
         }
-
-        string existingText = await ReadFileIfExistsAsync(target.ConfigPath, cancellationToken).ConfigureAwait(false);
-        DocumentSyntax doc = ParseSyntaxStrict(existingText, target.ConfigPath);
 
         string serverSnippet = BuildServerTomlSnippet(nativeKey, definition);
         DocumentSyntax snippetDoc = SyntaxParser.Parse(serverSnippet);
@@ -124,6 +127,14 @@ public sealed class CodexTomlMcpConfigAdapter : IMcpConfigAdapter
         {
             throw new InvalidOperationException(
                 $"Generated invalid TOML for Codex MCP server '{nativeKey}': {FormatDiagnostics(snippetDoc.Diagnostics)}");
+        }
+
+        if (FindRootInlineServers(doc) is { } inlineServers)
+        {
+            string replacement = BuildInlineServerEntry(nativeKey, snippetDoc);
+            EditInlineItems(inlineServers, nativeKey, replacement);
+            await WriteInlineEditAsync(target, doc, existingText, cancellationToken).ConfigureAwait(false);
+            return;
         }
 
         var newTables = new List<TableSyntaxBase>();
@@ -215,25 +226,29 @@ public sealed class CodexTomlMcpConfigAdapter : IMcpConfigAdapter
 
         McpSafetyGuard.VerifyWritable(target, nativeKey, definition: null, _userProfileOverride);
 
-        var existingServers = await ReadServersAsync(target, cancellationToken).ConfigureAwait(false);
-        if (existingServers.TryGetValue(nativeKey, out McpServerDefinition? existingDef))
-        {
-            McpSafetyGuard.VerifyWritable(target, nativeKey, existingDef, _userProfileOverride);
-        }
-
-        string resolvedPath = McpSafetyGuard.ResolveFinalTargetPath(target.ConfigPath);
-        if (!File.Exists(resolvedPath))
-        {
-            return false;
-        }
-
-        string existingText = await File.ReadAllTextAsync(resolvedPath, cancellationToken).ConfigureAwait(false);
+        string existingText = await ReadFileIfExistsAsync(target.ConfigPath, cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(existingText))
         {
             return false;
         }
 
         DocumentSyntax doc = ParseSyntaxStrict(existingText, target.ConfigPath);
+        var existingServers = ReadServers(doc);
+        if (existingServers.TryGetValue(nativeKey, out McpServerDefinition? existingDef))
+        {
+            McpSafetyGuard.VerifyWritable(target, nativeKey, existingDef, _userProfileOverride);
+        }
+
+        if (FindRootInlineServers(doc) is { } inlineServers)
+        {
+            if (!EditInlineItems(inlineServers, nativeKey, replacement: null))
+            {
+                return false;
+            }
+            await WriteInlineEditAsync(target, doc, existingText, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+
         bool removedDotted = RemoveDottedEntriesForServer(doc, nativeKey);
 
         List<int> matchingIndices = FindMatchingServerTableIndices(doc, nativeKey);
@@ -270,7 +285,9 @@ public sealed class CodexTomlMcpConfigAdapter : IMcpConfigAdapter
 
         McpSafetyGuard.VerifyWritable(target, nativeKey, definition: null, _userProfileOverride);
 
-        var existingServers = await ReadServersAsync(target, cancellationToken).ConfigureAwait(false);
+        string existingText = await ReadFileIfExistsAsync(target.ConfigPath, cancellationToken).ConfigureAwait(false);
+        DocumentSyntax doc = ParseSyntaxStrict(existingText, target.ConfigPath);
+        var existingServers = ReadServers(doc);
         if (!existingServers.TryGetValue(nativeKey, out McpServerDefinition? existingDef))
         {
             return false;
@@ -278,8 +295,24 @@ public sealed class CodexTomlMcpConfigAdapter : IMcpConfigAdapter
 
         McpSafetyGuard.VerifyWritable(target, nativeKey, existingDef, _userProfileOverride);
 
-        string existingText = await ReadFileIfExistsAsync(target.ConfigPath, cancellationToken).ConfigureAwait(false);
-        DocumentSyntax doc = ParseSyntaxStrict(existingText, target.ConfigPath);
+        if (FindRootInlineServers(doc) is { } inlineServers)
+        {
+            string enabledValue = enabled ? "true" : "false";
+            var entry = inlineServers.Items.FirstOrDefault(item =>
+                ExtractKeySegments(item.KeyValue?.Key) is [var key] && key == nativeKey);
+            if (entry?.KeyValue?.Value is InlineTableSyntax inlineServer)
+            {
+                EditInlineItems(inlineServer, "enabled", $"enabled = {enabledValue}");
+            }
+            else
+            {
+                string keyPrefix = FormatTomlKeySegment(nativeKey);
+                string enabledPair = $"{keyPrefix}.enabled = {enabledValue}";
+                EditInlineItems(inlineServers, nativeKey, enabledPair, dottedField: "enabled");
+            }
+            await WriteInlineEditAsync(target, doc, existingText, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
 
         TableSyntax? targetTable = null;
         foreach (TableSyntaxBase table in doc.Tables)
@@ -402,6 +435,83 @@ public sealed class CodexTomlMcpConfigAdapter : IMcpConfigAdapter
         return needsQuotes
             ? TomlFormatHelper.ToString(segment, TomlPropertyDisplayKind.Default)
             : segment;
+    }
+
+    private static InlineTableSyntax? FindRootInlineServers(DocumentSyntax doc) => doc.KeyValues
+        .FirstOrDefault(kv => ExtractKeySegments(kv.Key) is ["mcp_servers"])?.Value as InlineTableSyntax;
+
+    private static string BuildInlineServerEntry(string nativeKey, DocumentSyntax snippet)
+    {
+        // Reuse the section writer's field, quoting and transport rules. Subtables become dotted fields.
+        var pairs = new List<string>();
+        foreach (TableSyntaxBase table in snippet.Tables)
+        {
+            string prefix = string.Concat(ExtractKeySegments(table.Name).Skip(2)
+                .Select(part => FormatTomlKeySegment(part) + "."));
+            pairs.AddRange(table.Items.Select(kv => prefix + kv.ToString().Trim()));
+        }
+        return $"{FormatTomlKeySegment(nativeKey)} = {{ {string.Join(", ", pairs)} }}";
+    }
+
+    private static bool EditInlineItems(
+        InlineTableSyntax table, string firstKey, string? replacement, string? dottedField = null)
+    {
+        var pairs = new List<string>();
+        bool matched = false;
+        foreach (InlineTableItemSyntax item in table.Items)
+        {
+            var key = ExtractKeySegments(item.KeyValue?.Key);
+            if (key.Count > 0 && key[0] == firstKey &&
+                (dottedField is null || (key.Count == 2 && key[1] == dottedField)))
+            {
+                if (!matched && replacement is not null)
+                {
+                    pairs.Add(replacement);
+                }
+                matched = true;
+            }
+            else if (item.KeyValue is { } value)
+            {
+                pairs.Add(value.ToString().Trim());
+            }
+        }
+        if (!matched)
+        {
+            if (replacement is null)
+            {
+                return false;
+            }
+            pairs.Add(replacement);
+        }
+
+        // Only replace the items: keep the existing braces, outer key, and comments/trivia.
+        var snippet = ParseSyntaxStrict($"value = {{ {string.Join(", ", pairs)} }}\n", "inline MCP table");
+        var parsed = (InlineTableSyntax)snippet.KeyValues.GetChild(0)!.Value!;
+        while (table.Items.ChildrenCount > 0)
+        {
+            table.Items.RemoveChildAt(table.Items.ChildrenCount - 1);
+        }
+        while (parsed.Items.ChildrenCount > 0)
+        {
+            var item = parsed.Items.GetChild(0)!;
+            parsed.Items.RemoveChildAt(0);
+            table.Items.Add(item);
+        }
+        return true;
+    }
+
+    private static async Task WriteInlineEditAsync(
+        McpTargetInstance target, DocumentSyntax doc, string original, CancellationToken cancellationToken)
+    {
+        string output = NormalizeTrailingNewline(doc.ToString());
+        ValidateTomlRoundTrip(output, target.ConfigPath);
+        if (!string.Equals(original, await ReadFileIfExistsAsync(target.ConfigPath, cancellationToken)
+                .ConfigureAwait(false), StringComparison.Ordinal))
+        {
+            throw new IOException("The Codex configuration changed during the edit. Refresh and try again.");
+        }
+        await McpSafetyGuard.WriteAllTextAtomicSymlinkSafeAsync(
+            target.ConfigPath, output, createBackupOnFirstEdit: true, cancellationToken).ConfigureAwait(false);
     }
 
     private static McpServerDefinition ParseCodexServerTable(string nativeKey, TomlTable serverTable)
@@ -637,33 +747,264 @@ public sealed class CodexTomlMcpConfigAdapter : IMcpConfigAdapter
         return false;
     }
 
-    private static bool TryConvertTomlValueToJsonElement(object value, out JsonElement element)
+    private static TomlTable ParseRootTableFromSyntax(DocumentSyntax doc)
     {
-        object? normalized = NormalizeTomlObjectForJson(value);
-        if (normalized is null)
+        var root = new TomlTable();
+        for (int i = 0; i < doc.KeyValues.ChildrenCount; i++)
         {
-            element = default;
-            return false;
+            KeyValueSyntax? kv = doc.KeyValues.GetChild(i);
+            if (kv is not null)
+            {
+                ApplyKeyValueToTable(root, kv);
+            }
         }
 
-        string json = JsonSerializer.Serialize(normalized);
-        using JsonDocument doc = JsonDocument.Parse(json);
+        for (int i = 0; i < doc.Tables.ChildrenCount; i++)
+        {
+            TableSyntaxBase? tableNode = doc.Tables.GetChild(i);
+            if (tableNode is null)
+            {
+                continue;
+            }
+
+            List<string> segments = ExtractKeySegments(tableNode.Name);
+            if (segments.Count == 0)
+            {
+                continue;
+            }
+
+            TomlTable? target = null;
+            if (tableNode is TableSyntax)
+            {
+                target = GetOrCreateNestedTable(root, segments);
+            }
+            else if (tableNode is TableArraySyntax)
+            {
+                TomlTable parent = segments.Count > 1
+                    ? GetOrCreateNestedTable(root, segments.Take(segments.Count - 1).ToList())
+                    : root;
+                string leaf = segments[^1];
+                if (!parent.TryGetValue(leaf, out object? existingArr) || existingArr is not TomlTableArray arr)
+                {
+                    arr = new TomlTableArray();
+                    parent[leaf] = arr;
+                }
+
+                target = new TomlTable();
+                arr.Add(target);
+            }
+
+            if (target is null)
+            {
+                continue;
+            }
+
+            for (int j = 0; j < tableNode.Items.ChildrenCount; j++)
+            {
+                KeyValueSyntax? kv = tableNode.Items.GetChild(j);
+                if (kv is not null)
+                {
+                    ApplyKeyValueToTable(target, kv);
+                }
+            }
+        }
+
+        return root;
+    }
+
+    private static TomlTable GetOrCreateNestedTable(TomlTable root, IReadOnlyList<string> segments)
+    {
+        TomlTable current = root;
+        for (int i = 0; i < segments.Count; i++)
+        {
+            string seg = segments[i];
+            if (current.TryGetValue(seg, out object? existing))
+            {
+                if (existing is TomlTable tbl)
+                {
+                    current = tbl;
+                    continue;
+                }
+
+                if (existing is TomlTableArray arr && arr.Count > 0)
+                {
+                    current = arr[^1];
+                    continue;
+                }
+            }
+
+            var created = new TomlTable();
+            current[seg] = created;
+            current = created;
+        }
+
+        return current;
+    }
+
+    private static void ApplyKeyValueToTable(TomlTable table, KeyValueSyntax kv)
+    {
+        if (kv.Key is null || kv.Value is null)
+        {
+            return;
+        }
+
+        List<string> segments = ExtractKeySegments(kv.Key);
+        if (segments.Count == 0)
+        {
+            return;
+        }
+
+        TomlTable target = segments.Count > 1
+            ? GetOrCreateNestedTable(table, segments.Take(segments.Count - 1).ToList())
+            : table;
+
+        object? parsed = ParseTomlValueSyntax(kv.Value);
+        if (parsed is not null)
+        {
+            target[segments[^1]] = parsed;
+        }
+    }
+
+    private static object? ParseTomlValueSyntax(ValueSyntax valueSyntax) => valueSyntax switch
+    {
+        StringValueSyntax s => s.Value ?? string.Empty,
+        BooleanValueSyntax b => b.Value,
+        IntegerValueSyntax i => i.Value,
+        FloatValueSyntax f => f.Value,
+        DateTimeValueSyntax dt => dt.Value,
+        ArraySyntax arr => ParseTomlArraySyntax(arr),
+        InlineTableSyntax tbl => ParseTomlInlineTableSyntax(tbl),
+        _ => null
+    };
+
+    private static TomlArray ParseTomlArraySyntax(ArraySyntax arr)
+    {
+        var result = new TomlArray();
+        for (int i = 0; i < arr.Items.ChildrenCount; i++)
+        {
+            ArrayItemSyntax? item = arr.Items.GetChild(i);
+            if (item?.Value is not null)
+            {
+                object? val = ParseTomlValueSyntax(item.Value);
+                if (val is not null)
+                {
+                    result.Add(val);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private static TomlTable ParseTomlInlineTableSyntax(InlineTableSyntax tbl)
+    {
+        var result = new TomlTable();
+        for (int i = 0; i < tbl.Items.ChildrenCount; i++)
+        {
+            InlineTableItemSyntax? item = tbl.Items.GetChild(i);
+            if (item?.KeyValue is not null)
+            {
+                ApplyKeyValueToTable(result, item.KeyValue);
+            }
+        }
+
+        return result;
+    }
+
+    private static bool TryConvertTomlValueToJsonElement(object value, out JsonElement element)
+    {
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            if (!WriteTomlValueAsJson(writer, value))
+            {
+                element = default;
+                return false;
+            }
+        }
+
+        using JsonDocument doc = JsonDocument.Parse(buffer.WrittenMemory);
         element = doc.RootElement.Clone();
         return true;
     }
 
-    private static object? NormalizeTomlObjectForJson(object? value) => value switch
+    private static bool WriteTomlValueAsJson(Utf8JsonWriter writer, object? value)
     {
-        null => null,
-        string or bool or int or long or double or float or decimal => value,
-        TomlDateTime dt => dt.ToString(),
-        DateTime dt => dt.ToString("O", CultureInfo.InvariantCulture),
-        DateTimeOffset dto => dto.ToString("O", CultureInfo.InvariantCulture),
-        TomlArray arr => arr.Select(NormalizeTomlObjectForJson).ToList(),
-        TomlTable tbl => tbl.ToDictionary(kv => kv.Key, kv => NormalizeTomlObjectForJson(kv.Value), StringComparer.Ordinal),
-        TomlTableArray tblArr => tblArr.Select(NormalizeTomlObjectForJson).ToList(),
-        _ => Convert.ToString(value, CultureInfo.InvariantCulture)
-    };
+        switch (value)
+        {
+            case null:
+                return false;
+            case string s:
+                writer.WriteStringValue(s);
+                return true;
+            case bool b:
+                writer.WriteBooleanValue(b);
+                return true;
+            case int i:
+                writer.WriteNumberValue(i);
+                return true;
+            case long l:
+                writer.WriteNumberValue(l);
+                return true;
+            case double d:
+                writer.WriteNumberValue(d);
+                return true;
+            case float f:
+                writer.WriteNumberValue(f);
+                return true;
+            case decimal m:
+                writer.WriteNumberValue(m);
+                return true;
+            case TomlDateTime dt:
+                writer.WriteStringValue(dt.ToString());
+                return true;
+            case DateTime dt:
+                writer.WriteStringValue(dt.ToString("O", CultureInfo.InvariantCulture));
+                return true;
+            case DateTimeOffset dto:
+                writer.WriteStringValue(dto.ToString("O", CultureInfo.InvariantCulture));
+                return true;
+            case TomlArray arr:
+                writer.WriteStartArray();
+                foreach (object? item in arr)
+                {
+                    if (!WriteTomlValueAsJson(writer, item))
+                    {
+                        writer.WriteNullValue();
+                    }
+                }
+                writer.WriteEndArray();
+                return true;
+            case TomlTable tbl:
+                writer.WriteStartObject();
+                foreach (var kv in tbl)
+                {
+                    writer.WritePropertyName(kv.Key);
+                    if (!WriteTomlValueAsJson(writer, kv.Value))
+                    {
+                        writer.WriteNullValue();
+                    }
+                }
+                writer.WriteEndObject();
+                return true;
+            case TomlTableArray tblArr:
+                writer.WriteStartArray();
+                foreach (TomlTable row in tblArr)
+                {
+                    WriteTomlValueAsJson(writer, row);
+                }
+                writer.WriteEndArray();
+                return true;
+            default:
+                string? fallback = Convert.ToString(value, CultureInfo.InvariantCulture);
+                if (fallback is null)
+                {
+                    return false;
+                }
+                writer.WriteStringValue(fallback);
+                return true;
+        }
+    }
 
     private static List<int> FindMatchingServerTableIndices(DocumentSyntax doc, string nativeKey)
     {

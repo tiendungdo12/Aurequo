@@ -73,8 +73,11 @@ public static class SkillDetail
             var (copiedKey, setCopiedKey) = UseState<string?>(null);
             var (selectedRelFile, setSelectedRelFile) = UseState<string?>(null);
             var scrollViewRef = this.UseElementRef<Microsoft.UI.Xaml.Controls.ScrollView>();
-            bool isCompact = !UseBreakpoint(760);
-            bool isWide = UseBreakpoint(1520);
+            var window = UseWindow();
+            bool isCompact = !UseExternalStore(
+                WindowBreakpoints.GetSubscribe(window),
+                () => WindowBreakpoints.Matches(window, 760));
+            bool isWide = WindowBreakpoints.Matches(window, 1520);
             string safeKey = SafeAutomationId(props.Skill.CatalogKey);
 
             UseEffect(() =>
@@ -167,37 +170,43 @@ public static class SkillDetail
                 })
                 .HAlign(HorizontalAlignment.Stretch);
 
-            // Card 1: Horizontal Overview Card on wide viewports (>= 1520px), flush-right actions aligned cleanly
-            Element overviewContent = !isWide || allActions.Count == 0
-                ? VStack(8,
-                    leftOverview,
-                    ifThen(allActions.Count > 0, () =>
-                        FlexRow(allActions.ToArray()) with
-                        {
-                            Wrap = FlexWrap.Wrap,
-                            ColumnGap = 8,
-                            RowGap = 8,
-                            AlignItems = FlexAlign.Center
-                        }))
-                    .HAlign(HorizontalAlignment.Stretch)
-                : (Grid(
-                    [GridSize.Star(), GridSize.Auto],
-                    [GridSize.Auto],
-                    leftOverview.Grid(0, 0),
-                    HStack(8, allActions.ToArray())
-                        .HAlign(HorizontalAlignment.Right)
-                        .VAlign(VerticalAlignment.Top)
-                        .Grid(0, 1)) with
+            // Card 1: Persistent Grid across the 1520px breakpoint so overview text, badges, and action buttons never unmount
+            bool horizontalOverview = isWide && allActions.Count > 0;
+            Element? actionsPanel = allActions.Count > 0
+                ? (FlexRow(allActions.ToArray()) with
                 {
-                    ColumnSpacing = 12
-                }).HAlign(HorizontalAlignment.Stretch);
+                    Wrap = horizontalOverview ? FlexWrap.NoWrap : FlexWrap.Wrap,
+                    ColumnGap = 8,
+                    RowGap = 8,
+                    AlignItems = FlexAlign.Center
+                })
+                    .HAlign(horizontalOverview ? HorizontalAlignment.Right : HorizontalAlignment.Left)
+                    .VAlign(VerticalAlignment.Top)
+                    .Grid(horizontalOverview ? 0 : 1, horizontalOverview ? 1 : 0)
+                : null;
+
+            Element[] overviewChildren = actionsPanel is not null
+                ? [leftOverview.Grid(0, 0), actionsPanel]
+                : [leftOverview.Grid(0, 0)];
+
+            bool hasActions = allActions.Count > 0;
+            Element overviewContent = (Grid(
+                horizontalOverview ? [GridSize.Star(), GridSize.Auto] : [GridSize.Star()],
+                horizontalOverview || actionsPanel is null ? [GridSize.Auto] : [GridSize.Auto, GridSize.Auto],
+                overviewChildren) with
+            {
+                ColumnSpacing = horizontalOverview ? 12 : 0,
+                RowSpacing = horizontalOverview ? 0 : 8
+            })
+                .HAlign(HorizontalAlignment.Stretch)
+                .Set(grid => WindowBreakpoints.BindResponsive(grid, window, (g, width) => ApplyOverviewLayout(g, width, hasActions)));
 
             Element overviewCard = Card(overviewContent)
                 .Padding(isCompact ? 12 : 16, isCompact ? 10 : 12)
                 .HAlign(HorizontalAlignment.Stretch);
 
             // Card 2: Uniform 3-Column (wide) / 2-Column (medium/compact) Agent Deployment & Sync Matrix
-            Element? agentSyncCard = BuildAgentSyncCard(props, safeKey, isCompact, isWide);
+            Element? agentSyncCard = BuildAgentSyncCard(props, safeKey, isCompact, isWide, window);
 
             // Card 3: Native WinUI Segmented Button Tabs (Preview | Raw | Files & Info)
             Element modeSelector = SelectorBarHelper.SegmentedButtons(
@@ -338,7 +347,81 @@ public static class SkillDetail
         }
     }
 
-    private static Element? BuildAgentSyncCard(SkillDetailProps props, string safeSkillKey, bool isCompact, bool isWide)
+    private static void ApplyOverviewLayout(Microsoft.UI.Xaml.Controls.Grid grid, double width, bool hasActions)
+    {
+        bool horizontal = width >= 1520 && hasActions;
+        bool currentlyHorizontal = grid.ColumnDefinitions.Count == 2;
+        int targetRowCount = horizontal || !hasActions ? 1 : 2;
+        if (currentlyHorizontal == horizontal && grid.RowDefinitions.Count == targetRowCount)
+        {
+            return;
+        }
+
+        grid.ColumnDefinitions.Clear();
+        grid.ColumnDefinitions.Add(new Microsoft.UI.Xaml.Controls.ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        if (horizontal)
+        {
+            grid.ColumnDefinitions.Add(new Microsoft.UI.Xaml.Controls.ColumnDefinition { Width = GridLength.Auto });
+        }
+
+        grid.RowDefinitions.Clear();
+        for (int i = 0; i < targetRowCount; i++)
+        {
+            grid.RowDefinitions.Add(new Microsoft.UI.Xaml.Controls.RowDefinition { Height = GridLength.Auto });
+        }
+
+        grid.ColumnSpacing = horizontal ? 12 : 0;
+        grid.RowSpacing = horizontal ? 0 : 8;
+
+        if (hasActions && grid.Children.Count > 1 && grid.Children[1] is FrameworkElement actionsEl)
+        {
+            Microsoft.UI.Xaml.Controls.Grid.SetRow(actionsEl, horizontal ? 0 : 1);
+            Microsoft.UI.Xaml.Controls.Grid.SetColumn(actionsEl, horizontal ? 1 : 0);
+            actionsEl.HorizontalAlignment = horizontal ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+            if (actionsEl is FlexPanel fp)
+            {
+                fp.Wrap = horizontal ? FlexWrap.NoWrap : FlexWrap.Wrap;
+            }
+        }
+    }
+
+    private static void ApplyAgentSyncMatrixLayout(Microsoft.UI.Xaml.Controls.Grid grid, double width)
+    {
+        bool wide = width >= 1520;
+        int cols = wide ? 3 : 2;
+        int count = grid.Children.Count;
+        int rows = Math.Max(1, (count + cols - 1) / cols);
+        if (grid.ColumnDefinitions.Count == cols && grid.RowDefinitions.Count == rows)
+        {
+            return;
+        }
+
+        grid.ColumnDefinitions.Clear();
+        for (int c = 0; c < cols; c++)
+        {
+            grid.ColumnDefinitions.Add(new Microsoft.UI.Xaml.Controls.ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        }
+
+        grid.RowDefinitions.Clear();
+        for (int r = 0; r < rows; r++)
+        {
+            grid.RowDefinitions.Add(new Microsoft.UI.Xaml.Controls.RowDefinition { Height = GridLength.Auto });
+        }
+
+        grid.ColumnSpacing = 8;
+        grid.RowSpacing = 6;
+
+        for (int i = 0; i < count; i++)
+        {
+            if (grid.Children[i] is FrameworkElement child)
+            {
+                Microsoft.UI.Xaml.Controls.Grid.SetRow(child, i / cols);
+                Microsoft.UI.Xaml.Controls.Grid.SetColumn(child, i % cols);
+            }
+        }
+    }
+
+    private static Element? BuildAgentSyncCard(SkillDetailProps props, string safeSkillKey, bool isCompact, bool isWide, ReactorWindow? window)
     {
         string? lang = props.Language;
         if (props.TargetMatrix is { Count: > 0 } matrix)
@@ -471,7 +554,9 @@ public static class SkillDetail
             {
                 ColumnSpacing = 8,
                 RowSpacing = 6
-            }).HAlign(HorizontalAlignment.Stretch);
+            })
+                .HAlign(HorizontalAlignment.Stretch)
+                .Set(grid => WindowBreakpoints.BindResponsive(grid, window, static (g, width) => ApplyAgentSyncMatrixLayout(g, width)));
 
             var headerTrailing = new List<Element>();
             if (canSyncAll)

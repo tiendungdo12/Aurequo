@@ -14,7 +14,7 @@ namespace Aurequo.App.Shell;
 /// unified MCP Server &amp; Agent Skill update toast dispatching (when <c>EnableUpdateNotifications</c> is enabled),
 /// toast activation routing to <see cref="AppRoute.Mcp"/> / <see cref="AppRoute.Skills"/>, and clean unregistration on exit.
 /// </summary>
-internal sealed class SkillUpdateNotificationCoordinator : IDisposable
+internal sealed partial class SkillUpdateNotificationCoordinator : IDisposable
 {
     private const string ToastTag = "skill-updates";
     private const string McpToastTag = "mcp-updates";
@@ -225,23 +225,24 @@ internal sealed class SkillUpdateNotificationCoordinator : IDisposable
                 AppStrings.Get(lang, "Toast.McpUpdates.Button"));
         }
 
+        bool appChecksEnabled = AppBuildInfo.DistributionChannel != AppDistributionChannel.MicrosoftStore
+            && state.Settings.EnableBackgroundAppUpdateChecks
+            && enabled;
         var (shouldNotifyApp, nextAppVersion) = EvaluateAppUpdateNotification(
             state.AppUpdateResult,
-            _lastNotifiedAppVersion,
-            state.Settings.EnableAppUpdateChecks && enabled);
+            _lastNotifiedAppVersion ?? state.Settings.LastNotifiedAppUpdateVersion,
+            appChecksEnabled);
         _lastNotifiedAppVersion = nextAppVersion;
 
         if (shouldNotifyApp && nextAppVersion is not null)
         {
-            string appBodyKey = AppBuildInfo.DistributionChannel == AppDistributionChannel.MicrosoftStore
-                ? "Toast.AppUpdate.StoreBody"
-                : "Toast.AppUpdate.GitHubBody";
             ShowToast(
                 AppUpdateToastTag,
                 AppStrings.Format(lang, "Toast.AppUpdate.Title", nextAppVersion),
-                AppStrings.Get(lang, appBodyKey),
+                AppStrings.Get(lang, "Toast.AppUpdate.GitHubBody"),
                 "settings",
                 AppStrings.Get(lang, "Toast.AppUpdate.Button"));
+            _store.UpdateSettings(s => s with { LastNotifiedAppUpdateVersion = nextAppVersion });
         }
     }
 

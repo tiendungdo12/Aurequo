@@ -50,9 +50,9 @@ public sealed class AppUpdateUiTests
 
         // 1. Auto-check toggle persists
         var autoCheckToggle = FindByAutomationId<ToggleSwitch>("Setting_AppUpdateChecks");
-        Assert.IsTrue(autoCheckToggle.IsOn);
-        await ToggleAsync(autoCheckToggle, false, 150);
-        Assert.IsFalse(scope.Store.GetSnapshot().Settings.EnableAppUpdateChecks);
+        Assert.IsFalse(autoCheckToggle.IsOn);
+        await ToggleAsync(autoCheckToggle, true, 150);
+        Assert.IsTrue(scope.Store.GetSnapshot().Settings.EnableBackgroundAppUpdateChecks);
 
         // 2. Check for updates button reveals Download update action for Standalone channel
         await InvokeAsync(FindByAutomationId<Button>("Setting_AppUpdates_CheckButton"), 250);
@@ -60,7 +60,7 @@ public sealed class AppUpdateUiTests
         await InvokeAsync(actionBtn, 150);
         CollectionAssert.Contains(openedUrls, "https://github.com/tiendungdo12/Aurequo/releases/tag/v1.0.1");
 
-        // 3. Microsoft Store channel routes action button strictly to ms-windows-store URI
+        // 3. Microsoft Store channel hides GitHub update card and auto-check toggle (Store manages updates)
         openedUrls.Clear();
         var storePage = new SettingsPage(
             store: scope.Store,
@@ -79,9 +79,9 @@ public sealed class AppUpdateUiTests
             distributionChannelOverride: AppDistributionChannel.MicrosoftStore);
 
         await MountAsync(storePage);
-        var storeActionBtn = await WaitForElementAsync<Button>("Setting_AppUpdates_Action");
-        await InvokeAsync(storeActionBtn, 150);
-        CollectionAssert.Contains(openedUrls, AppUpdateService.DefaultMicrosoftStoreUri);
+        await WaitForUiAsync(150);
+        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Setting_AppUpdates_Card"));
+        Assert.IsNull(TryFindByAutomationId<ToggleSwitch>("Setting_AppUpdateChecks"));
     }
 
     [UITestMethod]

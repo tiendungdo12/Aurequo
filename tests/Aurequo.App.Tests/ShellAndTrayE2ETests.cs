@@ -41,9 +41,9 @@ public sealed class ShellAndTrayE2ETests
         Assert.IsTrue(titleBar.IsBackButtonEnabled);
 
         // Expand AboutExpander in Settings to verify NavigationHost CacheMode = Enabled preserves state
-        var expander = FindByAutomationId<CommunityToolkit.WinUI.Controls.SettingsExpander>("AboutExpander");
-        expander.IsExpanded = true;
-        await WaitForUiAsync(200);
+        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("About_Reactor"), "AboutExpander must lazily omit sub-cards when collapsed.");
+        await InvokeAsync(FindByAutomationId<Button>("AboutExpander_Toggle"), 200);
+        Assert.IsNotNull(TryFindByAutomationId<FrameworkElement>("About_Reactor"));
 
         // Click TitleBar PART_BackButton -> must go back to Skills (not Mcp!)
         var backButton = Tree(titleBar).OfType<Button>().First(b => b.Name == "PART_BackButton");
@@ -54,8 +54,7 @@ public sealed class ShellAndTrayE2ETests
         // Navigate forward to Settings again -> cached page state preserved
         scope.Store.RequestNavigate(AppRoute.Settings);
         await WaitForUiAsync(600);
-        var cachedExpander = FindByAutomationId<CommunityToolkit.WinUI.Controls.SettingsExpander>("AboutExpander");
-        Assert.IsTrue(cachedExpander.IsExpanded, "NavigationHost CacheMode=Enabled must preserve SettingsPage state.");
+        Assert.IsNotNull(TryFindByAutomationId<FrameworkElement>("About_Reactor"), "NavigationHost CacheMode=Enabled must preserve SettingsPage expanded state.");
 
         // Back twice: Settings -> Skills -> Mcp
         await InvokeAsync(backButton, 600);

@@ -8,6 +8,7 @@ using Microsoft.UI.Reactor.Core;
 using Microsoft.UI.Reactor.Layout;
 using Microsoft.UI.Xaml;
 using static Microsoft.UI.Reactor.Factories;
+using WinGrid = Microsoft.UI.Xaml.Controls.Grid;
 
 namespace Aurequo.App.Components.Pages.Skills;
 
@@ -28,7 +29,8 @@ public sealed record SkillRowProps(
     string? Language = null,
     bool IsSelectMode = false,
     bool IsChecked = false,
-    Action<bool>? OnCheckedChanged = null);
+    Action<bool>? OnCheckedChanged = null,
+    ReactorWindow? Window = null);
 
 /// <summary>
 /// Renders a seamless native WinUI 3 Fluent table row matching the sticky table header
@@ -40,99 +42,149 @@ public static class SkillRow
     public const double SourceColumnWidth = 140;
     public const double AgentsColumnWidth = 148;
 
-    /// <summary>Creates a virtual-list-friendly skill table row with aligned columns and context menu.</summary>
+    /// <summary>Creates a virtual-list-friendly, keyed-memoized skill table row with aligned columns and lazy context menu.</summary>
     public static Element Render(SkillRowProps props)
     {
         ArgumentNullException.ThrowIfNull(props);
 
-        SkillItem skill = props.Skill;
-        string? lang = props.Language;
-        SkillUpdateStatus status = GetPrimaryStatus(skill);
+        var memoKey = (
+            props.AutomationId,
+            props.Skill,
+            props.IsSelected,
+            props.Window is null && props.TabularColumns,
+            props.IsSelectMode,
+            props.IsChecked,
+            props.IsBusy,
+            props.CanRemove,
+            props.Language ?? string.Empty,
+            props.OnUpdate is not null,
+            props.OnOpenFolder is not null,
+            props.OnOpenSkillFile is not null,
+            props.OnSyncAll is not null,
+            props.OnRemove is not null);
 
-        var nameChildren = new List<Element>
+        return Memo(memoKey, () =>
         {
-            BodyStrong(skill.Name)
+            SkillItem skill = props.Skill;
+            string? lang = props.Language;
+            SkillUpdateStatus status = GetPrimaryStatus(skill);
+
+            var nameChildren = new List<Element>
+            {
+                BodyStrong(skill.Name)
+                    .MaxLines(1)
+                    .TextTrimming(TextTrimming.CharacterEllipsis)
+            };
+
+            string shortDesc = ShortDescription(skill.Description);
+            if (!string.IsNullOrWhiteSpace(shortDesc))
+            {
+                nameChildren.Add(Caption(shortDesc)
+                    .MaxLines(1)
+                    .TextTrimming(TextTrimming.CharacterEllipsis)
+                    .ToolTip(skill.Description)
+                    .Foreground(Theme.SecondaryText));
+            }
+
+            if (status is SkillUpdateStatus.UpdateAvailable
+                or SkillUpdateStatus.MissingSource
+                or SkillUpdateStatus.ModifiedLocally
+                or SkillUpdateStatus.BuiltInReadOnly)
+            {
+                nameChildren.Add(AurequoTokens.FluentBadge(FormatStatus(status, lang), GetTone(status))
+                    .HAlign(HorizontalAlignment.Left)
+                    .Margin(0, 2, 0, 0));
+            }
+
+            Element skillCell = VStack(1, nameChildren.ToArray())
+                .VAlign(VerticalAlignment.Center)
+                .AutomationId($"{props.AutomationId}_SkillCell");
+
+            string sourceText = FormatSourceLabel(skill, lang);
+            Element sourceCell = Caption(sourceText)
+                .Foreground(Theme.SecondaryText)
                 .MaxLines(1)
                 .TextTrimming(TextTrimming.CharacterEllipsis)
-        };
+                .ToolTip(sourceText)
+                .VAlign(VerticalAlignment.Center)
+                .AutomationId($"{props.AutomationId}_SourceCell");
 
-        string shortDesc = ShortDescription(skill.Description);
-        if (!string.IsNullOrWhiteSpace(shortDesc))
-        {
-            nameChildren.Add(Caption(shortDesc)
-                .MaxLines(1)
-                .TextTrimming(TextTrimming.CharacterEllipsis)
-                .ToolTip(skill.Description)
-                .Foreground(Theme.SecondaryText));
-        }
+            string[] installedTargetIds = skill.TargetInstances
+                .Where(t => skill.InstalledPaths.ContainsKey(t.TargetId))
+                .Select(t => t.TargetId)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
 
-        if (status is SkillUpdateStatus.UpdateAvailable
-            or SkillUpdateStatus.MissingSource
-            or SkillUpdateStatus.ModifiedLocally
-            or SkillUpdateStatus.BuiltInReadOnly)
-        {
-            nameChildren.Add(AurequoTokens.FluentBadge(FormatStatus(status, lang), GetTone(status))
-                .HAlign(HorizontalAlignment.Left)
-                .Margin(0, 2, 0, 0));
-        }
+            Element agentsCell = BuildAgentsCell(installedTargetIds, lang)
+                .AutomationId($"{props.AutomationId}_AgentsCell");
 
-        Element skillCell = VStack(1, nameChildren.ToArray())
-            .VAlign(VerticalAlignment.Center)
-            .AutomationId($"{props.AutomationId}_SkillCell");
+            bool initialTabular = props.Window is not null
+                ? WindowBreakpoints.Matches(props.Window, 1320)
+                : props.TabularColumns;
 
-        string sourceText = FormatSourceLabel(skill, lang);
-        Element sourceCell = Caption(sourceText)
-            .Foreground(Theme.SecondaryText)
-            .MaxLines(1)
-            .TextTrimming(TextTrimming.CharacterEllipsis)
-            .ToolTip(sourceText)
-            .VAlign(VerticalAlignment.Center)
-            .AutomationId($"{props.AutomationId}_SourceCell");
-
-        string[] installedTargetIds = skill.TargetInstances
-            .Where(t => skill.InstalledPaths.ContainsKey(t.TargetId))
-            .Select(t => t.TargetId)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-
-        Element agentsCell = BuildAgentsCell(installedTargetIds, lang)
-            .AutomationId($"{props.AutomationId}_AgentsCell");
-
-        Element rowBody = props.TabularColumns
-            ? (Grid(
-                [GridSize.Star(), GridSize.Px(SourceColumnWidth), GridSize.Px(AgentsColumnWidth)],
+            Element rowBody = (Grid(
+                initialTabular
+                    ? [GridSize.Star(), GridSize.Px(SourceColumnWidth), GridSize.Px(AgentsColumnWidth)]
+                    : [GridSize.Star(), GridSize.Auto, GridSize.Auto],
                 [GridSize.Auto],
                 skillCell.Grid(0, 0),
                 sourceCell.Grid(0, 1),
                 agentsCell.Grid(0, 2)) with
             {
-                ColumnSpacing = 12
-            }).HAlign(HorizontalAlignment.Stretch)
-            : (Grid(
-                [GridSize.Star(), GridSize.Auto],
-                [GridSize.Auto],
-                skillCell.Grid(0, 0),
-                HStack(6,
-                    AurequoTokens.FluentBadge(sourceText, BadgeTone.Neutral),
-                    agentsCell)
-                    .VAlign(VerticalAlignment.Center)
-                    .Grid(0, 1)) with
+                ColumnSpacing = initialTabular ? 12 : 8
+            })
+            .HAlign(HorizontalAlignment.Stretch)
+            .Set(grid =>
             {
-                ColumnSpacing = 8
-            }).HAlign(HorizontalAlignment.Stretch);
+                if (props.Window is { } window)
+                {
+                    WindowBreakpoints.BindResponsive(grid, window, static (g, width) => ApplyTabularColumns(g, width >= 1320));
+                }
+            });
 
-        return BulkSelectionBar.WrapTableRow(
-            rowBody,
-            props.AutomationId,
-            skill.Name,
-            props.IsSelected,
-            props.IsSelectMode,
-            props.IsChecked,
-            props.OnSelect,
-            props.OnCheckedChanged,
-            BuildContextMenuItems(props),
-            buttonAutomationName: skill.Name);
+            return BulkSelectionBar.WrapTableRow(
+                rowBody,
+                props.AutomationId,
+                skill.Name,
+                props.IsSelected,
+                props.IsSelectMode,
+                props.IsChecked,
+                props.OnSelect,
+                props.OnCheckedChanged,
+                () => BuildContextMenuItems(props),
+                buttonAutomationName: skill.Name);
+        });
     }
+
+    private static void ApplyTabularColumns(WinGrid grid, bool tabular)
+    {
+        if (grid.ColumnDefinitions.Count != 3)
+        {
+            return;
+        }
+
+        GridLength sourceWidth = tabular ? new GridLength(SourceColumnWidth) : GridLength.Auto;
+        GridLength agentsWidth = tabular ? new GridLength(AgentsColumnWidth) : GridLength.Auto;
+        double spacing = tabular ? 12 : 8;
+
+        if (!GridLengthEquals(grid.ColumnDefinitions[1].Width, sourceWidth))
+        {
+            grid.ColumnDefinitions[1].Width = sourceWidth;
+        }
+
+        if (!GridLengthEquals(grid.ColumnDefinitions[2].Width, agentsWidth))
+        {
+            grid.ColumnDefinitions[2].Width = agentsWidth;
+        }
+
+        if (Math.Abs(grid.ColumnSpacing - spacing) > 0.01)
+        {
+            grid.ColumnSpacing = spacing;
+        }
+    }
+
+    private static bool GridLengthEquals(GridLength a, GridLength b) =>
+        a.GridUnitType == b.GridUnitType && Math.Abs(a.Value - b.Value) < 0.01;
 
     public static string FormatSourceLabel(SkillItem skill, string? language)
     {
@@ -200,38 +252,29 @@ public static class SkillRow
             .ToolTip($"{countLabel}: {tooltipNames}");
     }
 
-    private static IReadOnlyList<MenuFlyoutItemBase> BuildContextMenuItems(SkillRowProps props)
+    private static IReadOnlyList<LazyContextMenuItem> BuildContextMenuItems(SkillRowProps props)
     {
         string? lang = props.Language;
-        var items = new List<MenuFlyoutItemBase>();
+        var items = new List<LazyContextMenuItem>();
         if (props.OnUpdate is { } onUpdate)
         {
-            items.Add(MenuItem(AppStrings.Get(lang, "Common.Update"), onUpdate, FluentIcons.Download) with
-            {
-                IsEnabled = !props.IsBusy
-            });
+            items.Add(new LazyContextMenuItem(AppStrings.Get(lang, "Common.Update"), onUpdate, FluentIcons.Download, IsEnabled: !props.IsBusy));
         }
         if (props.OnOpenFolder is { } onOpenFolder)
         {
-            items.Add(MenuItem(AppStrings.Get(lang, "Skills.Context.OpenFolder"), onOpenFolder, FluentIcons.Folder));
+            items.Add(new LazyContextMenuItem(AppStrings.Get(lang, "Skills.Context.OpenFolder"), onOpenFolder, FluentIcons.Folder));
         }
         if (props.OnOpenSkillFile is { } onOpenSkillFile)
         {
-            items.Add(MenuItem(AppStrings.Get(lang, "Skills.Context.OpenSkillFile"), onOpenSkillFile, FluentIcons.Document));
+            items.Add(new LazyContextMenuItem(AppStrings.Get(lang, "Skills.Context.OpenSkillFile"), onOpenSkillFile, FluentIcons.Document));
         }
         if (props.OnSyncAll is { } onSyncAll)
         {
-            items.Add(MenuItem(AppStrings.Get(lang, "Skills.Context.SyncAll"), onSyncAll, FluentIcons.Sync) with
-            {
-                IsEnabled = !props.IsBusy
-            });
+            items.Add(new LazyContextMenuItem(AppStrings.Get(lang, "Skills.Context.SyncAll"), onSyncAll, FluentIcons.Sync, IsEnabled: !props.IsBusy));
         }
         if (props.OnRemove is { } onRemove)
         {
-            items.Add(MenuItem(AppStrings.Get(lang, "Common.Remove"), onRemove, FluentIcons.Delete) with
-            {
-                IsEnabled = props.CanRemove && !props.IsBusy
-            });
+            items.Add(new LazyContextMenuItem(AppStrings.Get(lang, "Common.Remove"), onRemove, FluentIcons.Delete, IsEnabled: props.CanRemove && !props.IsBusy));
         }
         return items;
     }

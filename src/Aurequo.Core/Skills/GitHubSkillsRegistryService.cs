@@ -8,6 +8,7 @@ using System.Text.Json.Serialization;
 using Aurequo.Core.Models;
 using Aurequo.Core.Net;
 using Aurequo.Core.Security;
+using Aurequo.Core.Serialization;
 using Aurequo.Core.Skills.Sources;
 
 namespace Aurequo.Core.Skills;
@@ -47,17 +48,6 @@ public interface IGitHubSkillsRegistryService
 /// </summary>
 public sealed class GitHubSkillsRegistryService : IGitHubSkillsRegistryService, IDisposable
 {
-    private static readonly JsonSerializerOptions CacheJsonOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNameCaseInsensitive = true
-    };
-
-    private static readonly JsonSerializerOptions GitHubJsonOptions = new()
-    {
-        PropertyNameCaseInsensitive = true
-    };
-
     private readonly HttpClient _http;
     private readonly string _cachePath;
     private readonly Func<string?> _patProvider;
@@ -489,7 +479,7 @@ public sealed class GitHubSkillsRegistryService : IGitHubSkillsRegistryService, 
                 }
 
                 string json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-                var treeDoc = JsonSerializer.Deserialize<GitHubTreeResponse>(json, GitHubJsonOptions);
+                var treeDoc = JsonSerializer.Deserialize(json, GitHubApiJsonContext.Default.GitHubTreeResponse);
                 if (treeDoc?.Tree is null)
                 {
                     return (
@@ -832,7 +822,7 @@ public sealed class GitHubSkillsRegistryService : IGitHubSkillsRegistryService, 
             }
 
             string json = await File.ReadAllTextAsync(_cachePath, cancellationToken).ConfigureAwait(false);
-            var doc = JsonSerializer.Deserialize<SkillsTreeCacheDocument>(json, CacheJsonOptions);
+            var doc = JsonSerializer.Deserialize(json, GitHubCacheJsonContext.Default.SkillsTreeCacheDocument);
             return doc is null
                 ? new SkillsTreeCacheDocument()
                 : doc with
@@ -873,7 +863,7 @@ public sealed class GitHubSkillsRegistryService : IGitHubSkillsRegistryService, 
             string tempPath = $"{_cachePath}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
             try
             {
-                string json = JsonSerializer.Serialize(mergedCache, CacheJsonOptions);
+                string json = JsonSerializer.Serialize(mergedCache, GitHubCacheJsonContext.Default.SkillsTreeCacheDocument);
                 await File.WriteAllTextAsync(tempPath, json, cancellationToken).ConfigureAwait(false);
                 File.Move(tempPath, _cachePath, overwrite: true);
             }
@@ -910,13 +900,13 @@ public sealed class GitHubSkillsRegistryService : IGitHubSkillsRegistryService, 
         _cacheLock.Dispose();
     }
 
-    private sealed record SkillsTreeCacheDocument
+    internal sealed record SkillsTreeCacheDocument
     {
         public int SchemaVersion { get; init; } = 1;
         public Dictionary<string, CachedRepoTree> Entries { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
-    private sealed record CachedRepoTree
+    internal sealed record CachedRepoTree
     {
         public required string OwnerRepo { get; init; }
         public required string Branch { get; init; }
@@ -928,7 +918,7 @@ public sealed class GitHubSkillsRegistryService : IGitHubSkillsRegistryService, 
         public IReadOnlyList<UpstreamSkillEntry> Skills { get; init; } = [];
     }
 
-    private sealed record GitHubTreeResponse
+    internal sealed record GitHubTreeResponse
     {
         [JsonPropertyName("sha")]
         public string? Sha { get; init; }
@@ -940,7 +930,7 @@ public sealed class GitHubSkillsRegistryService : IGitHubSkillsRegistryService, 
         public IReadOnlyList<GitHubTreeNode>? Tree { get; init; }
     }
 
-    private sealed record GitHubTreeNode
+    internal sealed record GitHubTreeNode
     {
         [JsonPropertyName("path")]
         public string Path { get; init; } = string.Empty;

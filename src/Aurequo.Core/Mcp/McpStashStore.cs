@@ -1,5 +1,5 @@
-using System.Text.Encodings.Web;
 using System.Text.Json;
+using Aurequo.Core.Serialization;
 
 namespace Aurequo.Core.Mcp;
 
@@ -71,13 +71,6 @@ public interface IMcpStashStore
 /// </summary>
 public sealed class McpStashStore : IMcpStashStore
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNameCaseInsensitive = true,
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-    };
-
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     /// <summary>
@@ -222,7 +215,7 @@ public sealed class McpStashStore : IMcpStashStore
                 return new StashDocument();
             }
 
-            StashDocument? parsed = JsonSerializer.Deserialize<StashDocument>(json, JsonOptions);
+            StashDocument? parsed = JsonSerializer.Deserialize(json, McpStashJsonContext.Relaxed.StashDocument);
             return parsed ?? new StashDocument();
         }
         catch (JsonException)
@@ -233,7 +226,7 @@ public sealed class McpStashStore : IMcpStashStore
 
     private async Task WriteDocumentUnlockedAsync(StashDocument doc, CancellationToken cancellationToken)
     {
-        string json = JsonSerializer.Serialize(doc, JsonOptions) + Environment.NewLine;
+        string json = JsonSerializer.Serialize(doc, McpStashJsonContext.Relaxed.StashDocument) + Environment.NewLine;
         await McpSafetyGuard.WriteAllTextAtomicSymlinkSafeAsync(
             StashFilePath,
             json,
@@ -241,7 +234,7 @@ public sealed class McpStashStore : IMcpStashStore
             cancellationToken).ConfigureAwait(false);
     }
 
-    private sealed class StashDocument
+    internal sealed class StashDocument
     {
         public int SchemaVersion { get; set; } = 1;
         public Dictionary<string, McpStashEntry> Entries { get; set; } = new(StringComparer.Ordinal);

@@ -7,6 +7,7 @@ using Microsoft.UI.Reactor.Core;
 using Microsoft.UI.Reactor.Layout;
 using Microsoft.UI.Xaml;
 using static Microsoft.UI.Reactor.Factories;
+using WinGrid = Microsoft.UI.Xaml.Controls.Grid;
 
 namespace Aurequo.App.Components.Pages.Mcp;
 
@@ -33,7 +34,9 @@ public sealed record McpServerRowProps(
     string? UpdateBadgeToolTip = null,
     bool IsSelectMode = false,
     bool IsChecked = false,
-    Action<bool>? OnCheckedChanged = null);
+    Action<bool>? OnCheckedChanged = null,
+    ReactorWindow? Window = null,
+    McpInventoryItem? CallbackItem = null);
 
 /// <summary>
 /// Renders a seamless native WinUI 3 Fluent table row matching the sticky table header
@@ -45,105 +48,162 @@ public static class McpServerRow
     public const double TransportColumnWidth = 132;
     public const double AgentsColumnWidth = 148;
 
-    /// <summary>Creates a virtual-list-friendly server table row with aligned columns and context menu.</summary>
+    /// <summary>Creates a virtual-list-friendly, keyed-memoized server table row with aligned columns and lazy context menu.</summary>
     public static Element Render(McpServerRowProps props)
     {
         ArgumentNullException.ThrowIfNull(props);
 
-        string transportGlyph = props.TransportKind == McpTransportKind.Stdio
-            ? FluentIcons.Terminal
-            : FluentIcons.Globe;
+        var memoKey = (
+            props.AutomationId,
+            props.CallbackItem,
+            props.DisplayName,
+            props.Subtitle ?? string.Empty,
+            props.Transport,
+            props.TransportKind,
+            string.Join('|', props.InstalledTargetIds),
+            props.DisabledCount,
+            props.IsSelected,
+            props.Window is null && props.TabularColumns,
+            props.CanModify,
+            props.UpdateBadgeLabel ?? string.Empty,
+            props.UpdateBadgeTone,
+            props.Language ?? string.Empty,
+            props.UpdateBadgeToolTip ?? string.Empty,
+            props.IsSelectMode,
+            props.IsChecked,
+            props.OnEdit is not null,
+            props.OnTest is not null,
+            props.OnCopyEndpoint is not null,
+            props.OnRemove is not null);
 
-        Element leadingIcon = Border(FluentGlyph(transportGlyph, 13, Theme.SecondaryText)
-                .HAlign(HorizontalAlignment.Center)
-                .VAlign(VerticalAlignment.Center))
-            .Size(26, 26)
-            .CornerRadius(4)
-            .Background(Theme.ControlFillSecondary)
-            .VAlign(VerticalAlignment.Center)
-            .AccessibilityHidden();
+        return Memo(memoKey, () =>
+        {
+            string transportGlyph = props.TransportKind == McpTransportKind.Stdio
+                ? FluentIcons.Terminal
+                : FluentIcons.Globe;
 
-        var nameChildren = new List<Element>
-        {
-            BodyStrong(props.DisplayName)
-                .MaxLines(1)
-                .TextTrimming(TextTrimming.CharacterEllipsis)
-        };
-        if (!string.IsNullOrWhiteSpace(props.Subtitle))
-        {
-            nameChildren.Add(Caption(props.Subtitle)
-                .MaxLines(1)
-                .TextTrimming(TextTrimming.CharacterEllipsis)
-                .ToolTip(props.Subtitle)
-                .Foreground(Theme.SecondaryText));
-        }
+            Element leadingIcon = Border(FluentGlyph(transportGlyph, 13, Theme.SecondaryText)
+                    .HAlign(HorizontalAlignment.Center)
+                    .VAlign(VerticalAlignment.Center))
+                .Size(26, 26)
+                .CornerRadius(4)
+                .Background(Theme.ControlFillSecondary)
+                .VAlign(VerticalAlignment.Center)
+                .AccessibilityHidden();
 
-        if (!string.IsNullOrWhiteSpace(props.UpdateBadgeLabel))
-        {
-            Element statusPill = AurequoTokens.FluentBadge(props.UpdateBadgeLabel, props.UpdateBadgeTone)
-                .HAlign(HorizontalAlignment.Left)
-                .AutomationId($"{props.AutomationId}_CheckBadge");
-            if (!string.IsNullOrWhiteSpace(props.UpdateBadgeToolTip))
+            var nameChildren = new List<Element>
             {
-                statusPill = statusPill.ToolTip(props.UpdateBadgeToolTip);
+                BodyStrong(props.DisplayName)
+                    .MaxLines(1)
+                    .TextTrimming(TextTrimming.CharacterEllipsis)
+            };
+            if (!string.IsNullOrWhiteSpace(props.Subtitle))
+            {
+                nameChildren.Add(Caption(props.Subtitle)
+                    .MaxLines(1)
+                    .TextTrimming(TextTrimming.CharacterEllipsis)
+                    .ToolTip(props.Subtitle)
+                    .Foreground(Theme.SecondaryText));
             }
-            nameChildren.Add(statusPill.Margin(0, 2, 0, 0));
-        }
 
-        Element serverCell = (Grid([GridSize.Auto, GridSize.Star()], [GridSize.Auto],
-            leadingIcon.Grid(0, 0),
-            VStack(1, nameChildren.ToArray()).VAlign(VerticalAlignment.Center).Grid(0, 1)) with
-        {
-            ColumnSpacing = 10
-        })
-            .VAlign(VerticalAlignment.Center)
-            .AutomationId($"{props.AutomationId}_ServerCell");
+            if (!string.IsNullOrWhiteSpace(props.UpdateBadgeLabel))
+            {
+                Element statusPill = AurequoTokens.FluentBadge(props.UpdateBadgeLabel, props.UpdateBadgeTone)
+                    .HAlign(HorizontalAlignment.Left)
+                    .AutomationId($"{props.AutomationId}_CheckBadge");
+                if (!string.IsNullOrWhiteSpace(props.UpdateBadgeToolTip))
+                {
+                    statusPill = statusPill.ToolTip(props.UpdateBadgeToolTip);
+                }
+                nameChildren.Add(statusPill.Margin(0, 2, 0, 0));
+            }
 
-        Element transportCell = Caption(props.Transport)
-            .Foreground(Theme.SecondaryText)
-            .MaxLines(1)
-            .TextTrimming(TextTrimming.CharacterEllipsis)
-            .VAlign(VerticalAlignment.Center)
-            .AutomationId($"{props.AutomationId}_TransportCell");
+            Element serverCell = (Grid([GridSize.Auto, GridSize.Star()], [GridSize.Auto],
+                leadingIcon.Grid(0, 0),
+                VStack(1, nameChildren.ToArray()).VAlign(VerticalAlignment.Center).Grid(0, 1)) with
+            {
+                ColumnSpacing = 10
+            })
+                .VAlign(VerticalAlignment.Center)
+                .AutomationId($"{props.AutomationId}_ServerCell");
 
-        Element agentsCell = BuildAgentsCell(props.InstalledTargetIds, props.DisabledCount, props.Language)
-            .AutomationId($"{props.AutomationId}_AgentsCell");
+            Element transportCell = Caption(props.Transport)
+                .Foreground(Theme.SecondaryText)
+                .MaxLines(1)
+                .TextTrimming(TextTrimming.CharacterEllipsis)
+                .VAlign(VerticalAlignment.Center)
+                .AutomationId($"{props.AutomationId}_TransportCell");
 
-        Element rowBody = props.TabularColumns
-            ? (Grid(
-                [GridSize.Star(), GridSize.Px(TransportColumnWidth), GridSize.Px(AgentsColumnWidth)],
+            Element agentsCell = BuildAgentsCell(props.InstalledTargetIds, props.DisabledCount, props.Language)
+                .AutomationId($"{props.AutomationId}_AgentsCell");
+
+            bool initialTabular = props.Window is not null
+                ? WindowBreakpoints.Matches(props.Window, 1320)
+                : props.TabularColumns;
+
+            Element rowBody = (Grid(
+                initialTabular
+                    ? [GridSize.Star(), GridSize.Px(TransportColumnWidth), GridSize.Px(AgentsColumnWidth)]
+                    : [GridSize.Star(), GridSize.Auto, GridSize.Auto],
                 [GridSize.Auto],
                 serverCell.Grid(0, 0),
                 transportCell.Grid(0, 1),
                 agentsCell.Grid(0, 2)) with
             {
-                ColumnSpacing = 12
-            }).HAlign(HorizontalAlignment.Stretch)
-            : (Grid(
-                [GridSize.Star(), GridSize.Auto],
-                [GridSize.Auto],
-                serverCell.Grid(0, 0),
-                HStack(6,
-                    AurequoTokens.FluentBadge(props.Transport, BadgeTone.Neutral),
-                    agentsCell)
-                    .VAlign(VerticalAlignment.Center)
-                    .Grid(0, 1)) with
+                ColumnSpacing = initialTabular ? 12 : 8
+            })
+            .HAlign(HorizontalAlignment.Stretch)
+            .Set(grid =>
             {
-                ColumnSpacing = 8
-            }).HAlign(HorizontalAlignment.Stretch);
+                if (props.Window is { } window)
+                {
+                    WindowBreakpoints.BindResponsive(grid, window, static (g, width) => ApplyTabularColumns(g, width >= 1320));
+                }
+            });
 
-        return BulkSelectionBar.WrapTableRow(
-            rowBody,
-            props.AutomationId,
-            props.DisplayName,
-            props.IsSelected,
-            props.IsSelectMode,
-            props.IsChecked,
-            props.OnSelect,
-            props.OnCheckedChanged,
-            BuildContextMenuItems(props),
-            buttonAutomationName: $"Select {props.DisplayName}");
+            return BulkSelectionBar.WrapTableRow(
+                rowBody,
+                props.AutomationId,
+                props.DisplayName,
+                props.IsSelected,
+                props.IsSelectMode,
+                props.IsChecked,
+                props.OnSelect,
+                props.OnCheckedChanged,
+                () => BuildContextMenuItems(props),
+                buttonAutomationName: $"Select {props.DisplayName}");
+        });
     }
+
+    private static void ApplyTabularColumns(WinGrid grid, bool tabular)
+    {
+        if (grid.ColumnDefinitions.Count != 3)
+        {
+            return;
+        }
+
+        GridLength transportWidth = tabular ? new GridLength(TransportColumnWidth) : GridLength.Auto;
+        GridLength agentsWidth = tabular ? new GridLength(AgentsColumnWidth) : GridLength.Auto;
+        double spacing = tabular ? 12 : 8;
+
+        if (!GridLengthEquals(grid.ColumnDefinitions[1].Width, transportWidth))
+        {
+            grid.ColumnDefinitions[1].Width = transportWidth;
+        }
+
+        if (!GridLengthEquals(grid.ColumnDefinitions[2].Width, agentsWidth))
+        {
+            grid.ColumnDefinitions[2].Width = agentsWidth;
+        }
+
+        if (Math.Abs(grid.ColumnSpacing - spacing) > 0.01)
+        {
+            grid.ColumnSpacing = spacing;
+        }
+    }
+
+    private static bool GridLengthEquals(GridLength a, GridLength b) =>
+        a.GridUnitType == b.GridUnitType && Math.Abs(a.Value - b.Value) < 0.01;
 
     private static Element BuildAgentsCell(
         IReadOnlyList<string> targetIds,
@@ -191,26 +251,26 @@ public static class McpServerRow
                 : bindingLabel);
     }
 
-    private static MenuFlyoutItemBase[] BuildContextMenuItems(McpServerRowProps props)
+    private static IReadOnlyList<LazyContextMenuItem> BuildContextMenuItems(McpServerRowProps props)
     {
         string? lang = props.Language;
-        var list = new List<MenuFlyoutItemBase>();
+        var list = new List<LazyContextMenuItem>();
         if (props.OnEdit is { } onEdit)
         {
-            list.Add(MenuItem(AppStrings.Get(lang, "Common.Edit"), onEdit, FluentIcons.Edit) with { IsEnabled = props.CanModify });
+            list.Add(new LazyContextMenuItem(AppStrings.Get(lang, "Common.Edit"), onEdit, FluentIcons.Edit, IsEnabled: props.CanModify));
         }
         if (props.OnTest is { } onTest)
         {
-            list.Add(MenuItem(AppStrings.Get(lang, "Mcp.Row.ContextTest"), onTest, FluentIcons.Play));
+            list.Add(new LazyContextMenuItem(AppStrings.Get(lang, "Mcp.Row.ContextTest"), onTest, FluentIcons.Play));
         }
         if (props.OnCopyEndpoint is { } onCopy)
         {
-            list.Add(MenuItem(AppStrings.Get(lang, "Mcp.Row.ContextCopy"), onCopy, FluentIcons.Copy));
+            list.Add(new LazyContextMenuItem(AppStrings.Get(lang, "Mcp.Row.ContextCopy"), onCopy, FluentIcons.Copy));
         }
         if (props.OnRemove is { } onRemove)
         {
-            list.Add(MenuItem(AppStrings.Get(lang, "Common.Remove"), onRemove, FluentIcons.Delete) with { IsEnabled = props.CanModify });
+            list.Add(new LazyContextMenuItem(AppStrings.Get(lang, "Common.Remove"), onRemove, FluentIcons.Delete, IsEnabled: props.CanModify));
         }
-        return list.ToArray();
+        return list;
     }
 }

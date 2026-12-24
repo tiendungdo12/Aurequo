@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using Aurequo.Core.Localization;
 using Aurequo.Core.Models;
+using Aurequo.Core.Serialization;
 using Aurequo.Core.Skills;
 
 namespace Aurequo.Core.Services;
@@ -12,12 +12,6 @@ namespace Aurequo.Core.Services;
 /// </summary>
 public class AppSettingsService
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNameCaseInsensitive = true,
-        Converters = { new JsonStringEnumConverter() }
-    };
 
     private readonly string _settingsPath;
     private readonly object _lock = new();
@@ -99,7 +93,7 @@ public class AppSettingsService
             if (File.Exists(_settingsPath))
             {
                 var json = File.ReadAllText(_settingsPath);
-                var loaded = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
+                var loaded = JsonSerializer.Deserialize(json, AppSettingsJsonContext.Default.AppSettings);
                 if (loaded is not null)
                 {
                     var workspaceFolders = (loaded.WorkspaceFolders ?? [])
@@ -180,7 +174,7 @@ public class AppSettingsService
         var tempPath = $"{_settingsPath}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
         try
         {
-            var json = JsonSerializer.Serialize(settings, JsonOptions);
+            var json = JsonSerializer.Serialize(settings, AppSettingsJsonContext.Default.AppSettings);
             File.WriteAllText(tempPath, json);
             File.Move(tempPath, _settingsPath, overwrite: true);
         }

@@ -18,7 +18,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
-using static Aurequo.App.Components.SettingsCardElement;
+using static Aurequo.App.Components.Common.FluentSettingsControls;
 using static Microsoft.UI.Reactor.Controls.Validation.FormFieldDsl;
 using static Microsoft.UI.Reactor.Factories;
 
@@ -88,6 +88,23 @@ public class McpPage : Component
         Action OnClose,
         string? Language = null);
 
+    private static bool SameDefinition(McpServerDefinition a, McpServerDefinition b) =>
+        ReferenceEquals(a, b) || (a with { Args = b.Args, Env = b.Env, Headers = b.Headers, ExtraProperties = b.ExtraProperties }) == b
+        && a.Args.SequenceEqual(b.Args)
+        && a.Env.OrderBy(p => p.Key, StringComparer.Ordinal).SequenceEqual(b.Env.OrderBy(p => p.Key, StringComparer.Ordinal))
+        && a.Headers.OrderBy(p => p.Key, StringComparer.Ordinal).SequenceEqual(b.Headers.OrderBy(p => p.Key, StringComparer.Ordinal))
+        && a.ExtraProperties.Count == b.ExtraProperties.Count
+        && a.ExtraProperties.All(p => b.ExtraProperties.TryGetValue(p.Key, out var value)
+            && System.Text.Json.JsonElement.DeepEquals(p.Value, value));
+
+    private static bool SameServer(McpInventoryItem a, McpInventoryItem b) =>
+        ReferenceEquals(a, b) || a.CanonicalId == b.CanonicalId && a.IsBuiltIn == b.IsBuiltIn
+        && SameDefinition(a.PrimaryDefinition, b.PrimaryDefinition)
+        && a.TargetStates.Count == b.TargetStates.Count
+        && a.TargetStates.Keys.All(id => b.TargetStates.ContainsKey(id) && a.GetNativeKey(id) == b.GetNativeKey(id)
+            && SameDefinition(a.GetDefinition(id), b.GetDefinition(id)));
+
+    private readonly string? _versionCachePath;
     private readonly AppStore _store;
     private readonly IMcpScannerService _scanner;
     private readonly IMcpSyncService _sync;
@@ -102,8 +119,10 @@ public class McpPage : Component
         IMcpScannerService? scanner = null,
         IMcpSyncService? sync = null,
         Action<string>? openConfigFile = null,
-        IMcpUpdateService? updateService = null)
+        IMcpUpdateService? updateService = null,
+        string? versionCachePath = null)
     {
+        _versionCachePath = versionCachePath;
         _store = store ?? AppStore.Current;
         _enableConfigWatcher = scanner is null;
         _scanner = scanner ?? new McpScannerService();
@@ -146,7 +165,8 @@ public class McpPage : Component
         var (copiedServerId, setCopiedServerId) = UseState<string?>(null);
         var (sortColumn, setSortColumn) = UseState("server");
         var (sortAscending, setSortAscending) = UseState(true);
-        bool tabularServerRows = UseBreakpoint(1320);
+        var window = UseWindow();
+        bool initialTabular = WindowBreakpoints.Matches(window, 1320);
 
         // Persisted search and filters (explicit PersistedScope.Application)
         var (persistedSearch, setPersistedSearch) = UsePersisted("mcp.searchQuery", string.Empty, PersistedScope.Application);
@@ -200,17 +220,21 @@ public class McpPage : Component
 
         var operationGate = UseMemo(() => new SemaphoreSlim(1, 1), []);
         var (scanNonce, bumpScanNonce) = UseReducer(0);
-        var (freshScanResult, setFreshScanResult) = UseState<McpScanResult?>(null, threadSafe: true);
+        var latest = UseRef<CheckUpdatesOutcome?>(null);
+        var (snapshot, setSnapshot) = UseState<CheckUpdatesOutcome?>(null, threadSafe: true);
         var (busyText, setBusyText) = UseState<string?>(null, threadSafe: true);
         var (feedback, setFeedback) = UseState<McpFeedback?>(null, threadSafe: true);
         var (revealedSecretIds, setRevealedSecretIds) = UseState(EmptyIdSet, threadSafe: true);
         var (healthResults, setHealthResults) = UseState(EmptyHealthMap, threadSafe: true);
-        var (updateResults, setUpdateResults) = UseState(EmptyUpdateMap, threadSafe: true);
+        var updateResults = snapshot?.Updates ?? EmptyUpdateMap;
+        var (versionCache, setVersionCache) = UseState(UseMemo(() => new McpVersionCache(), EmptyDeps), threadSafe: true);
         var (updateCheckRevision, bumpUpdateCheckRevision) = UseReducer(0);
         var (editorState, setEditorState) = UseState<McpEditorState?>(null, threadSafe: true);
         var (removingState, setRemovingState) = UseState<RemoveConfirmState?>(null, threadSafe: true);
         var (isSelectMode, setIsSelectMode) = UseState(false);
         var (selectedServerIds, setSelectedServerIds) = UseState(EmptyIdSet);
+        var selectedServerIdsRef = UseRef(selectedServerIds);
+        selectedServerIdsRef.Current = selectedServerIds;
         var (bulkDialogState, setBulkDialogState) = UseState<BulkTargetActionDialogState?>(null, threadSafe: true);
         var editorSeqRef = UseRef(0);
         var removeSeqRef = UseRef(0);
@@ -219,7 +243,32 @@ public class McpPage : Component
 
         string settingsDepsKey = BuildSettingsDependencyKey(settings);
 
-        UseEffect(() => setFreshScanResult(null), settingsDepsKey, scanNonce);
+        // Publish inventory and its checks together, before releasing the operation gate.
+        // A delayed mutation callback must never put an older scan back on screen.
+        void Publish(CheckUpdatesOutcome next)
+        {
+            latest.Current = next;
+            setSnapshot(next);
+        }
+
+        UseEffect(() =>
+        {
+            _store.SetMcpUpdateResults(updateResults.Count == 0 ? null : updateResults);
+            bumpUpdateCheckRevision(r => r + 1);
+        }, updateResults);
+
+        async Task RefreshVersionsAsync(IEnumerable<McpInventoryItem> items, CancellationToken ct,
+            IReadOnlyDictionary<string, McpUpdateCheckResult>? checks = null)
+        {
+            if (!_enableConfigWatcher && _versionCachePath is null) return;
+            var versions = await Task.Run(() =>
+            {
+                if (checks != null) McpVersionCache.Save(items, checks, _versionCachePath);
+                return McpVersionCache.LoadForScan(items, _versionCachePath, ct);
+            }, ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            setVersionCache(versions);
+        }
 
         var scanResource = UseResource(
             fetcher: async ct =>
@@ -228,7 +277,18 @@ public class McpPage : Component
                 try
                 {
                     var res = await Task.Run(() => _scanner.ScanAsync(settings, ct), ct).ConfigureAwait(false);
-                    setFreshScanResult(null);
+                    ct.ThrowIfCancellationRequested();
+                    await RefreshVersionsAsync(res.Items, ct).ConfigureAwait(false);
+                    var retained = new Dictionary<string, McpUpdateCheckResult>(StringComparer.OrdinalIgnoreCase);
+                    if (latest.Current is { Updates.Count: > 0 } previous)
+                    {
+                        var oldItems = previous.Scan.Items.ToDictionary(i => i.CanonicalId, StringComparer.OrdinalIgnoreCase);
+                        foreach (var item in res.Items)
+                            if (previous.Updates.TryGetValue(item.CanonicalId, out var check)
+                                && oldItems.TryGetValue(item.CanonicalId, out var old) && SameServer(old, item))
+                                retained[item.CanonicalId] = check;
+                    }
+                    Publish(new(res, retained.Count == 0 ? EmptyUpdateMap : retained));
                     return res;
                 }
                 finally
@@ -245,7 +305,7 @@ public class McpPage : Component
             AsyncValue<McpScanResult>.Reloading r => r.Previous,
             _ => null
         };
-        McpScanResult? scanResult = freshScanResult ?? resourceScanResult ?? state.McpInventory;
+        McpScanResult? scanResult = snapshot?.Scan ?? resourceScanResult ?? state.McpInventory;
 
         bool isScanning = scanResource is AsyncValue<McpScanResult>.Loading
             or AsyncValue<McpScanResult>.Reloading;
@@ -615,7 +675,11 @@ public class McpPage : Component
                     IReadOnlyDictionary<string, McpUpdateCheckResult> updates = await _updateService
                         .CheckUpdatesAsync(scanned.Items, ct)
                         .ConfigureAwait(false);
-                    return new CheckUpdatesOutcome(scanned, updates);
+                    ct.ThrowIfCancellationRequested();
+                    await RefreshVersionsAsync(scanned.Items, ct, updates).ConfigureAwait(false);
+                    var outcome = new CheckUpdatesOutcome(scanned, updates);
+                    Publish(outcome);
+                    return outcome;
                 }
                 finally
                 {
@@ -628,11 +692,7 @@ public class McpPage : Component
                 OnSuccess: (outcome, _) =>
                 {
                     setBusyText(null);
-                    setFreshScanResult(outcome.Scan);
-                    setUpdateResults(outcome.Updates);
-                    bumpUpdateCheckRevision(r => r + 1);
-                    _store.SetMcpInventory(outcome.Scan);
-                    _store.SetMcpUpdateResults(outcome.Updates);
+                    if (!ReferenceEquals(latest.Current, outcome)) return;
 
                     int pkgCount = outcome.Updates.Values.Count(u => u.Ecosystem != McpPackageEcosystem.None);
                     int updatesAvailable = outcome.Updates.Values.Count(u => u.Status == McpUpdateStatus.UpdateAvailable);
@@ -672,6 +732,10 @@ public class McpPage : Component
                     setFeedback(new McpFeedback(false, l => AppStrings.Get(l, "Mcp.CheckFailedTitle"), _ => ex.Message));
                 }));
 
+        bool IsCurrent(UpdateServerRequest request) => latest.Current is { } current
+            && current.Updates.GetValueOrDefault(request.Item.CanonicalId) == request.Check
+            && current.Scan.Items.Any(i => SameServer(i, request.Item));
+
         var updateServerMutation = UseMutation<UpdateServerRequest, SaveEditorSummary>(
             mutator: async (req, ct) =>
             {
@@ -681,6 +745,7 @@ public class McpPage : Component
                     int succeeded = 0;
                     var errors = new List<string>();
                     var warnings = new List<string>();
+                    if (!IsCurrent(req)) return new SaveEditorSummary(0, req.Targets.Count, errors, warnings, new[] { req.Item.DisplayName });
                     foreach (McpTargetInstance target in req.Targets)
                     {
                         string nativeKey = req.Item.GetNativeKey(target.TargetId);
@@ -726,19 +791,6 @@ public class McpPage : Component
                     bumpScanNonce(n => n + 1);
                     if (summary.Errors.Count == 0 && summary.SucceededCount > 0)
                     {
-                        var nextUpdates = new Dictionary<string, McpUpdateCheckResult>(updateResults, StringComparer.OrdinalIgnoreCase)
-                        {
-                            [req.Item.CanonicalId] = req.Check with
-                            {
-                                Status = McpUpdateStatus.UpToDate,
-                                PinnedVersion = req.Check.LatestVersion,
-                                Summary = $"v{req.Check.LatestVersion} · {(req.Check.Ecosystem == McpPackageEcosystem.Npm ? "npm" : "PyPI")}",
-                                Detail = $"Updated to latest release ({req.Check.LatestVersion})."
-                            }
-                        };
-                        setUpdateResults(nextUpdates);
-                        bumpUpdateCheckRevision(r => r + 1);
-                        _store.SetMcpUpdateResults(nextUpdates);
                         setFeedback(new McpFeedback(
                             true,
                             l => AppStrings.Format(l, "Mcp.UpdatedOneTitle", req.Item.DisplayName),
@@ -770,6 +822,7 @@ public class McpPage : Component
                     int succeeded = 0;
                     var errors = new List<string>();
                     var warnings = new List<string>();
+                    if (!IsCurrent(req)) return new SaveEditorSummary(0, req.Targets.Count, errors, warnings, new[] { req.Item.DisplayName });
                     foreach (McpTargetInstance target in req.Targets)
                     {
                         string nativeKey = req.Item.GetNativeKey(target.TargetId);
@@ -815,20 +868,6 @@ public class McpPage : Component
                     bumpScanNonce(n => n + 1);
                     if (summary.Errors.Count == 0 && summary.SucceededCount > 0)
                     {
-                        string ecoLabel = req.Check.Ecosystem == McpPackageEcosystem.Npm ? "npm" : "PyPI";
-                        var nextUpdates = new Dictionary<string, McpUpdateCheckResult>(updateResults, StringComparer.OrdinalIgnoreCase)
-                        {
-                            [req.Item.CanonicalId] = req.Check with
-                            {
-                                Status = McpUpdateStatus.UpToDate,
-                                PinnedVersion = req.Check.LatestVersion,
-                                Summary = $"v{req.Check.LatestVersion} · {ecoLabel}",
-                                Detail = $"Pinned to {req.Check.LatestVersion} on {ecoLabel}."
-                            }
-                        };
-                        setUpdateResults(nextUpdates);
-                        bumpUpdateCheckRevision(r => r + 1);
-                        _store.SetMcpUpdateResults(nextUpdates);
                         setFeedback(new McpFeedback(
                             true,
                             l => AppStrings.Format(l, "Mcp.Pin.SuccessTitle", req.Item.DisplayName),
@@ -857,7 +896,18 @@ public class McpPage : Component
                 await operationGate.WaitAsync(ct).ConfigureAwait(false);
                 try
                 {
-                    return await _updateService.CheckSingleServerAsync(item, ct).ConfigureAwait(false);
+                    var result = await _updateService.CheckSingleServerAsync(item, ct).ConfigureAwait(false);
+                    ct.ThrowIfCancellationRequested();
+                    if (latest.Current is { } current && current.Scan.Items.Any(i => SameServer(i, item)))
+                    {
+                        var checks = new Dictionary<string, McpUpdateCheckResult>(current.Updates, StringComparer.OrdinalIgnoreCase)
+                        {
+                            [item.CanonicalId] = result
+                        };
+                        await RefreshVersionsAsync(current.Scan.Items, ct, checks).ConfigureAwait(false);
+                        Publish(current with { Updates = checks });
+                    }
+                    return result;
                 }
                 finally
                 {
@@ -869,13 +919,7 @@ public class McpPage : Component
                 OnSuccess: (res, item) =>
                 {
                     setBusyText(null);
-                    var nextUpdates = new Dictionary<string, McpUpdateCheckResult>(updateResults, StringComparer.OrdinalIgnoreCase)
-                    {
-                        [item.CanonicalId] = res
-                    };
-                    setUpdateResults(nextUpdates);
-                    bumpUpdateCheckRevision(r => r + 1);
-                    _store.SetMcpUpdateResults(nextUpdates);
+                    if (latest.Current?.Updates.GetValueOrDefault(item.CanonicalId) != res) return;
                     bool isIssue = res.Status is McpUpdateStatus.RemoteUnreachable or McpUpdateStatus.LocalMissing or McpUpdateStatus.Error;
                     setFeedback(new McpFeedback(
                         !isIssue,
@@ -902,6 +946,7 @@ public class McpPage : Component
 
                     foreach (UpdateServerRequest req in requests)
                     {
+                        if (!IsCurrent(req)) continue;
                         int serverTargets = 0;
                         foreach (McpTargetInstance target in req.Targets)
                         {
@@ -944,27 +989,6 @@ public class McpPage : Component
                 {
                     setBusyText(null);
                     bumpScanNonce(n => n + 1);
-                    if (res.UpdatedServers > 0)
-                    {
-                        var nextUpdates = new Dictionary<string, McpUpdateCheckResult>(updateResults, StringComparer.OrdinalIgnoreCase);
-                        foreach (UpdateServerRequest req in reqs)
-                        {
-                            if (!res.Errors.Any(e => e.StartsWith(req.Item.DisplayName + "/", StringComparison.OrdinalIgnoreCase)))
-                            {
-                                string ecoLabel = req.Check.Ecosystem == McpPackageEcosystem.Npm ? "npm" : "PyPI";
-                                nextUpdates[req.Item.CanonicalId] = req.Check with
-                                {
-                                    Status = McpUpdateStatus.UpToDate,
-                                    PinnedVersion = req.Check.LatestVersion,
-                                    Summary = $"v{req.Check.LatestVersion} · {ecoLabel}",
-                                    Detail = $"Updated to latest release ({req.Check.LatestVersion})."
-                                };
-                            }
-                        }
-                        setUpdateResults(nextUpdates);
-                        bumpUpdateCheckRevision(r => r + 1);
-                        _store.SetMcpUpdateResults(nextUpdates);
-                    }
 
                     setFeedback(new McpFeedback(
                         res.Errors.Count == 0 && res.UpdatedServers > 0,
@@ -2284,9 +2308,7 @@ public class McpPage : Component
                                 .AutomationId("Mcp_RecheckAll"),
                             Button(Caption(L("Common.Clear")), () =>
                                 {
-                                    setUpdateResults(EmptyUpdateMap);
-                                    bumpUpdateCheckRevision(r => r + 1);
-                                    _store.SetMcpUpdateResults(null);
+                                    if (latest.Current is { } current) Publish(current with { Updates = EmptyUpdateMap });
                                     if (selectedStatusFilter is "UpdatesAvailable" or "Issues")
                                     {
                                         setSelectedStatusFilter("All");
@@ -2336,12 +2358,12 @@ public class McpPage : Component
         else if (scanResource is AsyncValue<McpScanResult>.Error scanErr && scanResult is null)
         {
             bodyContent = Border(
-                SettingsCard(
+                FluentCard(
                     header: L("Mcp.ScanError"),
                     description: scanErr.Exception.Message,
                     headerIcon: Icon(FontIcon(FluentIcons.Warning)),
-                    content: Button(L("Common.RetryScan"), () => bumpScanNonce(n => n + 1)).AccentButton()
-                ).AutomationId("Mcp_ErrorCard").HAlign(HorizontalAlignment.Stretch)
+                    content: Button(L("Common.RetryScan"), () => bumpScanNonce(n => n + 1)).AccentButton(),
+                    automationId: "Mcp_ErrorCard")
             ).VAlign(VerticalAlignment.Top).Flex(grow: 1, basis: 0);
         }
         else
@@ -2356,7 +2378,7 @@ public class McpPage : Component
 
             void SetServerChecked(string canonicalId, bool isChecked)
             {
-                var next = new HashSet<string>(selectedServerIds, StringComparer.OrdinalIgnoreCase);
+                var next = new HashSet<string>(selectedServerIdsRef.Current, StringComparer.OrdinalIgnoreCase);
                 if (isChecked) next.Add(canonicalId);
                 else next.Remove(canonicalId);
                 setSelectedServerIds(next);
@@ -2422,13 +2444,12 @@ public class McpPage : Component
                     ++bulkSeqRef.Current));
             }
 
-            Element emptyServers = SettingsCard(
+            Element emptyServers = FluentCard(
                 header: L("Mcp.Empty.Title"),
                 description: L("Mcp.Empty.Subtitle"),
                 headerIcon: Icon(FontIcon(FluentIcons.Search)),
-                content: Button($"+ {L("Mcp.AddButton")}", () => OpenAddDialog()).AccentButton())
-                .AutomationId("Mcp_EmptyCard")
-                .HAlign(HorizontalAlignment.Stretch);
+                content: Button($"+ {L("Mcp.AddButton")}", () => OpenAddDialog()).AccentButton(),
+                automationId: "Mcp_EmptyCard");
 
             Element BuildSortHeader(string columnKey, string label)
             {
@@ -2466,25 +2487,22 @@ public class McpPage : Component
                         .Grid(0, 1)
                     : null);
 
-            Element? serverTableColumnsHeader = tabularServerRows
-                ? Border(
-                        (Grid(
-                            [GridSize.Star(), GridSize.Px(McpServerRow.TransportColumnWidth), GridSize.Px(McpServerRow.AgentsColumnWidth)],
-                            [GridSize.Auto],
-                            BuildSortHeader("server", L("Mcp.Column.Server")).Grid(0, 0),
-                            BuildSortHeader("transport", L("Mcp.Column.Transport")).Grid(0, 1),
-                            agentsHeaderCell.Grid(0, 2)) with
-                        {
-                            ColumnSpacing = 12
-                        }).Margin(isSelectMode ? 42 : 10, 0, 0, 0))
-                    .Padding(6, 6, 12, 6)
-                    .Background(Theme.Ref("CardBackgroundFillColorSecondaryBrush"))
-                    .HAlign(HorizontalAlignment.Stretch)
-                    .WithKey($"mcp-table-header:{lang}")
-                : null;
+            Element serverTableColumnsHeader = Border(
+                    (Grid(
+                        [GridSize.Star(), GridSize.Px(McpServerRow.TransportColumnWidth), GridSize.Px(McpServerRow.AgentsColumnWidth)],
+                        [GridSize.Auto],
+                        BuildSortHeader("server", L("Mcp.Column.Server")).Grid(0, 0),
+                        BuildSortHeader("transport", L("Mcp.Column.Transport")).Grid(0, 1),
+                        agentsHeaderCell.Grid(0, 2)) with
+                    {
+                        ColumnSpacing = 12
+                    }).Margin(isSelectMode ? 42 : 10, 0, 0, 0))
+                .Padding(6, 6, 12, 6)
+                .Background(Theme.Ref("CardBackgroundFillColorSecondaryBrush"))
+                .HAlign(HorizontalAlignment.Stretch)
+                .WithKey($"mcp-table-header:{lang}");
 
-            Element? selectionBar = (!tabularServerRows || isSelectMode)
-                ? BulkSelectionBar.Render(new BulkSelectionBarProps(
+            Element selectionBarHost = Border(BulkSelectionBar.Render(new BulkSelectionBarProps(
                     AutomationPrefix: "Mcp",
                     TotalVisibleCount: filteredServers.Count,
                     IsSelectMode: isSelectMode,
@@ -2506,18 +2524,21 @@ public class McpPage : Component
                     OnBulkInstall: () => OpenBulkDialog(BulkTargetOperation.InstallTo),
                     OnBulkSync: () => OpenBulkDialog(BulkTargetOperation.Sync),
                     OnBulkDelete: () => OpenBulkDialog(BulkTargetOperation.Delete),
-                    Language: lang))
-                : null;
+                    Language: lang)))
+                .IsVisible(!initialTabular || isSelectMode);
 
-            Element serverTableHeader = serverTableColumnsHeader is not null
-                ? (selectionBar is not null
-                    ? VStack(0,
-                        selectionBar,
-                        Border().Height(1).Background(Theme.DividerStroke),
-                        serverTableColumnsHeader)
-                        .HAlign(HorizontalAlignment.Stretch)
-                    : serverTableColumnsHeader)
-                : selectionBar!;
+            Element dividerHost = Border()
+                .Height(1)
+                .Background(Theme.DividerStroke)
+                .IsVisible(initialTabular && isSelectMode);
+
+            Element columnsHeaderHost = serverTableColumnsHeader
+                .IsVisible(initialTabular);
+
+            bool selectMode = isSelectMode;
+            Element serverTableHeader = VStack(0, selectionBarHost, dividerHost, columnsHeaderHost)
+                .HAlign(HorizontalAlignment.Stretch)
+                .Set(panel => WindowBreakpoints.BindResponsive(panel, window, (p, width) => ApplyTableHeaderLayout(p, width >= 1320, selectMode)));
 
             bodyContent = Component<ListDetailLayout<McpInventoryItem>, ListDetailLayoutProps<McpInventoryItem>>(
                     new ListDetailLayoutProps<McpInventoryItem>(
@@ -2550,7 +2571,9 @@ public class McpPage : Component
                                     McpUpdateStatus.LocalMissing => L("Mcp.Row.MissingBadge"),
                                     McpUpdateStatus.Error => L("Mcp.Row.ErrorBadge"),
                                     McpUpdateStatus.UpToDate => !string.IsNullOrWhiteSpace(rowUpdate.LatestVersion)
-                                        ? $"v{rowUpdate.LatestVersion}"
+                                        ? (rowUpdate.PinnedVersion is null
+                                            ? Lf("Mcp.Row.LatestVersion", rowUpdate.LatestVersion)
+                                            : $"v{rowUpdate.LatestVersion}")
                                         : L("Mcp.Row.UpToDateBadge"),
                                     McpUpdateStatus.RemoteOnline => L("Mcp.Row.OnlineBadge"),
                                     McpUpdateStatus.LocalFound => L("Mcp.Row.ReadyBadge"),
@@ -2565,6 +2588,20 @@ public class McpPage : Component
                                 };
                                 rowUpdateToolTip = string.IsNullOrWhiteSpace(rowUpdate.Detail) ? rowUpdate.Summary : rowUpdate.Detail;
                             }
+                            if (versionCache.Display(item, rowUpdate) is { } known)
+                            {
+                                rowUpdateLabel = known.Version is null ? "v…" : $"v{known.Version}";
+                                string? source = known.Source switch
+                                {
+                                    "pin" => L("Mcp.Row.PinHint"),
+                                    "local" => L("Common.Installed") + " · " + rowUpdateLabel,
+                                    "latest" => Lf("Mcp.Row.LatestVersion", known.Version),
+                                    "cached" => L("Mcp.Row.LastLatestHint"),
+                                    _ => null
+                                };
+                                if (source != null)
+                                    rowUpdateToolTip = rowUpdateToolTip == null ? source : source + "\n" + rowUpdateToolTip;
+                            }
 
                             return McpServerRow.Render(new McpServerRowProps(
                                 $"Mcp_ServerRow_{SafeAutomationId(item.CanonicalId)}",
@@ -2576,7 +2613,7 @@ public class McpPage : Component
                                 disabledCount,
                                 string.Equals(item.CanonicalId, selectedServer?.CanonicalId, StringComparison.OrdinalIgnoreCase),
                                 () => setSelectedServerId(item.CanonicalId),
-                                TabularColumns: tabularServerRows,
+                                TabularColumns: true,
                                 OnEdit: () => OpenEditDialog(item),
                                 OnTest: () => TriggerHealthCheck(item),
                                 OnCopyEndpoint: () => TryCopyTextToClipboard(endpointPreview),
@@ -2588,7 +2625,8 @@ public class McpPage : Component
                                 UpdateBadgeToolTip: rowUpdateToolTip,
                                 IsSelectMode: isSelectMode,
                                 IsChecked: selectedServerIds.Contains(item.CanonicalId),
-                                OnCheckedChanged: nextChecked => SetServerChecked(item.CanonicalId, nextChecked)));
+                                OnCheckedChanged: nextChecked => SetServerChecked(item.CanonicalId, nextChecked),
+                                Window: window, CallbackItem: item));
                         },
                         selectedServer,
                         RenderServerCard,
@@ -2673,6 +2711,61 @@ public class McpPage : Component
             };
         })
         .AutomationId("McpPage");
+    }
+
+    private static void ApplyTableHeaderLayout(StackPanel panel, bool tabular, bool isSelectMode)
+    {
+        if (panel.Children.Count < 3)
+        {
+            return;
+        }
+
+        Visibility barVis = (!tabular || isSelectMode) ? Visibility.Visible : Visibility.Collapsed;
+        Visibility divVis = (tabular && isSelectMode) ? Visibility.Visible : Visibility.Collapsed;
+        Visibility hdrVis = tabular ? Visibility.Visible : Visibility.Collapsed;
+
+        if (panel.Children[0].Visibility != barVis)
+        {
+            panel.Children[0].Visibility = barVis;
+        }
+
+        if (panel.Children[1].Visibility != divVis)
+        {
+            panel.Children[1].Visibility = divVis;
+        }
+
+        if (panel.Children[2].Visibility != hdrVis)
+        {
+            panel.Children[2].Visibility = hdrVis;
+        }
+
+        SyncSelectButtonAutomationId(panel.Children[0], !tabular && !isSelectMode, "Mcp_SelectMode", "Mcp_SelectMode_Hidden");
+        SyncSelectButtonAutomationId(panel.Children[2], tabular && !isSelectMode, "Mcp_SelectMode", "Mcp_SelectMode_Hidden");
+    }
+
+    private static void SyncSelectButtonAutomationId(DependencyObject root, bool isActive, string activeId, string hiddenId)
+    {
+        if (root is Microsoft.UI.Xaml.Controls.Button btn)
+        {
+            string currentId = AutomationProperties.GetAutomationId(btn);
+            if (string.Equals(currentId, activeId, StringComparison.Ordinal)
+                || string.Equals(currentId, hiddenId, StringComparison.Ordinal))
+            {
+                string targetId = isActive ? activeId : hiddenId;
+                if (!string.Equals(currentId, targetId, StringComparison.Ordinal))
+                {
+                    AutomationProperties.SetAutomationId(btn, targetId);
+                }
+
+                return;
+            }
+        }
+
+        int childCount = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < childCount; i++)
+        {
+            SyncSelectButtonAutomationId(VisualTreeHelper.GetChild(root, i), isActive, activeId, hiddenId);
+        }
     }
 
     private sealed class AddEditMcpDialog : Component<AddEditDialogProps>

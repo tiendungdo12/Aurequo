@@ -162,19 +162,71 @@ public class AppUpdateServiceTests
     }
 
     [TestMethod]
-    public void AppSettingsService_PersistsEnableAppUpdateChecksSetting()
+    public async Task CheckForUpdateAsync_FallsBackAnonymously_WhenTokenIsRejectedWith401()
+    {
+        const string json = """
+            {
+              "tag_name": "v1.0.2",
+              "name": "Aurequo v1.0.2",
+              "html_url": "https://github.com/tiendungdo12/Aurequo/releases/tag/v1.0.2",
+              "draft": false,
+              "prerelease": false
+            }
+            """;
+
+        int callCount = 0;
+        var seenAuthHeaders = new List<string?>();
+        var handler = new StubHttpMessageHandler(req =>
+        {
+            callCount++;
+            seenAuthHeaders.Add(req.Headers.Authorization?.Parameter);
+            if (req.Headers.Authorization is not null)
+            {
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized)
+                {
+                    ReasonPhrase = "Unauthorized"
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
+            };
+        });
+        using var client = new HttpClient(handler);
+        var service = new AppUpdateService(client);
+
+        AppUpdateCheckResult result = await service.CheckForUpdateAsync("v1.0.1", githubToken: "expired-token-xyz");
+
+        callCount.Should().Be(2);
+        seenAuthHeaders.Should().Equal("expired-token-xyz", null);
+        result.Status.Should().Be(AppUpdateStatus.UpdateAvailable);
+        result.LatestVersion.Should().Be("v1.0.2");
+    }
+
+    [TestMethod]
+    public void AppSettingsService_PersistsExplicitBackgroundUpdateOptIn()
     {
         string tempDir = Path.Combine(Path.GetTempPath(), "AurequoAppUpdateSettings_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempDir);
         try
         {
+            File.WriteAllText(Path.Combine(tempDir, "settings.json"), "{\"EnableAppUpdateChecks\":true}");
             var svc1 = new AppSettingsService(tempDir);
-            svc1.Current.EnableAppUpdateChecks.Should().BeTrue();
+            svc1.Current.EnableBackgroundAppUpdateChecks.Should().BeFalse();
 
-            svc1.Update(s => s with { EnableAppUpdateChecks = false });
+            var checkedAt = new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
+            svc1.Update(s => s with
+            {
+                EnableBackgroundAppUpdateChecks = true,
+                LastSuccessfulAppUpdateCheckUtc = checkedAt,
+                LastNotifiedAppUpdateVersion = "v1.0.3"
+            });
 
             var svc2 = new AppSettingsService(tempDir);
-            svc2.Current.EnableAppUpdateChecks.Should().BeFalse();
+            svc2.Current.EnableBackgroundAppUpdateChecks.Should().BeTrue();
+            svc2.Current.LastSuccessfulAppUpdateCheckUtc.Should().Be(checkedAt);
+            svc2.Current.LastNotifiedAppUpdateVersion.Should().Be("v1.0.3");
         }
         finally
         {

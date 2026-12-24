@@ -213,12 +213,13 @@ public static class AurequoTokens
             _ => (Theme.SecondaryText, Theme.ControlFillSecondary)
         };
 
-        return Border(Caption(text).SemiBold().Foreground(foreground))
+        return Border(Caption(text).SemiBold().Foreground(foreground).VAlign(VerticalAlignment.Center))
             .Padding(8, 2)
             .CornerRadius(4)
             .Background(background)
             .BorderBrush(Theme.CardStroke)
-            .BorderThickness(1);
+            .BorderThickness(1)
+            .VAlign(VerticalAlignment.Center);
     }
 
     public static Element FluentBadge(string text) => FluentBadge(text, BadgeTone.Neutral);

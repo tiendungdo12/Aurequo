@@ -470,8 +470,16 @@ internal static class UiTestHarness
 
     public static async Task ScrollVirtualListAsync(FrameworkElement listElement, double verticalOffset, int settleMs = 200)
     {
+        var scrollView = listElement as ScrollView ?? Tree(listElement).OfType<ScrollView>().FirstOrDefault();
+        if (scrollView is not null)
+        {
+            scrollView.ScrollTo(0, verticalOffset, new ScrollingScrollOptions(ScrollingAnimationMode.Disabled, ScrollingSnapPointsMode.Ignore));
+            await WaitForUiAsync(settleMs);
+            return;
+        }
+
         var scrollViewer = listElement as ScrollViewer ?? Tree(listElement).OfType<ScrollViewer>().FirstOrDefault();
-        Assert.IsNotNull(scrollViewer, $"No ScrollViewer found for {AutomationProperties.GetAutomationId(listElement)}.");
+        Assert.IsNotNull(scrollViewer, $"No ScrollView or ScrollViewer found for {AutomationProperties.GetAutomationId(listElement)}.");
         scrollViewer.ChangeView(null, verticalOffset, null, disableAnimation: true);
         await WaitForUiAsync(settleMs);
     }

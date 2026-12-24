@@ -30,9 +30,8 @@ public sealed record ListDetailLayoutProps<T>(
     bool FitTableToContent = false) where T : class;
 
 /// <summary>
-/// Renders a virtualized list (fixed structural column ~420px on wide screens / ~376px at medium,
-/// or unified Fluent table card with weighted split) beside a detail pane, stacking cleanly across
-/// breakpoint transitions.
+/// Renders a virtualized (<see cref="ItemsRepeater"/>) list with native <see cref="ScrollViewer"/>
+/// scrolling beside a detail pane, stacking cleanly across breakpoint transitions.
 /// </summary>
 /// <typeparam name="T">The reference type represented by each list row.</typeparam>
 public sealed class ListDetailLayout<T> : Component<ListDetailLayoutProps<T>> where T : class
@@ -40,9 +39,21 @@ public sealed class ListDetailLayout<T> : Component<ListDetailLayoutProps<T>> wh
     /// <inheritdoc />
     public override Element Render()
     {
-        bool isWide = UseBreakpoint(AurequoTokens.ListDetailBreakpointWidth);
-        bool isExtraWide = UseBreakpoint(1320);
         var props = Props;
+        _ = UseDpi();
+        var window = UseWindow();
+        bool isWide = UseExternalStore(
+            WindowBreakpoints.GetSubscribe(window),
+            () => WindowBreakpoints.Matches(window, AurequoTokens.ListDetailBreakpointWidth));
+        bool usesFixedListPane = props.WideListStarWeight is null || props.WideDetailStarWeight is null;
+        bool isExtraWide = UseExternalStore(
+            WindowBreakpoints.GetSubscribe(window, isActive: usesFixedListPane),
+            () => usesFixedListPane && WindowBreakpoints.Matches(window, 1320));
+
+        double rowSpacing = props.UnifiedTableCard ? 0 : 4;
+        var stackLayout = UseMemo(
+            () => new StackLayout { Orientation = Orientation.Vertical, Spacing = rowSpacing },
+            rowSpacing);
 
         Element itemListCore;
         if (props.Items.Count == 0)
@@ -53,44 +64,34 @@ public sealed class ListDetailLayout<T> : Component<ListDetailLayoutProps<T>> wh
         }
         else
         {
-            double rowSpacing = props.UnifiedTableCard ? 0 : 4;
-            Element itemListView;
-            if (props.Items.Count <= 250)
-            {
-                var rowElements = new Element[props.Items.Count];
-                for (int i = 0; i < props.Items.Count; i++)
+            Element repeater = (ItemsRepeater(
+                props.Items,
+                props.Key,
+                (item, _) =>
                 {
-                    T item = props.Items[i];
                     Element rowEl = props.Row(item);
-                    Element wrapped = props.UnifiedTableCard ? rowEl : rowEl.Margin(0, 0, 8, 0);
-                    rowElements[i] = wrapped.WithKey(props.Key(item));
-                }
-
-                itemListView = ScrollViewer(VStack(rowSpacing, rowElements).HAlign(HorizontalAlignment.Stretch))
-                    .Set(sv =>
-                    {
-                        sv.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
-                        sv.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
-                        sv.HorizontalScrollMode = ScrollMode.Disabled;
-                    })
-                    .AutomationId(props.ListAutomationId)
-                    .AutomationName("Items");
-            }
-            else
+                    // Keep Memo(key, ...) completely bare when UnifiedTableCard is true so KeyedMemoCache hits.
+                    return props.UnifiedTableCard ? rowEl : rowEl.Margin(0, 0, 8, 0);
+                }) with
             {
-                itemListView = VirtualList(
-                    itemCount: props.Items.Count,
-                    renderItem: index =>
-                    {
-                        Element rowEl = props.Row(props.Items[index]);
-                        return props.UnifiedTableCard ? rowEl : rowEl.Margin(0, 0, 8, 0);
-                    },
-                    getItemKey: index => props.Key(props.Items[index]),
-                    itemHeight: props.UnifiedTableCard ? 54 : 74,
-                    spacing: rowSpacing)
-                    .AutomationId(props.ListAutomationId)
-                    .AutomationName("Items");
-            }
+                Layout = stackLayout
+            })
+            .HAlign(HorizontalAlignment.Stretch)
+            .OnMount(static el => el.UseLayoutRounding = true);
+
+            // Match Settings: let WinUI handle wheel, touchpad and inertia without a wheel override.
+            Element itemListView = ScrollViewer(repeater)
+                .VAlign(props.FitTableToContent ? VerticalAlignment.Top : VerticalAlignment.Stretch)
+                .Set(static sv =>
+                {
+                    sv.UseLayoutRounding = true;
+                    sv.IsScrollInertiaEnabled = true;
+                    sv.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+                    sv.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
+                    sv.HorizontalScrollMode = ScrollMode.Disabled;
+                })
+                .AutomationId(props.ListAutomationId)
+                .AutomationName("Items");
 
             if (props.UnifiedTableCard)
             {
@@ -109,7 +110,8 @@ public sealed class ListDetailLayout<T> : Component<ListDetailLayoutProps<T>> wh
                     .CornerRadius(8)
                     .Margin(0, 0, 8, 0)
                     .HAlign(HorizontalAlignment.Stretch)
-                    .VAlign(props.FitTableToContent ? VerticalAlignment.Top : VerticalAlignment.Stretch);
+                    .VAlign(props.FitTableToContent ? VerticalAlignment.Top : VerticalAlignment.Stretch)
+                    .Set(static b => b.UseLayoutRounding = true);
             }
             else
             {

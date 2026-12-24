@@ -333,7 +333,7 @@ public sealed class BackdropAndTrayUiTests
     }
 
     [UITestMethod]
-    public async Task SettingsWidgetBackdrop_IndependentOfMainWindow_AndContextMenuUsesRealAcrylicThin()
+    public async Task SettingsWidgetBackdrop_IndependentOfMainWindow_AndNativeMenuHost()
     {
         using var scope = new IsolatedStoreScope();
         using var paths = new TestPathsScope();
@@ -365,22 +365,8 @@ public sealed class BackdropAndTrayUiTests
                 scanner: mcpFixture.Scanner,
                 sync: mcpFixture.Sync));
 
-        var contextMenu = ReactorApp.OpenWindow(
-            new WindowSpec
-            {
-                Title = "Context Menu AcrylicThin Probe",
-                Width = 196,
-                Height = 192,
-                Style = WindowStyle.None,
-                Backdrop = AurequoTokens.ToBackdropChoice(BackdropPreset.AcrylicThin, keepLit: true),
-                ActivateOnOpen = false
-            },
-            () => new TrayContextMenuComponent(
-                scope.Store,
-                () => { },
-                () => { },
-                () => { },
-                () => { }));
+        using var contextMenu = new TrayContextMenuComponent(scope.Store,
+            () => { }, () => { }, () => { }, () => { }, () => { });
 
         widget.Activate();
         try
@@ -393,11 +379,8 @@ public sealed class BackdropAndTrayUiTests
             Assert.AreEqual(BackdropPreset.AcrylicBase, initialWidgetBackdrop.Preset);
             Assert.IsTrue(initialWidgetBackdrop.KeepLitWhenInactive);
 
-            // Context menu always uses real AcrylicThin with KeepLitWhenInactive == true
-            var menuBackdrop = contextMenu.NativeWindow.SystemBackdrop as AurequoSystemBackdrop;
-            Assert.IsNotNull(menuBackdrop);
-            Assert.AreEqual(BackdropPreset.AcrylicThin, menuBackdrop.Preset);
-            Assert.IsTrue(menuBackdrop.KeepLitWhenInactive);
+            Assert.IsNull(contextMenu.Host.SystemBackdrop);
+            Assert.IsFalse(contextMenu.Host.AppWindow.IsVisible);
 
             var widgetCombo = FindByAutomationId<ComboBox>("Setting_WidgetBackdrop");
             Assert.AreEqual(6, widgetCombo.Items.Count);
@@ -435,15 +418,13 @@ public sealed class BackdropAndTrayUiTests
             Assert.IsNotNull(stillGlass);
             Assert.AreEqual(BackdropPreset.Glass, stillGlass.Preset);
 
-            // Context menu remains locked to real AcrylicThin + KeepLit == true
-            var stillMenuThin = contextMenu.NativeWindow.SystemBackdrop as AurequoSystemBackdrop;
-            Assert.IsNotNull(stillMenuThin);
-            Assert.AreEqual(BackdropPreset.AcrylicThin, stillMenuThin.Preset);
-            Assert.IsTrue(stillMenuThin.KeepLitWhenInactive);
+            contextMenu.Show(new Windows.Graphics.PointInt32(300, 300));
+            await WaitForUiAsync(300);
+            Assert.IsTrue(contextMenu.Menu!.IsOpen);
+            Assert.IsNull(contextMenu.Host.SystemBackdrop);
         }
         finally
         {
-            contextMenu.Close();
             widget.Close();
         }
     }
@@ -551,23 +532,37 @@ public sealed class BackdropAndTrayUiTests
         using var scope = new IsolatedStoreScope();
         int openMcp = 0, openSkills = 0, rescan = 0, settings = 0, exit = 0;
 
-        await MountAsync(new TrayContextMenuComponent(
+        using var context = new TrayContextMenuComponent(
             scope.Store,
             onOpenMcp: () => openMcp++,
             onRescan: () => rescan++,
             onOpenSettings: () => settings++,
             onExit: () => exit++,
-            onOpenSkills: () => openSkills++));
+            onOpenSkills: () => openSkills++);
 
-        CollectionAssert.Contains(Texts(), "Open MCP Servers");
-        CollectionAssert.Contains(Texts(), "Open Agent Skills");
-        CollectionAssert.Contains(Texts(), "Rescan Configs");
-        CollectionAssert.Contains(Texts(), "Settings");
-        CollectionAssert.Contains(Texts(), "Exit Aurequo");
-
-        foreach (string id in new[] { "TrayMenu_OpenMcp", "TrayMenu_OpenSkills", "TrayMenu_Rescan", "TrayMenu_Settings", "TrayMenu_Exit" })
+        var cursor = new Windows.Graphics.PointInt32(300, 300);
+        string[] ids = ["OpenMcp", "OpenSkills", "Rescan", "Settings", "Exit"];
+        string[] labels = ["Open MCP Servers", "Open Agent Skills", "Rescan Configs", "Settings", "Exit Aurequo"];
+        for (int i = 0; i < ids.Length; i++)
         {
-            await InvokeAsync(FindByAutomationId<Button>(id), settleMs: 80);
+            context.Show(cursor);
+            await WaitForUiAsync(250);
+            var menu = context.Menu;
+            Assert.IsNotNull(menu);
+            Assert.IsTrue(menu.IsOpen);
+            Assert.AreEqual(6, menu.Items.Count);
+            Assert.IsInstanceOfType<MenuFlyoutSeparator>(menu.Items[4]);
+            var rows = menu.Items.OfType<MenuFlyoutItem>().ToArray();
+            CollectionAssert.AreEqual(labels, rows.Select(row => row.Text).ToArray());
+            Assert.IsInstanceOfType<Microsoft.UI.Xaml.Media.Imaging.SvgImageSource>((rows[0].Icon as ImageIcon)?.Source);
+            Assert.AreEqual(FluentIcons.Tool, (rows[1].Icon as FontIcon)?.Glyph);
+            Assert.AreEqual(FluentIcons.Refresh, (rows[2].Icon as FontIcon)?.Glyph);
+            Assert.AreEqual(FluentIcons.Settings, (rows[3].Icon as FontIcon)?.Glyph);
+            Assert.AreEqual(FluentIcons.Power, (rows[4].Icon as FontIcon)?.Glyph);
+            Assert.AreEqual("TrayMenu_" + ids[i], AutomationProperties.GetAutomationId(rows[i]));
+            await InvokeAsync(rows[i], settleMs: 300);
+            Assert.IsFalse(menu.IsOpen);
+            Assert.IsFalse(context.Host.AppWindow.IsVisible);
         }
 
         Assert.AreEqual(1, openMcp);
@@ -576,14 +571,21 @@ public sealed class BackdropAndTrayUiTests
         Assert.AreEqual(1, settings);
         Assert.AreEqual(1, exit);
 
-        // Rescan button disables while scanning
+        context.Show(cursor);
+        await WaitForUiAsync(250);
+        var rescanItem = (MenuFlyoutItem)context.Menu!.Items[2];
         scope.Store.SetIsScanning(true);
         await WaitForUiAsync(150);
-        Assert.IsFalse(FindByAutomationId<Button>("TrayMenu_Rescan").IsEnabled);
+        Assert.IsFalse(rescanItem.IsEnabled);
 
         scope.Store.SetIsScanning(false);
         await WaitForUiAsync(150);
-        Assert.IsTrue(FindByAutomationId<Button>("TrayMenu_Rescan").IsEnabled);
+        Assert.IsTrue(rescanItem.IsEnabled);
+
+        scope.Store.UpdateSettings(s => s with { Language = "vi-VN" });
+        await WaitForUiAsync(150);
+        Assert.AreEqual("Mở MCP Servers", ((MenuFlyoutItem)context.Menu!.Items[0]).Text);
+        Assert.AreEqual("Thoát Aurequo", ((MenuFlyoutItem)context.Menu.Items[5]).Text);
     }
 
     [TestMethod]
@@ -749,7 +751,7 @@ public sealed class BackdropAndTrayUiTests
     }
 
     [UITestMethod]
-    public async Task TrayQuickFlyout_FilterPillHighlight_Search_SkillUpdatesTab_AndContextMenuMargins()
+    public async Task TrayQuickFlyout_FilterPillHighlight_Search_SkillUpdatesTab()
     {
         using var mcpFixture = new HermeticMcpFixtureScope();
         var skillsScanner = new StubSkillsScannerService(mcpFixture.RootDir);
@@ -850,27 +852,6 @@ public sealed class BackdropAndTrayUiTests
             unsubMcp();
             unsubSkill();
         }
-
-        // 3. Context menu top & bottom padding must be symmetric
-        await MountAsync(new TrayContextMenuComponent(
-            scope.Store,
-            () => { },
-            () => { },
-            () => { },
-            () => { }), settleMs: 200);
-
-        var menuRoot = await WaitForElementAsync<Border>("TrayContextMenu");
-        Assert.AreEqual(6d, menuRoot.Padding.Top, 0.5, "Top padding should equal 6 DIP.");
-        Assert.AreEqual(6d, menuRoot.Padding.Bottom, 0.5, "Bottom padding should equal 6 DIP.");
-        var items = Tree(menuRoot).OfType<Button>().ToArray();
-        Assert.IsTrue(items.Length >= 3, "TrayContextMenu must contain action items.");
-        var menuBounds = BoundsRelativeTo(menuRoot, menuRoot);
-        var firstBounds = BoundsRelativeTo(items[0], menuRoot);
-        var lastBounds = BoundsRelativeTo(items[^1], menuRoot);
-        double topGap = firstBounds.Top - menuBounds.Top;
-        double bottomGap = menuBounds.Bottom - lastBounds.Bottom;
-        Assert.IsTrue(Math.Abs(topGap - bottomGap) <= 2.5,
-            $"TrayContextMenu top ({topGap:F1}) and bottom ({bottomGap:F1}) margins must be symmetric.");
     }
 
     [UITestMethod]
@@ -1137,8 +1118,8 @@ public sealed class BackdropAndTrayUiTests
             "Follow System option itself must localize to 'Mặc định hệ thống' when Vietnamese is active.");
 
         // Unified notification toggle covers both MCP & Skills
-        var notifCard = FindByAutomationId<CommunityToolkit.WinUI.Controls.SettingsCard>("Setting_SkillUpdateNotifications_Card");
-        Assert.AreEqual("Thông báo cập nhật", notifCard.Header?.ToString());
+        var notifCard = FindByAutomationId<Border>("Setting_SkillUpdateNotifications_Card");
+        Assert.IsTrue(Tree(notifCard).OfType<TextBlock>().Any(static t => t.Text == "Thông báo cập nhật"));
 
         await SelectComboAsync(langCombo, 1, 260);
         Assert.AreEqual("en-US", scope.Store.GetSnapshot().Settings.Language);
@@ -1233,6 +1214,23 @@ public sealed class BackdropAndTrayUiTests
         scope.Store.SetMcpUpdatesAvailableCount(0);
     }
 
+    [TestMethod]
+    [DataRow(-800, -500, -650, -300)]
+    [DataRow(-420, 20, -420, -25)]
+    [DataRow(-100, -120, -357, -120)]
+    public void TrayContextMenu_AnchorClampsToMonitorWorkArea(int x, int y, int expectedX, int expectedY)
+    {
+        var bounds = TrayContextMenuComponent.AnchorBounds(new Windows.Graphics.PointInt32(x, y),
+            new Windows.Graphics.RectInt32(-650, -300, 294, 276));
+        Assert.AreEqual(expectedX, bounds.X);
+        Assert.AreEqual(expectedY, bounds.Y);
+        Assert.AreEqual(1, bounds.Width);
+        Assert.AreEqual(1, bounds.Height);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool GetLayeredWindowAttributes(IntPtr hwnd, out uint color, out byte alpha, out uint flags);
+
     [UITestMethod]
     public async Task TrayPopupWindowManager_ToggleFlyout_OpensWithoutSwitcherException()
     {
@@ -1244,8 +1242,42 @@ public sealed class BackdropAndTrayUiTests
         manager.ToggleFlyout();
         await WaitForUiAsync(200);
         manager.ShowContextMenu();
-        await WaitForUiAsync(150);
         manager.HideAll();
+        manager.ShowContextMenu();
+        manager.ShowContextMenu();
+        await WaitForUiAsync(350);
+        var context = manager.ContextMenu;
+        Assert.IsNotNull(context);
+        var host = context.Host.AppWindow;
+        Assert.IsTrue(host.IsVisible);
+        Assert.IsFalse(host.IsShownInSwitchers);
+        // Windows may round the requested 1px size to its minimum tracking size.
+        Assert.IsTrue(host.Size.Width is > 0 and <= 16 && host.Size.Height is > 0 and <= 16);
+        var hwnd = Microsoft.UI.Win32Interop.GetWindowFromWindowId(host.Id);
+        Assert.IsTrue(GetLayeredWindowAttributes(hwnd, out _, out byte alpha, out uint flags));
+        Assert.AreEqual(2u, flags & 2u);
+        Assert.AreEqual((byte)0, alpha);
+        var menu = context.Menu;
+        Assert.IsNotNull(menu);
+        Assert.IsTrue(menu.IsOpen);
+        Assert.IsFalse(menu.IsConstrainedToRootBounds);
+        var rows = menu.Items.OfType<MenuFlyoutItem>().ToArray();
+        Assert.AreEqual(5, rows.Length);
+        Assert.IsTrue(rows.All(row => row.ActualHeight > 0 && row.ActualWidth > 1));
+        var presenter = VisualTreeHelper.GetOpenPopupsForXamlRoot(context.Host.Content.XamlRoot)
+            .SelectMany(p => Tree(p.Child)).OfType<MenuFlyoutPresenter>().Single();
+        var first = BoundsRelativeTo(rows[0], presenter);
+        var last = BoundsRelativeTo(rows[^1], presenter);
+        Assert.IsTrue(first.Top >= 0 && last.Bottom <= presenter.ActualHeight + 1);
+        Assert.IsTrue(Math.Abs(first.Top - (presenter.ActualHeight - last.Bottom)) <= 2.5);
+        menu.Hide();
+        await WaitForUiAsync(350);
+        Assert.IsFalse(host.IsVisible);
+        manager.ShowContextMenu();
+        await WaitForUiAsync(250);
+        Assert.IsTrue(context.Menu!.IsOpen);
+        manager.HideAll();
+        Assert.IsFalse(host.IsVisible);
     }
 
     [UITestMethod]
@@ -1364,6 +1396,55 @@ public sealed class BackdropAndTrayUiTests
     }
 
     [UITestMethod]
+    public async Task SettingsAboutExpander_UsesNeutralNativeFeedbackUnderChristmasTheme()
+    {
+        using var scope = new IsolatedStoreScope(configureSettings: s => s with
+        {
+            Theme = "Light",
+            SeasonalTheme = SeasonalThemeResolver.ChristmasMode
+        });
+        using var paths = new TestPathsScope();
+        await MountAsync(CreateHermeticShell(scope.Store, paths));
+        scope.Store.RequestNavigate(AppRoute.Settings);
+        var settingsPage = await WaitForElementAsync<FrameworkElement>("SettingsPage");
+        await WaitForRouteVisualSettledAsync(settingsPage);
+
+        foreach (var (theme, gray, pressAlpha) in new[]
+                 {
+                     (ElementTheme.Light, (byte)0x00, (byte)0x06),
+                     (ElementTheme.Dark, (byte)0xFF, (byte)0x0A)
+                 })
+        {
+            scope.Store.UpdateSettings(s => s with { Theme = theme.ToString() });
+            await WaitForUiAsync(200);
+
+            foreach (string id in new[] { "AboutExpander_HeaderButton", "AboutExpander_Toggle" })
+            {
+                var button = FindByAutomationId<Button>(id);
+                Assert.AreEqual(theme, button.ActualTheme);
+                button.ApplyTemplate();
+                var presenter = TreeIncludingCollapsed(button).OfType<ContentPresenter>().First();
+
+                VerifyBackground("PointerOver", 0); // Only the shared header owns the hover fill.
+                VerifyBackground("Pressed", pressAlpha);
+                VerifyBackground("Normal", 0);
+
+                void VerifyBackground(string state, byte alpha)
+                {
+                    Assert.IsTrue(VisualStateManager.GoToState(button, state, false), $"Missing native state {state}.");
+                    var background = presenter.Background as SolidColorBrush;
+                    Assert.AreEqual(alpha, background?.Color.A ?? 0, $"{id}, {theme}, {state}: {background?.Color}");
+                    if (alpha != 0)
+                    {
+                        Assert.AreEqual(Windows.UI.Color.FromArgb(alpha, gray, gray, gray), background!.Color,
+                            $"{id} must not inherit the seasonal navigation tint in {state}.");
+                    }
+                }
+            }
+        }
+    }
+
+    [UITestMethod]
     public async Task SeasonalThemes_SwitchLiveBetweenChristmasNewYearLunarNewYearAndOff_UpdatesShellAndAccent()
     {
         using var scope = new IsolatedStoreScope(configureSettings: s => s with
@@ -1389,9 +1470,9 @@ public sealed class BackdropAndTrayUiTests
             "Seasonal theme should use a single right-aligned ComboBox row matching other settings.");
 
         var effectsToggleInitial = FindByAutomationId<ToggleSwitch>("Setting_SeasonalEffects");
-        var effectsCardInitial = FindByAutomationId<CommunityToolkit.WinUI.Controls.SettingsCard>("Setting_SeasonalEffects_Card");
+        var effectsCardInitial = FindByAutomationId<Border>("Setting_SeasonalEffects_Card");
         Assert.IsFalse(effectsToggleInitial.IsEnabled, "Seasonal ambient effects toggle must be disabled when Seasonal theme is Off.");
-        Assert.IsFalse(effectsCardInitial.IsEnabled, "Seasonal ambient effects card must be disabled when Seasonal theme is Off.");
+        Assert.IsTrue(effectsCardInitial.Opacity < 0.9, "Seasonal ambient effects card must look dimmed when Seasonal theme is Off.");
 
         // 1. Switch to Christmas (index 2 in Setting_SeasonalTheme ComboBox)
         var seasonalCombo = FindByAutomationId<ComboBox>("Setting_SeasonalTheme");
@@ -1399,8 +1480,8 @@ public sealed class BackdropAndTrayUiTests
         Assert.AreEqual(SeasonalThemeResolver.ChristmasMode, scope.Store.GetSnapshot().Settings.SeasonalTheme);
         Assert.IsTrue(FindByAutomationId<ToggleSwitch>("Setting_SeasonalEffects").IsEnabled,
             "Seasonal ambient effects toggle must be enabled when a seasonal theme is active.");
-        Assert.IsTrue(FindByAutomationId<CommunityToolkit.WinUI.Controls.SettingsCard>("Setting_SeasonalEffects_Card").IsEnabled,
-            "Seasonal ambient effects card must be enabled when a seasonal theme is active.");
+        Assert.IsTrue(FindByAutomationId<Border>("Setting_SeasonalEffects_Card").Opacity > 0.95,
+            "Seasonal ambient effects card must be full opacity when a seasonal theme is active.");
         Assert.IsNotNull(await WaitForElementAsync<Button>("Shell_SeasonalBadge"));
         var overlay = await WaitForElementAsync<FrameworkElement>("Shell_SeasonalOverlay");
         var sidebarOverlay = await WaitForElementAsync<Border>("Shell_SeasonalSidebarOverlay");
@@ -1471,8 +1552,8 @@ public sealed class BackdropAndTrayUiTests
         Assert.AreEqual(SeasonalThemeResolver.NoneMode, scope.Store.GetSnapshot().Settings.SeasonalTheme);
         Assert.IsFalse(FindByAutomationId<ToggleSwitch>("Setting_SeasonalEffects").IsEnabled,
             "Seasonal ambient effects toggle must become disabled again when Seasonal theme is Off.");
-        Assert.IsFalse(FindByAutomationId<CommunityToolkit.WinUI.Controls.SettingsCard>("Setting_SeasonalEffects_Card").IsEnabled,
-            "Seasonal ambient effects card must become disabled again when Seasonal theme is Off.");
+        Assert.IsTrue(FindByAutomationId<Border>("Setting_SeasonalEffects_Card").Opacity < 0.9,
+            "Seasonal ambient effects card must become dimmed again when Seasonal theme is Off.");
         Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Shell_SeasonalBadge"));
         Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Shell_SeasonalOverlay"));
         Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Shell_SeasonalSidebarOverlay"));
@@ -1869,8 +1950,8 @@ public sealed class BackdropAndTrayUiTests
                 AssertSolidBaseMatchesTheme(rootColor, expectDark, $"[{scenario}/{expectedLabel}] Main shell root solid base");
             }
 
-            // 3. SettingsCard must match target Light/Dark theme
-            var backdropCard = FindByAutomationId<CommunityToolkit.WinUI.Controls.SettingsCard>("Setting_Backdrop_Card");
+            // 3. FluentCard must match target Light/Dark theme
+            var backdropCard = FindByAutomationId<Border>("Setting_Backdrop_Card");
             var cardBrush = backdropCard.Background as SolidColorBrush
                 ?? Tree(backdropCard).OfType<Border>().Select(b => b.Background).OfType<SolidColorBrush>().FirstOrDefault(b => b.Color.A > 0);
             Assert.IsNotNull(cardBrush, $"[{scenario}/{expectedLabel}] Setting_Backdrop_Card must resolve a Background brush.");

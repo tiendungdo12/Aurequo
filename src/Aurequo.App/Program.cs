@@ -405,7 +405,7 @@ internal static class Program
             using var store = new AppStore(settingsService);
 
             // Report startup info to parent console, then detach so closing console does not terminate GUI process
-            if (!startMinimized && !settingsService.Current.StartMinimized)
+            if (launchOptions.Route.HasValue || (!startMinimized && !settingsService.Current.StartMinimized))
             {
                 Console.WriteLine($"[Aurequo] Starting Aurequo MCP & Skills Manager (PID {Environment.ProcessId})...");
             }
@@ -454,6 +454,13 @@ internal static class Program
             {
                 ReactorApp.Run(startupContext =>
                 {
+                    if (Microsoft.UI.Xaml.Application.Current is { } xamlApp)
+                    {
+                        xamlApp.UnhandledException += (_, exArgs) =>
+                        {
+                            TryAppendLog(logPath, $"[XAML-UNHANDLED] {exArgs.Exception?.GetType().FullName}: {exArgs.Message}\n{exArgs.Exception}\n");
+                        };
+                    }
                     Aurequo.App.Styling.AurequoTokens.InitializeResources();
                     SystemTheme.Refresh();
                     var bootSettings = store.GetSnapshot().Settings;
@@ -467,6 +474,7 @@ internal static class Program
                     {
                         isExiting = true;
                         try { ipcCts.Cancel(); } catch { }
+                        store.AppUpdates.Dispose();
                         notificationCoordinator?.Dispose();
                         trayController?.Dispose();
                         popupManager?.Dispose();
@@ -673,6 +681,7 @@ internal static class Program
                     bool isMinimized = !launchOptions.Route.HasValue
                         && (startMinimized || settingsService.Current.StartMinimized);
                     OpenOrCreateMainWindow(shouldActivate: !isMinimized);
+                    store.AppUpdates.Start();
 
                     // Update Windows Taskbar JumpList on the UI thread with explicit AUMID (unpackaged only)
                     if (!PackageIdentityHelper.HasPackageIdentity)
@@ -699,6 +708,7 @@ internal static class Program
                         {
                             ISkillsScannerService scanner = new SkillsScannerService();
                             SkillsScanResult scanResult = await scanner.ScanAsync(settingsService.Current, ipcCts.Token).ConfigureAwait(false);
+                            store.SetSkillsInventory(scanResult);
                             store.SetSkillUpdatesAvailableCount(scanResult.UpdateAvailableCount);
                         }
                         catch (Exception ex)
@@ -722,27 +732,6 @@ internal static class Program
                         catch (Exception ex)
                         {
                             LogDiag($"[WARN] Initial MCP update check failed: {ex.Message}");
-                        }
-
-                        if (settingsService.Current.EnableAppUpdateChecks && !ipcCts.IsCancellationRequested)
-                        {
-                            try
-                            {
-                                await Task.Delay(TimeSpan.FromSeconds(3), ipcCts.Token).ConfigureAwait(false);
-                                var appUpdateService = new AppUpdateService();
-                                string? githubPat = Aurequo.Core.Security.Win32CredentialStore.ReadGitHubSkillsPat();
-                                AppUpdateCheckResult appUpdateResult = await appUpdateService
-                                    .CheckForUpdateAsync(AppBuildInfo.AppVersion, githubPat, ipcCts.Token)
-                                    .ConfigureAwait(false);
-                                store.SetAppUpdateState(isChecking: false, appUpdateResult);
-                            }
-                            catch (OperationCanceledException) when (ipcCts.IsCancellationRequested)
-                            {
-                            }
-                            catch (Exception ex)
-                            {
-                                LogDiag($"[WARN] Initial app update check failed: {ex.Message}");
-                            }
                         }
                     }, ipcCts.Token);
 

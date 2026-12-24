@@ -308,7 +308,7 @@ public sealed class JsonMcpConfigAdapter : IMcpConfigAdapter
                 var argsArray = new JsonArray();
                 foreach (string arg in definition.Args)
                 {
-                    argsArray.Add(arg);
+                    argsArray.Add((JsonNode?)JsonValue.Create(arg));
                 }
                 obj["args"] = argsArray;
             }

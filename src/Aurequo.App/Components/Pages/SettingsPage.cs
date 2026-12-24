@@ -16,9 +16,9 @@ using Microsoft.UI.Reactor.Layout;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using static Aurequo.App.Components.SettingsCardElement;
-using static Aurequo.App.Components.SettingsExpanderElement;
+using static Aurequo.App.Components.Common.FluentSettingsControls;
 using static Microsoft.UI.Reactor.Factories;
+using NativeGrid = Microsoft.UI.Xaml.Controls.Grid;
 
 namespace Aurequo.App.Components.Pages;
 
@@ -32,10 +32,62 @@ public class SettingsPage : Component
 
     private sealed record SettingsFeedback(bool IsSuccess, Func<string, string> ResolveTitle, Func<string, string> ResolveMessage);
     private sealed record WorkspaceFolderProbe(
-        bool DefaultInstallExists,
+        bool RootExists,
         string[] DetectedSkillSubpaths,
         string[] DetectedMcpConfigs);
 
+    private static ToggleSwitchElement SettingsToggle(bool isOn, Action<bool> onToggled, string onLabel, string offLabel) =>
+        ToggleSwitch(isOn, onToggled, onLabel, offLabel)
+            .HAlign(HorizontalAlignment.Right)
+            .OnMountAdd(static toggle => toggle.Loaded += AlignSettingsToggleTrack)
+            .OnUnmountAdd(static toggle => toggle.Loaded -= AlignSettingsToggleTrack);
+
+    private static void AlignSettingsToggleTrack(object sender, RoutedEventArgs args)
+    {
+        if (sender is not ToggleSwitch toggle || FindToggleLayout(toggle) is not NativeGrid layout)
+        {
+            return;
+        }
+
+        // WinUI puts its track in the first column and its status in the last.
+        // Move the native parts, keeping the thumb behavior and visual states intact.
+        foreach (var child in layout.Children.OfType<FrameworkElement>())
+        {
+            switch (child.Name)
+            {
+                case "OuterBorder" or "SwitchKnobBounds" or "SwitchKnob":
+                    NativeGrid.SetColumn(child, 2);
+                    break;
+                case "OnContentPresenter" or "OffContentPresenter":
+                    NativeGrid.SetColumn(child, 0);
+                    break;
+            }
+        }
+
+        layout.MinWidth = 0;
+        layout.HorizontalAlignment = HorizontalAlignment.Right;
+    }
+
+    private static NativeGrid? FindToggleLayout(DependencyObject node)
+    {
+        if (node is NativeGrid grid && grid.ColumnDefinitions.Count == 3 &&
+            grid.Children.Any(static child => child is FrameworkElement { Name: "SwitchKnobBounds" }))
+        {
+            return grid;
+        }
+
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+        {
+            if (FindToggleLayout(VisualTreeHelper.GetChild(node, i)) is NativeGrid layout)
+            {
+                return layout;
+            }
+        }
+
+        return null;
+    }
+
+    private static readonly Dictionary<uint, SolidColorBrush> s_comboBrushCache = new();
     private static readonly string[] WorkspaceSkillProbeSubpaths =
     [
         ".github/skills",
@@ -59,14 +111,19 @@ public class SettingsPage : Component
         {
             if (string.IsNullOrWhiteSpace(folder.Path)) continue;
             string root = SkillSafetyGuard.NormalizePath(folder.Path);
-            string defaultInstall = Path.Combine(root, ".agents", "skills");
+            if (!Directory.Exists(root))
+            {
+                map[root] = new WorkspaceFolderProbe(false, [], []);
+                continue;
+            }
+
             var detectedSkills = WorkspaceSkillProbeSubpaths
                 .Where(sub => Directory.Exists(Path.Combine(root, sub.Replace('/', Path.DirectorySeparatorChar))))
                 .ToArray();
             var detectedMcps = WorkspaceMcpConfigProbePaths
                 .Where(rel => File.Exists(Path.Combine(root, rel.Replace('/', Path.DirectorySeparatorChar))))
                 .ToArray();
-            map[root] = new WorkspaceFolderProbe(Directory.Exists(defaultInstall), detectedSkills, detectedMcps);
+            map[root] = new WorkspaceFolderProbe(true, detectedSkills, detectedMcps);
         }
 
         return map;
@@ -83,7 +140,7 @@ public class SettingsPage : Component
     private readonly Func<string?> _readGitLabToken;
     private readonly Func<string, bool> _saveGitLabToken;
     private readonly Func<bool> _deleteGitLabToken;
-    private readonly Func<CancellationToken, Task<AppUpdateCheckResult>> _checkAppUpdatesAsync;
+    private readonly Func<CancellationToken, Task<AppUpdateCheckResult>>? _checkAppUpdatesAsync;
     private readonly Action<string> _openExternalUrl;
     private readonly AppDistributionChannel? _distributionChannelOverride;
 
@@ -133,10 +190,7 @@ public class SettingsPage : Component
         _readGitLabToken = readGitLabToken ?? Win32CredentialStore.ReadGitLabSkillsToken;
         _saveGitLabToken = saveGitLabToken ?? Win32CredentialStore.SaveGitLabSkillsToken;
         _deleteGitLabToken = deleteGitLabToken ?? Win32CredentialStore.DeleteGitLabSkillsToken;
-        _checkAppUpdatesAsync = checkAppUpdatesAsync ?? (ct => new AppUpdateService().CheckForUpdateAsync(
-            AppBuildInfo.AppVersion,
-            (_readGitHubPat ?? Win32CredentialStore.ReadGitHubSkillsPat)(),
-            ct));
+        _checkAppUpdatesAsync = checkAppUpdatesAsync;
         _openExternalUrl = openExternalUrl ?? LaunchExternalUrl;
         _distributionChannelOverride = distributionChannelOverride;
     }
@@ -149,6 +203,9 @@ public class SettingsPage : Component
 
     public override Element Render()
     {
+        uint dpi = UseDpi();
+        var settingsScrollRef = this.UseElementRef<Microsoft.UI.Xaml.Controls.ScrollViewer>();
+        var settingsHostRef = this.UseElementRef<Border>();
         var slice = UseExternalStore(_store.Subscribe, ReadSettingsSlice);
         AppSettings settings = slice.Settings;
         AppUpdateCheckResult? appUpdateResult = slice.AppUpdateResult;
@@ -298,16 +355,25 @@ public class SettingsPage : Component
         static void LaunchUrl(string url) => LaunchExternalUrl(url);
 
         Element ActionCard(string title, string description, string icon, string url, string id) =>
-            SettingsCard(
+            FluentCard(
                 header: title,
                 description: description,
                 headerIcon: Icon(FontIcon(icon)),
                 isClickEnabled: true,
                 onClick: () => LaunchUrl(url),
-                actionIconToolTip: L("Settings.About.OpenInBrowser")
-            )
-            .AutomationId(id)
-            .HAlign(HorizontalAlignment.Stretch);
+                actionIconToolTip: L("Settings.About.OpenInBrowser"),
+                automationId: id);
+
+        static SolidColorBrush CachedBrush(Windows.UI.Color color)
+        {
+            uint key = ((uint)color.A << 24) | ((uint)color.R << 16) | ((uint)color.G << 8) | color.B;
+            if (!s_comboBrushCache.TryGetValue(key, out SolidColorBrush? brush))
+            {
+                brush = new SolidColorBrush(color);
+                s_comboBrushCache[key] = brush;
+            }
+            return brush;
+        }
 
         ComboBoxElement WithThemeComboResources(ComboBoxElement combo)
         {
@@ -317,22 +383,22 @@ public class SettingsPage : Component
             var border = AccentColorService.ResolveControlColor("ComboBoxBorderBrush", settings, resolvedTheme);
             var dropDown = AccentColorService.ResolveControlColor("ComboBoxDropDownBackground", settings, resolvedTheme);
             return combo.Resources(r => r
-                .Set("ComboBoxBackground", new SolidColorBrush(bg))
-                .Set("ComboBoxBackgroundPointerOver", new SolidColorBrush(bgHover))
-                .Set("ComboBoxBackgroundPressed", new SolidColorBrush(bgPressed))
-                .Set("ComboBoxBorderBrush", new SolidColorBrush(border))
-                .Set("ComboBoxDropDownBackground", new SolidColorBrush(dropDown)));
+                .Set("ComboBoxBackground", CachedBrush(bg))
+                .Set("ComboBoxBackgroundPointerOver", CachedBrush(bgHover))
+                .Set("ComboBoxBackgroundPressed", CachedBrush(bgPressed))
+                .Set("ComboBoxBorderBrush", CachedBrush(border))
+                .Set("ComboBoxDropDownBackground", CachedBrush(dropDown)));
         }
 
         Element Row(string title, string description, string icon, Element control, string id) =>
-            SettingsCard(
-                    header: title,
-                    description: description,
-                    headerIcon: Icon(FontIcon(icon)),
-                    content: (control is ComboBoxElement combo ? WithThemeComboResources(combo) : control)
-                        .AutomationId(id)
-                        .AutomationName(title))
-                .AutomationId(id + "_Card").HAlign(HorizontalAlignment.Stretch);
+            FluentCard(
+                header: title,
+                description: description,
+                headerIcon: Icon(FontIcon(icon)),
+                content: (control is ComboBoxElement combo ? WithThemeComboResources(combo) : control)
+                    .AutomationId(id)
+                    .AutomationName(title),
+                automationId: id + "_Card");
 
         Element? RenderStoredTokenPreview(
             string tokenKey,
@@ -388,13 +454,15 @@ public class SettingsPage : Component
         }
 
         Element RenderGitLabTokenCard() =>
-            SettingsCard(
+            FluentCard(
                 header: L("Settings.Tokens.GitLabHeader"),
                 description: hasGitLabToken
                     ? L("Settings.Tokens.GitLabSavedDesc")
                     : L("Settings.Tokens.GitLabOptionalDesc"),
                 headerIcon: Icon(FontIcon(FluentIcons.Key)),
-                contentAlignment: CommunityToolkit.WinUI.Controls.ContentAlignment.Vertical,
+                contentAlignment: FluentContentAlignment.Vertical,
+                embedded: true,
+                automationId: "Setting_GitLabSkillsToken_Card",
                 content: VStack(8,
                     AurequoTokens.FluentBadge(
                         hasGitLabToken ? L("Common.Configured") : L("Common.NotSet"),
@@ -482,9 +550,7 @@ public class SettingsPage : Component
                         })
                         .IsClosable(true)
                         .AutomationId("Setting_GitLabSkillsToken_Feedback")
-                        .WithKey($"gitlab-feedback:{lang}"))))
-            .AutomationId("Setting_GitLabSkillsToken_Card")
-            .HAlign(HorizontalAlignment.Stretch);
+                        .WithKey($"gitlab-feedback:{lang}"))));
 
         Element Group(string heading, params Element?[] cards) => VStack(8,
             BodyStrong(heading).HeadingLevel(Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2),
@@ -527,6 +593,7 @@ public class SettingsPage : Component
                 {
                     WorkspaceFolders = s.WorkspaceFolders.Append(entry).ToArray()
                 });
+            setWorkspacesExpanded(true);
 
                 string defaultTarget = Path.Combine(normalized, ".agents", "skills");
                 setWorkspaceFeedback(new SettingsFeedback(
@@ -565,103 +632,113 @@ public class SettingsPage : Component
             setWorkspaceFeedback(new SettingsFeedback(true, l => AppStrings.Get(l, "Settings.Workspaces.RemovedTitle"), l => AppStrings.Format(l, "Settings.Workspaces.RemovedMsg", displayName)));
         }
 
-        Element RenderWorkspaceCard(WorkspaceFolderEntry entry, int index)
+        Element RenderWorkspaceRow(WorkspaceFolderEntry captured, int index)
         {
-            var captured = entry;
             string normalizedRoot = SkillSafetyGuard.NormalizePath(captured.Path);
             string displayName = !string.IsNullOrWhiteSpace(captured.DisplayName)
                 ? captured.DisplayName
                 : (Path.GetFileName(normalizedRoot) is { Length: > 0 } folderName ? folderName : normalizedRoot);
 
-            string defaultInstallTarget = Path.Combine(normalizedRoot, ".agents", "skills");
+            string installSubpath = SkillsScannerService.ResolveWorkspaceInstallSubpath(captured);
+            string installTarget = SkillSafetyGuard.ResolveSafeChildPath(normalizedRoot, installSubpath);
             WorkspaceFolderProbe? probe = null;
             if (workspaceProbes is not null && workspaceProbes.TryGetValue(normalizedRoot, out var foundProbe))
             {
                 probe = foundProbe;
             }
 
-            var badges = new List<Element>();
-            if (probe is null)
-            {
-                badges.Add(AurequoTokens.FluentBadge(L("Settings.Workspaces.Checking"), BadgeTone.Neutral));
-            }
-            else
-            {
-                badges.Add(AurequoTokens.FluentBadge(
-                    probe.DefaultInstallExists
-                        ? "Default: .agents/skills (ready)"
-                        : "Default: .agents/skills (install target)",
-                    BadgeTone.Accent));
+            var status = probe is { RootExists: false }
+                ? Caption(L("Settings.Workspaces.Unavailable")).SemiBold()
+                : !captured.IsEnabled ? Caption(L("Settings.Workspaces.ScanDisabled")).Foreground(Theme.SecondaryText) : null;
 
-                if (probe.DetectedSkillSubpaths.Length > 0)
-                {
-                    foreach (string sub in probe.DetectedSkillSubpaths)
-                    {
-                        badges.Add(AurequoTokens.FluentBadge($"Detected: {sub}", BadgeTone.Success));
-                    }
-                }
-                else
-                {
-                    badges.Add(AurequoTokens.FluentBadge("No .github/.grok/.cursor/.codex/.claude skills found", BadgeTone.Neutral));
-                }
+            // These are path hints from the settings probe, not results from the live scan.
+            // Keep them available even when the workspace is excluded from scanning.
+            string[] detected = probe is { RootExists: true }
+                ? [.. probe.DetectedSkillSubpaths, .. probe.DetectedMcpConfigs.Select(rel => Lf("Settings.Workspaces.DetectedMcp", rel))]
+                : [];
 
-                foreach (string mcpRel in probe.DetectedMcpConfigs)
-                {
-                    badges.Add(AurequoTokens.FluentBadge($"MCP: {mcpRel}", BadgeTone.Success));
-                }
-            }
-
-            return SettingsCard(
-                header: displayName,
-                description: $"{normalizedRoot} · Install target: {defaultInstallTarget}",
-                headerIcon: Icon(FontIcon(FluentIcons.Folder)),
-                contentAlignment: CommunityToolkit.WinUI.Controls.ContentAlignment.Vertical,
-                content: VStack(8,
-                    FlexRow(badges.ToArray()) with { Wrap = FlexWrap.Wrap, ColumnGap = 8, RowGap = 4 },
-                    FlexRow(
-                        ToggleSwitch(
-                            captured.IsEnabled,
-                            val => ToggleWorkspace(captured.Path, val),
-                            onContent: L("Common.Enabled"),
-                            offContent: L("Common.Disabled"))
-                            .AutomationId($"WorkspaceFolder_Toggle_{index}")
-                            .AutomationName($"Enable workspace {displayName}"),
-                        Button(L("Common.OpenFolder"), () => _openFolder(normalizedRoot))
-                            .SubtleButton()
-                            .AutomationId($"WorkspaceFolder_Open_{index}")
-                            .AutomationName($"Open {displayName} in Explorer"),
-                        Button(L("Common.Remove"), () => setRemovingWorkspacePath(normalizedRoot))
-                            .SubtleButton()
-                            .AutomationId($"WorkspaceFolder_Remove_{index}")
-                            .AutomationName($"Remove workspace {displayName}")
-                    ) with { Wrap = FlexWrap.Wrap, ColumnGap = 8, RowGap = 8, AlignItems = FlexAlign.Center }
-                ).HAlign(HorizontalAlignment.Stretch)
-            )
-            .WithKey($"ws:{normalizedRoot}")
-            .AutomationId($"WorkspaceFolder_Card_{index}")
-            .HAlign(HorizontalAlignment.Stretch);
+            string scanLabel = L("Settings.Workspaces.Scan");
+            return Grid([GridSize.Auto, GridSize.Star(), GridSize.Auto, GridSize.Auto], [GridSize.Auto],
+                Border(Icon(FontIcon(FluentIcons.Folder)))
+                    .Width(20)
+                    .HAlign(HorizontalAlignment.Center)
+                    .VAlign(VerticalAlignment.Center)
+                    .Margin(0, 0, 16, 0)
+                    .AutomationId($"WorkspaceFolder_Icon_{index}")
+                    .Grid(0, 0),
+                VStack(2,
+                    Body(displayName).MaxLines(1).TextTrimming(TextTrimming.CharacterEllipsis).ToolTip(displayName)
+                        .AutomationId($"WorkspaceFolder_Name_{index}"),
+                    Caption(normalizedRoot).Foreground(Theme.SecondaryText)
+                        .MaxLines(1).TextTrimming(TextTrimming.CharacterEllipsis).ToolTip(normalizedRoot)
+                        .AutomationId($"WorkspaceFolder_Path_{index}"),
+                    Caption(Lf("Settings.Workspaces.InstallsTo", installSubpath)).Foreground(Theme.SecondaryText)
+                        .TextWrapping(TextWrapping.Wrap).ToolTip(installTarget)
+                        .AutomationId($"WorkspaceFolder_InstallLocation_{index}"),
+                    status?.TextWrapping(TextWrapping.Wrap)
+                        .AutomationId($"WorkspaceFolder_Status_{index}"),
+                    detected.Length > 0
+                        ? Caption(Lf("Settings.Workspaces.Detected", string.Join(", ", detected)))
+                            .Foreground(Theme.SecondaryText).TextWrapping(TextWrapping.Wrap)
+                            .AutomationId($"WorkspaceFolder_Detected_{index}")
+                        : null)
+                    .Margin(0, 0, 16, 0)
+                    .VAlign(VerticalAlignment.Center)
+                    .Grid(0, 1),
+                SettingsToggle(captured.IsEnabled, val => ToggleWorkspace(captured.Path, val), scanLabel, scanLabel)
+                    .MinWidth(0)
+                    .VAlign(VerticalAlignment.Center)
+                    .AutomationId($"WorkspaceFolder_Toggle_{index}")
+                    .AutomationName(Lf("Settings.Workspaces.EnableAria", displayName))
+                    .Grid(0, 2),
+                OverflowMenu.RenderHierarchical(
+                    $"WorkspaceFolder_Overflow_{index}",
+                    Lf("Settings.Workspaces.ActionsAria", displayName),
+                    (OverflowMenuEntry[]) [
+                        new OverflowMenuAction(L("Settings.Workspaces.OpenExplorer"), () => _openFolder(normalizedRoot),
+                            $"WorkspaceFolder_Open_{index}", FluentIcons.OpenWindow),
+                        new OverflowMenuAction(L("Settings.Workspaces.CopyPath"), () => CopyTextToClipboard(normalizedRoot),
+                            $"WorkspaceFolder_CopyPath_{index}", FluentIcons.Copy),
+                        new OverflowMenuSeparator(),
+                        new OverflowMenuAction(L("Settings.Workspaces.RemoveTitle"), () => setRemovingWorkspacePath(normalizedRoot),
+                            $"WorkspaceFolder_Remove_{index}", IsDestructive: true)
+                    ],
+                    subtle: true,
+                    useCenteredIcon: true)
+                    .Margin(8, 0, 0, 0)
+                    .VAlign(VerticalAlignment.Center)
+                    .Grid(0, 3))
+                .Padding(16, 10)
+                .HAlign(HorizontalAlignment.Stretch)
+                .Set(static grid => grid.UseLayoutRounding = true)
+                .AutomationId($"WorkspaceFolder_Row_{index}")
+                .WithKey($"ws:{normalizedRoot}");
         }
 
         Element RenderWorkspacesAndExtensionsSection()
         {
             var folders = settings.WorkspaceFolders ?? [];
-            Element[] workspaceItems = folders.Count == 0
+            int enabledFolders = folders.Count(static folder => folder.IsEnabled);
+            Element[] RenderWorkspaceItems() => folders.Count == 0
                 ? [
-                    SettingsCard(
+                    FluentCard(
                         header: L("Settings.Workspaces.EmptyTitle"),
                         description: L("Settings.Workspaces.EmptyDesc"),
-                        headerIcon: Icon(FontIcon(FluentIcons.Folder))
-                    ).AutomationId("WorkspaceFolders_EmptyCard").HAlign(HorizontalAlignment.Stretch)
+                        headerIcon: Icon(FontIcon(FluentIcons.Folder)),
+                        embedded: true,
+                        automationId: "WorkspaceFolders_EmptyCard")
                 ]
-                : folders.Select(RenderWorkspaceCard).ToArray();
+                : folders.Select(RenderWorkspaceRow).ToArray();
 
-            Element githubTokenCard = SettingsCard(
+            Element RenderGitHubTokenCard() => FluentCard(
                 header: L("Settings.Tokens.GitHubHeader"),
                 description: hasPat
                     ? L("Settings.Tokens.GitHubSavedDesc")
                     : L("Settings.Tokens.GitHubOptionalDesc"),
                 headerIcon: Icon(FontIcon(FluentIcons.Key)),
-                contentAlignment: CommunityToolkit.WinUI.Controls.ContentAlignment.Vertical,
+                contentAlignment: FluentContentAlignment.Vertical,
+                embedded: true,
+                automationId: "Setting_GitHubSkillsPat_Card",
                 content: VStack(8,
                     AurequoTokens.FluentBadge(
                         hasPat ? L("Common.Configured") : L("Common.NotSet"),
@@ -753,8 +830,7 @@ public class SettingsPage : Component
                         .IsClosable(true)
                         .AutomationId("Setting_GitHubSkillsPat_Feedback")
                         .WithKey($"pat-feedback:{lang}"))
-                ).HAlign(HorizontalAlignment.Stretch)
-            ).AutomationId("Setting_GitHubSkillsPat_Card").HAlign(HorizontalAlignment.Stretch);
+                ).HAlign(HorizontalAlignment.Stretch));
 
             int configuredTokenCount = (hasPat ? 1 : 0) + (hasGitLabToken ? 1 : 0);
             string tokensBadgeText = configuredTokenCount switch
@@ -765,61 +841,33 @@ public class SettingsPage : Component
             };
             BadgeTone tokensBadgeTone = configuredTokenCount > 0 ? BadgeTone.Success : BadgeTone.Neutral;
 
-            Element workspaceExpander = (SettingsExpander(
+            Element workspaceExpander = FluentExpander(
                 header: L("Settings.Workspaces.Header"),
-                description: L("Settings.Workspaces.Desc"),
+                description: folders.Count == 0
+                    ? L("Settings.Workspaces.Desc")
+                    : Lf("Settings.Workspaces.ScanSummary", enabledFolders, folders.Count),
                 headerIcon: Icon(FontIcon(FluentIcons.Folder)),
                 content: Button(
                         HStack(8, Icon(FontIcon(FluentIcons.Add, 12)), Caption(L("Settings.Workspaces.Add")).SemiBold()),
-                        () => _ = AddWorkspaceFolderAsync())
+                        () => { _ = AddWorkspaceFolderAsync(); })
                     .AccentButton()
                     .AutomationId("WorkspaceFolders_AddButton")
                     .AutomationName(L("Settings.Workspaces.Add")),
-                items: workspaceItems) with
-            {
-                IsExpanded = workspacesExpanded || folders.Count > 0
-            })
-            .OnMount(el =>
-            {
-                var exp = (CommunityToolkit.WinUI.Controls.SettingsExpander)el;
-                exp.RegisterPropertyChangedCallback(
-                    CommunityToolkit.WinUI.Controls.SettingsExpander.IsExpandedProperty,
-                    (_, _) =>
-                    {
-                        if (exp.IsLoaded && exp.XamlRoot is not null)
-                        {
-                            setWorkspacesExpanded(exp.IsExpanded);
-                        }
-                    });
-            })
-            .ToolTip("Probes .github/skills, .cursor/skills, .codex/skills, .claude/skills, .agents/skills, .mcp.json, .vscode/mcp.json, and .cursor/mcp.json.")
-            .AutomationId("WorkspaceFolders_Section")
-            .HAlign(HorizontalAlignment.Stretch);
+                isExpanded: workspacesExpanded,
+                onExpandedChanged: setWorkspacesExpanded,
+                items: workspacesExpanded ? RenderWorkspaceItems() : [],
+                toolTip: L("Settings.Workspaces.ProbeTooltip"),
+                automationId: "WorkspaceFolders_Section");
 
-            Element tokensExpander = (SettingsExpander(
+            Element tokensExpander = FluentExpander(
                 header: L("Settings.Tokens.Header"),
                 description: L("Settings.Tokens.Desc"),
                 headerIcon: Icon(FontIcon(FluentIcons.Key)),
                 content: AurequoTokens.FluentBadge(tokensBadgeText, tokensBadgeTone),
-                items: [githubTokenCard, RenderGitLabTokenCard()]) with
-            {
-                IsExpanded = tokensExpanded
-            })
-            .OnMount(el =>
-            {
-                var exp = (CommunityToolkit.WinUI.Controls.SettingsExpander)el;
-                exp.RegisterPropertyChangedCallback(
-                    CommunityToolkit.WinUI.Controls.SettingsExpander.IsExpandedProperty,
-                    (_, _) =>
-                    {
-                        if (exp.IsLoaded && exp.XamlRoot is not null)
-                        {
-                            setTokensExpanded(exp.IsExpanded);
-                        }
-                    });
-            })
-            .AutomationId("Setting_SourceTokens_Expander")
-            .HAlign(HorizontalAlignment.Stretch);
+                isExpanded: tokensExpanded,
+                onExpandedChanged: setTokensExpanded,
+                items: tokensExpanded ? [RenderGitHubTokenCard(), RenderGitLabTokenCard()] : [],
+                automationId: "Setting_SourceTokens_Expander");
 
             return Group(L("Settings.Group.Workspaces"),
                 workspaceExpander,
@@ -893,24 +941,26 @@ public class SettingsPage : Component
 
         Element accentColorDialog = (ContentDialog(
             L("Settings.Accent.DialogTitle"),
-            VStack(12,
-                (ColorPicker(draftAccentColor, setDraftAccentColor) with
-                {
-                    ColorSpectrumShape = Microsoft.UI.Xaml.Controls.ColorSpectrumShape.Box
-                })
-                .Set(cp =>
-                {
-                    cp.IsAlphaEnabled = false;
-                    cp.IsColorPreviewVisible = true;
-                    cp.IsColorSliderVisible = true;
-                    cp.IsHexInputVisible = true;
-                    cp.IsColorChannelTextInputVisible = false;
-                    cp.IsMoreButtonVisible = true;
-                })
+            isColorDialogOpen
+                ? VStack(12,
+                    (ColorPicker(draftAccentColor, setDraftAccentColor) with
+                    {
+                        ColorSpectrumShape = Microsoft.UI.Xaml.Controls.ColorSpectrumShape.Box
+                    })
+                    .Set(cp =>
+                    {
+                        cp.IsAlphaEnabled = false;
+                        cp.IsColorPreviewVisible = true;
+                        cp.IsColorSliderVisible = true;
+                        cp.IsHexInputVisible = true;
+                        cp.IsColorChannelTextInputVisible = false;
+                        cp.IsMoreButtonVisible = true;
+                    })
+                    .HAlign(HorizontalAlignment.Center)
+                    .AutomationName(L("Settings.Accent.DialogTitle"))
+                    .AutomationId("Setting_AccentColorPicker"))
                 .HAlign(HorizontalAlignment.Center)
-                .AutomationName(L("Settings.Accent.DialogTitle"))
-                .AutomationId("Setting_AccentColorPicker"))
-            .HAlign(HorizontalAlignment.Center),
+                : Empty(),
             primaryButtonText: L("Common.Apply")) with
         {
             IsOpen = isColorDialogOpen,
@@ -1005,13 +1055,12 @@ public class SettingsPage : Component
                     .VAlign(VerticalAlignment.Center);
             }
 
-            return SettingsCard(
+            return FluentCard(
                 header: L("Settings.Accent.Title"),
                 description: L("Settings.Accent.Desc"),
                 headerIcon: Icon(FontIcon(FluentIcons.Color)),
-                content: trailingControl)
-                .AutomationId("Setting_AccentColor_Card")
-                .HAlign(HorizontalAlignment.Stretch);
+                content: trailingControl,
+                automationId: "Setting_AccentColor_Card");
         }
 
         Element RenderSeasonalThemeSection()
@@ -1059,32 +1108,6 @@ public class SettingsPage : Component
                 "Setting_SeasonalTheme");
         }
 
-        async Task CheckForAppUpdatesAsync()
-        {
-            if (isCheckingAppUpdate)
-            {
-                return;
-            }
-
-            _store.SetAppUpdateState(isChecking: true);
-            try
-            {
-                AppUpdateCheckResult result = await _checkAppUpdatesAsync(CancellationToken.None);
-                _store.SetAppUpdateState(isChecking: false, result);
-            }
-            catch (Exception ex)
-            {
-                _store.SetAppUpdateState(
-                    isChecking: false,
-                    new AppUpdateCheckResult(
-                        AppUpdateStatus.Error,
-                        AppBuildInfo.AppVersion,
-                        ReleaseUrl: AppBuildInfo.ReleasesUrl,
-                        CheckedAt: DateTimeOffset.UtcNow,
-                        ErrorMessage: ex.Message));
-            }
-        }
-
         Element RenderAppUpdateCard()
         {
             string channelLabel = channel == AppDistributionChannel.MicrosoftStore
@@ -1116,7 +1139,7 @@ public class SettingsPage : Component
 
             Element checkBtn = Button(
                     isCheckingAppUpdate ? L("Settings.Updates.Checking") : L("Settings.Updates.CheckNow"),
-                    () => _ = CheckForAppUpdatesAsync())
+                    () => _ = _store.AppUpdates.CheckManuallyAsync(_checkAppUpdatesAsync))
                 .IsEnabled(!isCheckingAppUpdate)
                 .AutomationId("Setting_AppUpdates_CheckButton")
                 .AutomationName(L("Settings.Updates.CheckNow"));
@@ -1125,218 +1148,274 @@ public class SettingsPage : Component
                 ? HStack(8, actionBtn, checkBtn).VAlign(VerticalAlignment.Center)
                 : checkBtn;
 
-            return SettingsCard(
+            return FluentCard(
                 header: L("Settings.Updates.Header"),
                 description: statusDesc,
                 headerIcon: Icon(FontIcon(FluentIcons.Download)),
-                content: trailing)
-                .AutomationId("Setting_AppUpdates_Card")
-                .HAlign(HorizontalAlignment.Stretch);
+                content: trailing,
+                automationId: "Setting_AppUpdates_Card");
         }
 
+        // Hide the redundant GitHub self-update card & toggle in all real app runs (Store manages updates).
+        // Explicit Standalone channel override remains supported for unit/UI tests.
+        bool showAppSelfUpdates = _distributionChannelOverride == AppDistributionChannel.Standalone;
         bool isSeasonalThemeEnabled = !string.Equals(
             SeasonalThemeResolver.NormalizeSetting(settings.SeasonalTheme),
             SeasonalThemeResolver.NoneMode,
             StringComparison.OrdinalIgnoreCase);
 
-        return ScrollView(
-            VStack(24,
+        Element appearanceSection = Group(L("Settings.Group.Appearance"),
+            Row(L("Settings.Language.Title"), L("Settings.Language.Desc"), FluentIcons.Globe,
+                ComboBox(languageLabels, languageIndex, index =>
+                {
+                    string nextLang = index switch
+                    {
+                        1 => AppLanguage.EnglishUsCode,
+                        2 => AppLanguage.VietnameseCode,
+                        _ => AppLanguage.SystemCode
+                    };
+                    if (!string.Equals(settings.Language, nextLang, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _store.UpdateSettings(s => s with { Language = nextLang });
+                    }
+                }).Width(AurequoTokens.SettingsControlWidth), "Setting_Language"),
+            Row(L("Settings.Theme.Title"), L("Settings.Theme.Desc"), FluentIcons.Color,
+                ComboBox(themes, theme, index =>
+                {
+                    string nextTheme = index switch { 0 => "Light", 1 => "Dark", _ => "System" };
+                    if (!string.Equals(settings.Theme, nextTheme, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _store.UpdateSettings(s => s with { Theme = nextTheme });
+                    }
+                }).Width(AurequoTokens.SettingsControlWidth), "Setting_ThemeMode"),
+            RenderAccentColorRow(),
+            RenderSeasonalThemeSection(),
+            FluentCard(
+                header: L("Settings.SeasonalEffects.Title"),
+                description: L("Settings.SeasonalEffects.Desc"),
+                headerIcon: Icon(FontIcon(FluentIcons.Sparkle)),
+                content: SettingsToggle(
+                        settings.EnableSeasonalEffects,
+                        value => _store.UpdateSettings(s => s with { EnableSeasonalEffects = value }),
+                        L("Common.On"),
+                        L("Common.Off"))
+                    .IsEnabled(isSeasonalThemeEnabled)
+                    .AutomationId("Setting_SeasonalEffects")
+                    .AutomationName(L("Settings.SeasonalEffects.Title")),
+                isEnabled: isSeasonalThemeEnabled,
+                automationId: "Setting_SeasonalEffects_Card"),
+            Row(L("Settings.Backdrop.Title"), L("Settings.Backdrop.Desc"), FluentIcons.Desktop,
+                ComboBox(localizedBackdropLabels, backdrop, index =>
+                {
+                    if (index >= 0 && index < backdrops.Length
+                        && !string.Equals(settings.Backdrop, backdrops[index], StringComparison.OrdinalIgnoreCase))
+                    {
+                        _store.UpdateSettings(s => s with { Backdrop = backdrops[index] });
+                    }
+                }).Width(AurequoTokens.SettingsControlWidth), "Setting_Backdrop"),
+            Row(L("Settings.WidgetBackdrop.Title"), L("Settings.WidgetBackdrop.Desc"), FluentIcons.Widget,
+                ComboBox(localizedBackdropLabels, widgetBackdrop, index =>
+                {
+                    if (index >= 0 && index < backdrops.Length
+                        && !string.Equals(settings.WidgetBackdrop, backdrops[index], StringComparison.OrdinalIgnoreCase))
+                    {
+                        _store.UpdateSettings(s => s with { WidgetBackdrop = backdrops[index] });
+                    }
+                }).Width(AurequoTokens.SettingsControlWidth), "Setting_WidgetBackdrop"),
+            Row(L("Settings.KeepLit.Title"), L("Settings.KeepLit.Desc"), FluentIcons.Brightness,
+                SettingsToggle(settings.KeepBackdropLitWhenInactive, value => _store.UpdateSettings(s => s with { KeepBackdropLitWhenInactive = value }), L("Common.On"), L("Common.Off")), "Setting_KeepBackdropLit"));
+
+        Element integrationSection = Group(L("Settings.Group.Integration"),
+            ifNotNull(startupFeedback, fb =>
+                ((fb.IsSuccess
+                    ? InfoBar(fb.ResolveTitle(lang), fb.ResolveMessage(lang)).Success()
+                    : InfoBar(fb.ResolveTitle(lang), fb.ResolveMessage(lang)).Error())
+                with
+                {
+                    IsOpen = true,
+                    OnClosed = () => setStartupFeedback(null)
+                })
+                .IsClosable(true)
+                .AutomationId("Setting_Startup_Feedback")
+                .WithKey($"startup-feedback:{lang}")),
+            Row(L("Settings.CloseToTray.Title"), L("Settings.CloseToTray.Desc"), FluentIcons.OpenWindow,
+                SettingsToggle(settings.CloseToTray, value => _store.UpdateSettings(s => s with { CloseToTray = value }), L("Common.On"), L("Common.Off")), "Setting_CloseToTray"),
+            Row(L("Settings.LaunchAtStartup.Title"), L("Settings.LaunchAtStartup.Desc"), FluentIcons.Play,
+                SettingsToggle(settings.LaunchAtStartup, value =>
+                {
+                    try
+                    {
+                        _setStartup(value);
+                        _store.UpdateSettings(s => s with { LaunchAtStartup = value });
+                        setStartupFeedback(null);
+                    }
+                    catch
+                    {
+                        bool actual = settings.LaunchAtStartup;
+                        try { actual = _getStartup(); } catch { /* Keep the last known value. */ }
+                        _store.UpdateSettings(s => s with { LaunchAtStartup = actual });
+                        setStartupFeedback(new SettingsFeedback(false, l => AppStrings.Get(l, "Settings.LaunchAtStartup.ErrorTitle"), l => AppStrings.Get(l, "Settings.LaunchAtStartup.ErrorMsg")));
+                    }
+                }, L("Common.On"), L("Common.Off")), "Setting_LaunchAtStartup"),
+            Row(L("Settings.StartInTray.Title"), L("Settings.StartInTray.Desc"), FluentIcons.Pin,
+                SettingsToggle(settings.StartMinimized, value => _store.UpdateSettings(s => s with { StartMinimized = value }), L("Common.On"), L("Common.Off")), "Setting_StartMinimized"),
+            Row(L("Settings.Notifications.Title"), L("Settings.Notifications.Desc"), FluentIcons.Notification,
+                SettingsToggle(settings.EnableSkillUpdateNotifications, value => _store.UpdateSettings(s => s with { EnableSkillUpdateNotifications = value }), L("Common.On"), L("Common.Off")), "Setting_SkillUpdateNotifications"),
+            showAppSelfUpdates
+                ? Row(L("Settings.AppUpdates.AutoCheckTitle"), L("Settings.AppUpdates.AutoCheckDesc"), FluentIcons.Download,
+                    SettingsToggle(settings.EnableBackgroundAppUpdateChecks, value => _store.UpdateSettings(s => s with { EnableBackgroundAppUpdateChecks = value }), L("Common.On"), L("Common.Off")), "Setting_AppUpdateChecks")
+                : null);
+
+        Element workspacesSection = RenderWorkspacesAndExtensionsSection();
+
+        Element aboutSection = Group(L("Settings.Group.About"),
+            FluentExpander(
+                header: "Aurequo",
+                description: L("Shell.TitleBarSubtitle"),
+                headerIcon: AgentBrandIcon.RenderAppLogo(20),
+                content: Body(AppBuildInfo.AppVersion).Foreground(Theme.SecondaryText),
+                isExpanded: aboutExpanded,
+                onExpandedChanged: expanded =>
+                {
+                    _store.SessionAboutExpanded = expanded;
+                    aboutExpandedRef.Current = expanded;
+                    setAboutExpanded(expanded);
+                },
+                items: [
+                    FluentCard(
+                        header: "Microsoft.UI.Reactor",
+                        description: L("Settings.About.ReactorDesc"),
+                        content: AurequoTokens.FluentBadge($"v{AppBuildInfo.ReactorVersion}", isAccent: true),
+                        embedded: true,
+                        automationId: "About_Reactor"),
+                    FluentCard(
+                        header: "Windows App SDK",
+                        description: L("Settings.About.WasdkDesc"),
+                        content: AurequoTokens.FluentBadge($"v{AppBuildInfo.WindowsAppSdkVersion}"),
+                        embedded: true,
+                        automationId: "About_WindowsAppSdk"),
+                    FluentCard(
+                        header: ".NET Runtime",
+                        description: L("Settings.About.DotNetDesc"),
+                        content: AurequoTokens.FluentBadge(AppBuildInfo.DotNetVersion),
+                        embedded: true,
+                        automationId: "About_DotNet"),
+                    FluentCard(
+                        header: L("Settings.About.OsArchTitle"),
+                        description: AppBuildInfo.OsVersion,
+                        content: AurequoTokens.FluentBadge(AppBuildInfo.Architecture),
+                        embedded: true,
+                        automationId: "About_OsArch"),
+                    FluentCard(
+                        header: L("Settings.About.ChannelTitle"),
+                        description: AppBuildInfo.AppVersion,
+                        content: AurequoTokens.FluentBadge(
+                            channel == AppDistributionChannel.MicrosoftStore
+                                ? L("Settings.About.ChannelStore")
+                                : L("Settings.About.ChannelStandalone"),
+                            isAccent: channel == AppDistributionChannel.MicrosoftStore),
+                        embedded: true,
+                        automationId: "About_Channel")
+                ],
+                automationId: "AboutExpander"),
+            showAppSelfUpdates ? RenderAppUpdateCard() : null,
+#if DEBUG
+            Component<DevDependenciesCard>(),
+#endif
+            ActionCard(L("Settings.About.RepoTitle"), L("Settings.About.RepoDesc"), FluentIcons.Code, AppBuildInfo.GitHubRepoUrl, "About_GitHubRepo"),
+            ActionCard(L("Settings.About.IssueTitle"), L("Settings.About.IssueDesc"), FluentIcons.Warning, AppBuildInfo.ReportIssueUrl, "About_ReportIssue"),
+            ActionCard(L("Settings.About.LicenseTitle"), L("Settings.About.LicenseDesc"), FluentIcons.Shield, AppBuildInfo.LicenseUrl, "About_License"));
+
+        Element settingsContent = VStack(24,
                 VStack(4,
                     Title(L("Settings.Title"))
                         .HeadingLevel(Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1),
                     Caption(L("Settings.Subtitle"))
                         .TextWrapping(TextWrapping.Wrap)
                         .Foreground(Theme.SecondaryText)),
-                Group(L("Settings.Group.Appearance"),
-                    Row(L("Settings.Language.Title"), L("Settings.Language.Desc"), FluentIcons.Globe,
-                        ComboBox(languageLabels, languageIndex, index =>
-                        {
-                            string nextLang = index switch
-                            {
-                                1 => AppLanguage.EnglishUsCode,
-                                2 => AppLanguage.VietnameseCode,
-                                _ => AppLanguage.SystemCode
-                            };
-                            if (!string.Equals(settings.Language, nextLang, StringComparison.OrdinalIgnoreCase))
-                            {
-                                _store.UpdateSettings(s => s with { Language = nextLang });
-                            }
-                        }).Width(AurequoTokens.SettingsControlWidth), "Setting_Language"),
-                    Row(L("Settings.Theme.Title"), L("Settings.Theme.Desc"), FluentIcons.Color,
-                        ComboBox(themes, theme, index =>
-                        {
-                            string nextTheme = index switch { 0 => "Light", 1 => "Dark", _ => "System" };
-                            if (!string.Equals(settings.Theme, nextTheme, StringComparison.OrdinalIgnoreCase))
-                            {
-                                _store.UpdateSettings(s => s with { Theme = nextTheme });
-                            }
-                        }).Width(AurequoTokens.SettingsControlWidth), "Setting_ThemeMode"),
-                    RenderAccentColorRow(),
-                    RenderSeasonalThemeSection(),
-                    SettingsCard(
-                        header: L("Settings.SeasonalEffects.Title"),
-                        description: L("Settings.SeasonalEffects.Desc"),
-                        headerIcon: Icon(FontIcon(FluentIcons.Sparkle)),
-                        content: ToggleSwitch(
-                                settings.EnableSeasonalEffects,
-                                value => _store.UpdateSettings(s => s with { EnableSeasonalEffects = value }),
-                                L("Common.On"),
-                                L("Common.Off"))
-                            .IsEnabled(isSeasonalThemeEnabled)
-                            .AutomationId("Setting_SeasonalEffects")
-                            .AutomationName(L("Settings.SeasonalEffects.Title")))
-                        .IsEnabled(isSeasonalThemeEnabled)
-                        .Opacity(isSeasonalThemeEnabled ? 1.0 : 0.55)
-                        .AutomationId("Setting_SeasonalEffects_Card")
-                        .HAlign(HorizontalAlignment.Stretch),
-                    Row(L("Settings.Backdrop.Title"), L("Settings.Backdrop.Desc"), FluentIcons.Desktop,
-                        ComboBox(localizedBackdropLabels, backdrop, index =>
-                        {
-                            if (index >= 0 && index < backdrops.Length
-                                && !string.Equals(settings.Backdrop, backdrops[index], StringComparison.OrdinalIgnoreCase))
-                            {
-                                _store.UpdateSettings(s => s with { Backdrop = backdrops[index] });
-                            }
-                        }).Width(AurequoTokens.SettingsControlWidth), "Setting_Backdrop"),
-                    Row(L("Settings.WidgetBackdrop.Title"), L("Settings.WidgetBackdrop.Desc"), FluentIcons.Widget,
-                        ComboBox(localizedBackdropLabels, widgetBackdrop, index =>
-                        {
-                            if (index >= 0 && index < backdrops.Length
-                                && !string.Equals(settings.WidgetBackdrop, backdrops[index], StringComparison.OrdinalIgnoreCase))
-                            {
-                                _store.UpdateSettings(s => s with { WidgetBackdrop = backdrops[index] });
-                            }
-                        }).Width(AurequoTokens.SettingsControlWidth), "Setting_WidgetBackdrop"),
-                    Row(L("Settings.KeepLit.Title"), L("Settings.KeepLit.Desc"), FluentIcons.Brightness,
-                        ToggleSwitch(settings.KeepBackdropLitWhenInactive, value => _store.UpdateSettings(s => s with { KeepBackdropLitWhenInactive = value }), L("Common.On"), L("Common.Off")), "Setting_KeepBackdropLit")),
-                Group(L("Settings.Group.Integration"),
-                    ifNotNull(startupFeedback, fb =>
-                        ((fb.IsSuccess
-                            ? InfoBar(fb.ResolveTitle(lang), fb.ResolveMessage(lang)).Success()
-                            : InfoBar(fb.ResolveTitle(lang), fb.ResolveMessage(lang)).Error())
-                        with
-                        {
-                            IsOpen = true,
-                            OnClosed = () => setStartupFeedback(null)
-                        })
-                        .IsClosable(true)
-                        .AutomationId("Setting_Startup_Feedback")
-                        .WithKey($"startup-feedback:{lang}")),
-                    Row(L("Settings.CloseToTray.Title"), L("Settings.CloseToTray.Desc"), FluentIcons.OpenWindow,
-                        ToggleSwitch(settings.CloseToTray, value => _store.UpdateSettings(s => s with { CloseToTray = value }), L("Common.On"), L("Common.Off")), "Setting_CloseToTray"),
-                    Row(L("Settings.LaunchAtStartup.Title"), L("Settings.LaunchAtStartup.Desc"), FluentIcons.Play,
-                        ToggleSwitch(settings.LaunchAtStartup, value =>
-                        {
-                            try
-                            {
-                                _setStartup(value);
-                                _store.UpdateSettings(s => s with { LaunchAtStartup = value });
-                                setStartupFeedback(null);
-                            }
-                            catch
-                            {
-                                bool actual = settings.LaunchAtStartup;
-                                try { actual = _getStartup(); } catch { /* Keep the last known value. */ }
-                                _store.UpdateSettings(s => s with { LaunchAtStartup = actual });
-                                setStartupFeedback(new SettingsFeedback(false, l => AppStrings.Get(l, "Settings.LaunchAtStartup.ErrorTitle"), l => AppStrings.Get(l, "Settings.LaunchAtStartup.ErrorMsg")));
-                            }
-                        }, L("Common.On"), L("Common.Off")), "Setting_LaunchAtStartup"),
-                    Row(L("Settings.StartInTray.Title"), L("Settings.StartInTray.Desc"), FluentIcons.Pin,
-                        ToggleSwitch(settings.StartMinimized, value => _store.UpdateSettings(s => s with { StartMinimized = value }), L("Common.On"), L("Common.Off")), "Setting_StartMinimized"),
-                    Row(L("Settings.Notifications.Title"), L("Settings.Notifications.Desc"), FluentIcons.Notification,
-                        ToggleSwitch(settings.EnableSkillUpdateNotifications, value => _store.UpdateSettings(s => s with { EnableSkillUpdateNotifications = value }), L("Common.On"), L("Common.Off")), "Setting_SkillUpdateNotifications"),
-                    Row(L("Settings.AppUpdates.AutoCheckTitle"), L("Settings.AppUpdates.AutoCheckDesc"), FluentIcons.Download,
-                        ToggleSwitch(settings.EnableAppUpdateChecks, value => _store.UpdateSettings(s => s with { EnableAppUpdateChecks = value }), L("Common.On"), L("Common.Off")), "Setting_AppUpdateChecks")),
-                RenderWorkspacesAndExtensionsSection(),
-                removeWorkspaceDialog,
-                accentColorDialog,
-                Group(L("Settings.Group.About"),
-                    (SettingsExpander(
-                        header: "Aurequo",
-                        description: L("Shell.TitleBarSubtitle"),
-                        headerIcon: null,
-                        content: Body(AppBuildInfo.AppVersion).Foreground(Theme.SecondaryText),
-                        items: [
-                            SettingsCard(
-                                header: "Microsoft.UI.Reactor",
-                                description: L("Settings.About.ReactorDesc"),
-                                content: AurequoTokens.FluentBadge($"v{AppBuildInfo.ReactorVersion}", isAccent: true)
-                            ).AutomationId("About_Reactor"),
+                appearanceSection,
+                integrationSection,
+                workspacesSection,
+                aboutSection)
+            .HAlign(HorizontalAlignment.Stretch)
+            .AutomationId("SettingsContent")
+            .Set(static el => el.UseLayoutRounding = true);
 
-                            SettingsCard(
-                                header: "Windows App SDK",
-                                description: L("Settings.About.WasdkDesc"),
-                                content: AurequoTokens.FluentBadge($"v{AppBuildInfo.WindowsAppSdkVersion}")
-                            ).AutomationId("About_WindowsAppSdk"),
+        static void SnapSettingsSymmetricMargins(Microsoft.UI.Xaml.Controls.ScrollViewer sv, FrameworkElement target, uint fallbackDpi)
+        {
+            // Always read ActualWidth (never ViewportWidth) so Auto scrollbar toggles never cause mid-scroll margin shifts.
+            double vw = sv.ActualWidth;
+            if (vw <= 0)
+            {
+                return;
+            }
 
-                            SettingsCard(
-                                header: ".NET Runtime",
-                                description: L("Settings.About.DotNetDesc"),
-                                content: AurequoTokens.FluentBadge(AppBuildInfo.DotNetVersion)
-                            ).AutomationId("About_DotNet"),
+            double scale = sv.XamlRoot?.RasterizationScale is > 0
+                ? sv.XamlRoot.RasterizationScale
+                : (fallbackDpi > 0 ? fallbackDpi / 96.0 : 1.0);
 
-                            SettingsCard(
-                                header: L("Settings.About.OsArchTitle"),
-                                description: AppBuildInfo.OsVersion,
-                                content: AurequoTokens.FluentBadge(AppBuildInfo.Architecture)
-                            ).AutomationId("About_OsArch"),
+            double minMargin = AurequoTokens.PageHorizontalMargin;
+            double available = Math.Max(0, vw - (minMargin * 2));
+            double contentWidth = Math.Min(AurequoTokens.SettingsMaxWidth, available);
 
-                            SettingsCard(
-                                header: L("Settings.About.ChannelTitle"),
-                                description: AppBuildInfo.AppVersion,
-                                content: AurequoTokens.FluentBadge(
-                                    channel == AppDistributionChannel.MicrosoftStore
-                                        ? L("Settings.About.ChannelStore")
-                                        : L("Settings.About.ChannelStandalone"),
-                                    isAccent: channel == AppDistributionChannel.MicrosoftStore)
-                            ).AutomationId("About_Channel")
-                        ]
-                    ) with { IsExpanded = aboutExpanded })
-                    .Set(exp =>
-                    {
-                        AgentBrandIcon.BindThemeAwareAppLogo(
-                            exp,
-                            () => exp.HeaderIcon as Microsoft.UI.Xaml.Controls.ImageIcon,
-                            icon => exp.HeaderIcon = icon);
-                    })
-                    .OnMount(el =>
-                    {
-                        var exp = (CommunityToolkit.WinUI.Controls.SettingsExpander)el;
-                        exp.RegisterPropertyChangedCallback(
-                            CommunityToolkit.WinUI.Controls.SettingsExpander.IsExpandedProperty,
-                            (_, _) =>
-                            {
-                                if (exp.IsExpanded)
-                                {
-                                    _store.SessionAboutExpanded = true;
-                                    aboutExpandedRef.Current = true;
-                                    setAboutExpanded(true);
-                                }
-                                else if (exp.IsLoaded && exp.XamlRoot is not null)
-                                {
-                                    _store.SessionAboutExpanded = false;
-                                    aboutExpandedRef.Current = false;
-                                    setAboutExpanded(false);
-                                }
-                            });
-                        exp.Loaded += (_, _) =>
-                        {
-                            bool desired = _store.SessionAboutExpanded || aboutExpandedRef.Current;
-                            if (desired && !exp.IsExpanded)
-                            {
-                                exp.IsExpanded = true;
-                            }
-                        };
-                    })
-                    .AutomationId("AboutExpander"),
-                    RenderAppUpdateCard(),
-                    ActionCard(L("Settings.About.RepoTitle"), L("Settings.About.RepoDesc"), FluentIcons.Code, AppBuildInfo.GitHubRepoUrl, "About_GitHubRepo"),
-                    ActionCard(L("Settings.About.IssueTitle"), L("Settings.About.IssueDesc"), FluentIcons.Warning, AppBuildInfo.ReportIssueUrl, "About_ReportIssue"),
-                    ActionCard(L("Settings.About.LicenseTitle"), L("Settings.About.LicenseDesc"), FluentIcons.Shield, AppBuildInfo.LicenseUrl, "About_License"))
-            ).MaxWidth(AurequoTokens.SettingsMaxWidth).HAlign(HorizontalAlignment.Stretch).AutomationId("SettingsContent")
-                .Set(static el => el.UseLayoutRounding = true)
+            double rawLeftDip = Math.Max(minMargin, (vw - contentWidth) / 2.0);
+            double leftDip = Math.Floor(rawLeftDip * scale) / scale;
+            double rawRightDip = Math.Max(minMargin, vw - contentWidth - leftDip);
+            double rightDip = Math.Floor(rawRightDip * scale) / scale;
+            double topDip = Math.Round(AurequoTokens.PageVerticalMargin * scale) / scale;
+            double bottomDip = Math.Round(32.0 * scale) / scale;
+
+            double epsilon = 0.25 / scale;
+            if (Math.Abs(target.Margin.Left - leftDip) >= epsilon
+                || Math.Abs(target.Margin.Right - rightDip) >= epsilon
+                || Math.Abs(target.Margin.Top - topDip) >= epsilon)
+            {
+                target.Margin = new Thickness(leftDip, topDip, rightDip, bottomDip);
+            }
+        }
+
+        UseEffect(() =>
+        {
+            if (settingsScrollRef.Current is { } sv && settingsHostRef.Current is { } host)
+            {
+                SnapSettingsSymmetricMargins(sv, host, dpi);
+            }
+        }, dpi);
+
+        Element scrollHost = ScrollViewer(
+            Border(settingsContent)
+                .Ref(settingsHostRef)
                 .Margin(AurequoTokens.PageHorizontalMargin, AurequoTokens.PageVerticalMargin, AurequoTokens.PageHorizontalMargin, 32)
-        ).Set(static el => el.UseLayoutRounding = true).AutomationId("SettingsPage");
+                .HAlign(HorizontalAlignment.Stretch)
+                .Set(static b => b.UseLayoutRounding = true))
+            .Ref(settingsScrollRef)
+            .OnMount(el =>
+            {
+                var sv = (Microsoft.UI.Xaml.Controls.ScrollViewer)el;
+                void Resnap()
+                {
+                    if (settingsHostRef.Current is { } host)
+                    {
+                        SnapSettingsSymmetricMargins(sv, host, dpi);
+                    }
+                }
+                sv.Loaded += (_, _) => Resnap();
+                sv.SizeChanged += (_, _) => Resnap();
+            })
+            .Set(static sv =>
+            {
+                sv.UseLayoutRounding = true;
+                sv.IsScrollInertiaEnabled = true;
+                sv.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+                sv.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
+                sv.HorizontalScrollMode = ScrollMode.Disabled;
+            })
+            .AutomationId("SettingsPage");
+
+        return Grid([GridSize.Star()], [GridSize.Star()],
+            scrollHost.Grid(0, 0),
+            removeWorkspaceDialog.Grid(0, 0),
+            accentColorDialog.Grid(0, 0));
     }
 
     private static string MaskTokenValue(string token)

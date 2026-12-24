@@ -109,11 +109,19 @@ public static class OverflowMenu
         string automationId,
         string accessibleName,
         IReadOnlyList<OverflowMenuEntry> entries,
-        bool subtle = false)
+        bool subtle = false,
+        bool useCenteredIcon = false)
     {
         ArgumentNullException.ThrowIfNull(entries);
 
-        return (subtle ? Button("…").SubtleButton() : Button("…"))
+        var trigger = useCenteredIcon
+            ? Button(Icon(FontIcon("\uE712"))) // Fluent More glyph, not a baseline-aligned text ellipsis.
+                .MinWidth(36).MinHeight(36).Padding(0)
+                .HorizontalContentAlignment(HorizontalAlignment.Center)
+                .VerticalContentAlignment(VerticalAlignment.Center)
+            : Button("…");
+
+        return (subtle ? trigger.SubtleButton() : trigger)
             .Set(button =>
             {
                 if (button.Flyout is not MenuFlyout menuFlyout)

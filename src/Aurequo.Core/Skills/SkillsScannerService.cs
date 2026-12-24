@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Aurequo.Core.Models;
+using Aurequo.Core.Serialization;
 using Aurequo.Core.Skills.Sources;
 
 namespace Aurequo.Core.Skills;
@@ -27,12 +28,6 @@ public interface ISkillsScannerService
 
 public class SkillsScannerService : ISkillsScannerService
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNameCaseInsensitive = true,
-        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
-    };
-
     private static readonly string[] WorkspaceProbeSubpaths =
     [
         ".agents/skills",
@@ -207,20 +202,7 @@ public class SkillsScannerService : ISkillsScannerService
                 ? ws.DisplayName.Trim()
                 : (Path.GetFileName(wsPath) is { Length: > 0 } folderName ? folderName : wsPath);
 
-            string preferredSubpath = ".agents/skills";
-            if (!string.IsNullOrWhiteSpace(ws.PreferredSkillFolder))
-            {
-                string candidatePreferred = ws.PreferredSkillFolder.Trim();
-                try
-                {
-                    _ = SkillSafetyGuard.ResolveSafeChildPath(wsPath, candidatePreferred);
-                    preferredSubpath = string.Join('/', candidatePreferred.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries));
-                }
-                catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
-                {
-                    preferredSubpath = ".agents/skills";
-                }
-            }
+            string preferredSubpath = ResolveWorkspaceInstallSubpath(ws);
 
             var candidateSubpaths = new List<string> { preferredSubpath };
             foreach (string probe in WorkspaceProbeSubpaths)
@@ -261,6 +243,26 @@ public class SkillsScannerService : ISkillsScannerService
         }
 
         return targets;
+    }
+
+    /// <summary>Returns the effective relative install path without probing the filesystem.</summary>
+    public static string ResolveWorkspaceInstallSubpath(WorkspaceFolderEntry workspace)
+    {
+        if (!string.IsNullOrWhiteSpace(workspace.PreferredSkillFolder))
+        {
+            string candidate = workspace.PreferredSkillFolder.Trim();
+            try
+            {
+                _ = SkillSafetyGuard.ResolveSafeChildPath(workspace.Path, candidate);
+                return string.Join('/', candidate.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries));
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+            {
+                // Invalid preferences use the same default as a new workspace.
+            }
+        }
+
+        return ".agents/skills";
     }
 
     public Task<SkillsScanResult> ScanAsync(
@@ -812,7 +814,7 @@ public class SkillsScannerService : ISkillsScannerService
         try
         {
             string json = File.ReadAllText(metaPath);
-            var meta = JsonSerializer.Deserialize<AurequoSkillMetadata>(json, JsonOptions);
+            var meta = JsonSerializer.Deserialize(json, SkillMetadataJsonContext.Default.AurequoSkillMetadata);
             return meta is not null && !string.IsNullOrWhiteSpace(meta.SourceRepo) ? meta : null;
         }
         catch

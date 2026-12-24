@@ -264,6 +264,22 @@ public sealed class AppUpdateService
             ? DefaultMicrosoftStoreUri
             : SanitizeReleaseUrl(result?.ReleaseUrl);
 
+    private HttpRequestMessage CreateLatestReleaseRequest(string normalizedCurrent, string? token)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, _latestReleaseApiUrl);
+        request.Headers.UserAgent.Clear();
+        request.Headers.UserAgent.Add(new ProductInfoHeaderValue("Aurequo", normalizedCurrent.TrimStart('v')));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
+
+        if (!string.IsNullOrWhiteSpace(token))
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
+
+        return request;
+    }
+
     /// <summary>
     /// Queries GitHub Releases for the latest stable release and compares it against <paramref name="currentVersion"/>.
     /// </summary>
@@ -277,21 +293,26 @@ public sealed class AppUpdateService
 
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, _latestReleaseApiUrl);
-            request.Headers.UserAgent.Clear();
-            request.Headers.UserAgent.Add(new ProductInfoHeaderValue("Aurequo", normalizedCurrent.TrimStart('v')));
-            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
-            request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
+            string? trimmedToken = string.IsNullOrWhiteSpace(githubToken) ? null : githubToken.Trim();
+            using HttpRequestMessage initialRequest = CreateLatestReleaseRequest(normalizedCurrent, trimmedToken);
+            HttpResponseMessage response = await _http.SendAsync(initialRequest, cancellationToken).ConfigureAwait(false);
 
-            if (!string.IsNullOrWhiteSpace(githubToken))
+            if (trimmedToken is not null &&
+                response.StatusCode is HttpStatusCode.Unauthorized
+                    or HttpStatusCode.Forbidden
+                    or HttpStatusCode.NotFound
+                    or HttpStatusCode.BadRequest)
             {
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", githubToken.Trim());
+                using HttpRequestMessage anonymousRequest = CreateLatestReleaseRequest(normalizedCurrent, token: null);
+                HttpResponseMessage fallbackResponse = await _http.SendAsync(anonymousRequest, cancellationToken).ConfigureAwait(false);
+                response.Dispose();
+                response = fallbackResponse;
             }
 
-            using HttpResponseMessage response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            using HttpResponseMessage finalResponse = response;
 
             // A repository with no published releases yet returns HTTP 404 from /releases/latest; treat as UpToDate.
-            if (response.StatusCode == HttpStatusCode.NotFound)
+            if (finalResponse.StatusCode == HttpStatusCode.NotFound)
             {
                 return new AppUpdateCheckResult(
                     Status: AppUpdateStatus.UpToDate,
@@ -300,17 +321,17 @@ public sealed class AppUpdateService
                     CheckedAt: checkedAt);
             }
 
-            if (!response.IsSuccessStatusCode)
+            if (!finalResponse.IsSuccessStatusCode)
             {
                 return new AppUpdateCheckResult(
                     Status: AppUpdateStatus.Error,
                     CurrentVersion: normalizedCurrent,
                     ReleaseUrl: DefaultReleasesPageUrl,
                     CheckedAt: checkedAt,
-                    ErrorMessage: $"HTTP {(int)response.StatusCode} ({response.ReasonPhrase})");
+                    ErrorMessage: $"HTTP {(int)finalResponse.StatusCode} ({finalResponse.ReasonPhrase})");
             }
 
-            string payload = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            string payload = await finalResponse.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             using JsonDocument doc = JsonDocument.Parse(payload);
             JsonElement root = doc.RootElement;
 

@@ -41,6 +41,13 @@ public class AppShellComponent : AurequoThemedComponent
         bool IsScanning,
         int SkillUpdatesAvailableCount,
         int McpUpdatesAvailableCount,
+        int MissingSourceCount);
+
+    private readonly record struct NotificationsSlice(
+        string Language,
+        bool IsScanning,
+        int SkillUpdatesAvailableCount,
+        int McpUpdatesAvailableCount,
         int MissingSourceCount,
         McpScanResult? McpInventory,
         SkillsScanResult? SkillsInventory,
@@ -48,6 +55,8 @@ public class AppShellComponent : AurequoThemedComponent
         IReadOnlySet<string>? ReadNotificationIds,
         IReadOnlySet<string>? DismissedNotificationIds,
         AppUpdateCheckResult? AppUpdateResult);
+
+    private sealed record NotificationsBellProps(AppStore Store, Action<AppRoute> OnNavigate);
 
     private sealed record NotificationEntry(
         string Id,
@@ -102,13 +111,7 @@ public class AppShellComponent : AurequoThemedComponent
             s.IsScanning,
             s.SkillUpdatesAvailableCount,
             s.McpUpdatesAvailableCount,
-            s.MissingSourceCount,
-            s.McpInventory,
-            s.SkillsInventory,
-            s.McpUpdateResults,
-            s.ReadNotificationIds,
-            s.DismissedNotificationIds,
-            s.AppUpdateResult);
+            s.MissingSourceCount);
     }
 
     public override Element Render()
@@ -118,19 +121,20 @@ public class AppShellComponent : AurequoThemedComponent
         AppRoute startRoute = initialRouteRef.Current.Value;
 
         var nav = UseNavigation(startRoute);
-        bool wideHeader = UseBreakpoint(900);
-        bool showSidebar = UseBreakpoint(640);
-        var (paneOpen, setPaneOpen) = UseState(UseBreakpoint(960));
+        var window = UseWindow();
+        bool wideHeader = UseExternalStore(
+            WindowBreakpoints.GetSubscribe(window),
+            () => WindowBreakpoints.Matches(window, 900));
+        bool showSidebar = UseExternalStore(
+            WindowBreakpoints.GetSubscribe(window),
+            () => WindowBreakpoints.Matches(window, 640));
+        var (paneOpen, setPaneOpen) = UseState(WindowBreakpoints.Matches(window, 960));
         var state = UseExternalStore(_store.Subscribe, ReadShellSlice);
         string lang = state.Language;
-        var window = UseWindow();
         UseSystemBackButton(nav, window?.NativeWindow!);
         var announce = UseAnnounce();
         var navViewRef = this.UseElementRef<Microsoft.UI.Xaml.Controls.NavigationView>();
         var (errorRetryNonce, setErrorRetryNonce) = UseState(0);
-        var (notificationsOpen, setNotificationsOpen) = UseState(false);
-        var (notifSelectMode, setNotifSelectMode) = UseState(false);
-        var (selectedNotifIds, setSelectedNotifIds) = UseState(EmptyNotifIds);
         var mountedRouteRef = UseRef<AppRoute?>(null);
         var prevScanningRef = UseRef(state.IsScanning);
 
@@ -274,167 +278,8 @@ public class AppShellComponent : AurequoThemedComponent
             ? BuildSeasonalTitleBarBadge(lang, activeSeasonal, () => nav.Navigate(AppRoute.Settings))
             : Empty();
 
-        void OpenSkillNotification(string? catalogKey)
-        {
-            setNotificationsOpen(false);
-            if (!string.IsNullOrWhiteSpace(catalogKey))
-            {
-                _store.RequestOpenSkill(catalogKey);
-            }
-            nav.Navigate(AppRoute.Skills);
-        }
-
-        void OpenMcpNotification(string? canonicalId)
-        {
-            setNotificationsOpen(false);
-            if (!string.IsNullOrWhiteSpace(canonicalId))
-            {
-                _store.RequestOpenMcpServer(canonicalId);
-            }
-            nav.Navigate(AppRoute.Mcp);
-        }
-
-        void OpenSettingsNotification()
-        {
-            setNotificationsOpen(false);
-            nav.Navigate(AppRoute.Settings);
-        }
-
-        List<NotificationEntry> allNotificationEntries = BuildNotificationEntries(
-            lang,
-            state,
-            OpenSkillNotification,
-            OpenMcpNotification,
-            OpenSettingsNotification);
-
-        IReadOnlySet<string> dismissedIds = state.DismissedNotificationIds ?? EmptyNotifIds;
-        IReadOnlySet<string> readIds = state.ReadNotificationIds ?? EmptyNotifIds;
-        List<NotificationEntry> visibleNotifications = allNotificationEntries
-            .Where(entry => !dismissedIds.Contains(entry.Id))
-            .ToList();
-        NotificationEntry[] unreadNotifications = visibleNotifications
-            .Where(entry => !readIds.Contains(entry.Id))
-            .ToArray();
-
-        int unreadNotificationCount = unreadNotifications.Sum(entry => entry.CountWeight);
-        int visibleSkillUpdates = unreadNotifications.Where(n => n.Id.StartsWith("skill-update", StringComparison.Ordinal)).Sum(n => n.CountWeight);
-        int visibleSkillMissing = unreadNotifications.Where(n => n.Id.StartsWith("skill-missing", StringComparison.Ordinal)).Sum(n => n.CountWeight);
-        int visibleMcpUpdates = unreadNotifications.Where(n => n.Id.StartsWith("mcp-update", StringComparison.Ordinal)).Sum(n => n.CountWeight);
-        int visibleMcpIssues = unreadNotifications.Where(n => n.Id.StartsWith("mcp-issue", StringComparison.Ordinal)).Sum(n => n.CountWeight);
-
-        string notificationsAccessibleName = NotificationsStatusAccessibleName(
-            lang,
-            visibleSkillUpdates,
-            visibleSkillMissing,
-            visibleMcpUpdates,
-            visibleMcpIssues);
-
-        Element bellButtonTrigger = Button(
-                Grid([GridSize.Auto], [GridSize.Auto],
-                    FluentGlyph(FluentIcons.Notification, 15)
-                        .Margin(4, 2)
-                        .VAlign(VerticalAlignment.Center)
-                        .HAlign(HorizontalAlignment.Center)
-                        .Grid(0, 0),
-                    unreadNotificationCount > 0
-                        ? InfoBadge(unreadNotificationCount)
-                            .AutomationId("Shell_SkillsUpdateBadge")
-                            .AutomationName(notificationsAccessibleName)
-                            .HAlign(HorizontalAlignment.Right)
-                            .VAlign(VerticalAlignment.Top)
-                            .Margin(0, -4, -5, 0)
-                            .Grid(0, 0)
-                        : null),
-                () => setNotificationsOpen(true))
-            .SubtleButton()
-            .Padding(6, 4)
-            .MinWidth(32)
-            .MinHeight(30)
-            .VAlign(VerticalAlignment.Center)
-            .ToolTip(string.IsNullOrWhiteSpace(notificationsAccessibleName)
-                ? AppStrings.Get(lang, "Shell.Notifications.ButtonTip")
-                : $"{AppStrings.Get(lang, "Shell.Notifications.ButtonTip")} ({notificationsAccessibleName})")
-            .AutomationId("Shell_NotificationsButton")
-            .AutomationName(string.IsNullOrWhiteSpace(notificationsAccessibleName)
-                ? AppStrings.Get(lang, "Shell.Notifications.ButtonTip")
-                : $"{AppStrings.Get(lang, "Shell.Notifications.ButtonTip")}: {notificationsAccessibleName}");
-
-        void SetNotifSelected(string notifId, bool isChecked)
-        {
-            var next = new HashSet<string>(selectedNotifIds, StringComparer.OrdinalIgnoreCase);
-            if (isChecked)
-            {
-                next.Add(notifId);
-            }
-            else
-            {
-                next.Remove(notifId);
-            }
-            setSelectedNotifIds(next);
-        }
-
-        void ToggleNotifSelected(string notifId) =>
-            SetNotifSelected(notifId, !selectedNotifIds.Contains(notifId));
-
-        Element notificationsBell = Flyout(
-            bellButtonTrigger,
-            BuildNotificationsFlyoutContent(
-                lang,
-                state,
-                visibleNotifications,
-                readIds,
-                unreadNotificationCount,
-                notifSelectMode,
-                selectedNotifIds,
-                onCheckUpdates: () => _store.TriggerRescan(),
-                onEnterSelectMode: () =>
-                {
-                    setSelectedNotifIds(EmptyNotifIds);
-                    setNotifSelectMode(true);
-                },
-                onCancelSelectMode: () =>
-                {
-                    setSelectedNotifIds(EmptyNotifIds);
-                    setNotifSelectMode(false);
-                },
-                onToggleSelectAll: () =>
-                {
-                    bool allSelected = visibleNotifications.Count > 0
-                        && visibleNotifications.All(entry => selectedNotifIds.Contains(entry.Id));
-                    setSelectedNotifIds(allSelected
-                        ? EmptyNotifIds
-                        : visibleNotifications.Select(e => e.Id).ToHashSet(StringComparer.OrdinalIgnoreCase));
-                },
-                onToggleItemSelect: ToggleNotifSelected,
-                onSetItemSelected: SetNotifSelected,
-                onMarkRead: (ids, markRead) =>
-                {
-                    _store.MarkNotificationsRead(ids, markRead);
-                    if (notifSelectMode)
-                    {
-                        setSelectedNotifIds(EmptyNotifIds);
-                        setNotifSelectMode(false);
-                    }
-                },
-                onDelete: ids =>
-                {
-                    _store.DeleteNotifications(ids);
-                    if (notifSelectMode)
-                    {
-                        setSelectedNotifIds(EmptyNotifIds);
-                        setNotifSelectMode(false);
-                    }
-                })) with
-        {
-            IsOpen = notificationsOpen,
-            Placement = FlyoutPlacementMode.BottomEdgeAlignedRight,
-            OnClosed = () =>
-            {
-                setNotificationsOpen(false);
-                setNotifSelectMode(false);
-                setSelectedNotifIds(EmptyNotifIds);
-            }
-        };
+        Element notificationsBell = Component<NotificationsBell, NotificationsBellProps>(
+            new NotificationsBellProps(_store, route => nav.Navigate(route)));
 
         WindowTitleBarTheme effectiveTitleBarTheme = resolvedTheme == ElementTheme.Dark
             ? WindowTitleBarTheme.Dark
@@ -461,14 +306,14 @@ public class AppShellComponent : AurequoThemedComponent
                 _testRouteOverride?.Invoke(route)
                 ?? route switch
                 {
-                    AppRoute.Skills   => _renderSkillsPage?.Invoke() ?? Component<SkillsPage>(),
+                    AppRoute.Skills   => _renderSkillsPage?.Invoke() ?? Component<SkillsEntryPage, string>(lang),
                     AppRoute.Settings => _renderSettingsPage?.Invoke() ?? Component<SettingsPage>(),
                     _                 => _renderMcpPage?.Invoke() ?? Component<McpPage>()
                 }) with
             {
                 CacheMode = NavigationCacheMode.Enabled,
                 CacheSize = 3,
-                Transition = NavigationTransition.Default
+                Transition = NavigationTransition.Entrance()
             });
 
         bool animationsEnabled = AreAnimationsEnabled();
@@ -702,16 +547,219 @@ public class AppShellComponent : AurequoThemedComponent
         return string.Join(", ", parts);
     }
 
+    private sealed class NotificationsBell : Component<NotificationsBellProps>
+    {
+        private NotificationsSlice ReadNotificationsSlice()
+        {
+            AppState s = Props.Store.GetSnapshot();
+            return new NotificationsSlice(
+                s.Settings.Language,
+                s.IsScanning,
+                s.SkillUpdatesAvailableCount,
+                s.McpUpdatesAvailableCount,
+                s.MissingSourceCount,
+                s.McpInventory,
+                s.SkillsInventory,
+                s.McpUpdateResults,
+                s.ReadNotificationIds,
+                s.DismissedNotificationIds,
+                s.AppUpdateResult);
+        }
+
+        public override Element Render()
+        {
+            var state = UseExternalStore(Props.Store.Subscribe, ReadNotificationsSlice);
+            string lang = state.Language;
+            var (notificationsOpen, setNotificationsOpen) = UseState(false);
+            var (notifSelectMode, setNotifSelectMode) = UseState(false);
+            var (selectedNotifIds, setSelectedNotifIds) = UseState(EmptyNotifIds);
+
+            void OpenSkillNotification(string? catalogKey)
+            {
+                setNotificationsOpen(false);
+                if (!string.IsNullOrWhiteSpace(catalogKey))
+                {
+                    Props.Store.RequestOpenSkill(catalogKey);
+                }
+                Props.OnNavigate(AppRoute.Skills);
+            }
+
+            void OpenMcpNotification(string? canonicalId)
+            {
+                setNotificationsOpen(false);
+                if (!string.IsNullOrWhiteSpace(canonicalId))
+                {
+                    Props.Store.RequestOpenMcpServer(canonicalId);
+                }
+                Props.OnNavigate(AppRoute.Mcp);
+            }
+
+            void OpenSettingsNotification()
+            {
+                setNotificationsOpen(false);
+                Props.OnNavigate(AppRoute.Settings);
+            }
+
+            List<NotificationEntry> allNotificationEntries = UseMemo(
+                () => BuildNotificationEntries(
+                    lang,
+                    state,
+                    OpenSkillNotification,
+                    OpenMcpNotification,
+                    OpenSettingsNotification),
+                lang,
+                state.SkillsInventory!,
+                state.McpInventory!,
+                state.McpUpdateResults!,
+                state.AppUpdateResult!,
+                state.SkillUpdatesAvailableCount,
+                state.McpUpdatesAvailableCount,
+                state.MissingSourceCount);
+
+            IReadOnlySet<string> dismissedIds = state.DismissedNotificationIds ?? EmptyNotifIds;
+            IReadOnlySet<string> readIds = state.ReadNotificationIds ?? EmptyNotifIds;
+            List<NotificationEntry> visibleNotifications = allNotificationEntries
+                .Where(entry => !dismissedIds.Contains(entry.Id))
+                .ToList();
+            NotificationEntry[] unreadNotifications = visibleNotifications
+                .Where(entry => !readIds.Contains(entry.Id))
+                .ToArray();
+
+            int unreadNotificationCount = unreadNotifications.Sum(entry => entry.CountWeight);
+            int visibleSkillUpdates = unreadNotifications.Where(n => n.Id.StartsWith("skill-update", StringComparison.Ordinal)).Sum(n => n.CountWeight);
+            int visibleSkillMissing = unreadNotifications.Where(n => n.Id.StartsWith("skill-missing", StringComparison.Ordinal)).Sum(n => n.CountWeight);
+            int visibleMcpUpdates = unreadNotifications.Where(n => n.Id.StartsWith("mcp-update", StringComparison.Ordinal)).Sum(n => n.CountWeight);
+            int visibleMcpIssues = unreadNotifications.Where(n => n.Id.StartsWith("mcp-issue", StringComparison.Ordinal)).Sum(n => n.CountWeight);
+
+            string notificationsAccessibleName = NotificationsStatusAccessibleName(
+                lang,
+                visibleSkillUpdates,
+                visibleSkillMissing,
+                visibleMcpUpdates,
+                visibleMcpIssues);
+
+            Element bellButtonTrigger = Button(
+                    Grid([GridSize.Auto], [GridSize.Auto],
+                        FluentGlyph(FluentIcons.Notification, 15)
+                            .Margin(4, 2)
+                            .VAlign(VerticalAlignment.Center)
+                            .HAlign(HorizontalAlignment.Center)
+                            .Grid(0, 0),
+                        unreadNotificationCount > 0
+                            ? InfoBadge(unreadNotificationCount)
+                                .AutomationId("Shell_SkillsUpdateBadge")
+                                .AutomationName(notificationsAccessibleName)
+                                .HAlign(HorizontalAlignment.Right)
+                                .VAlign(VerticalAlignment.Top)
+                                .Margin(0, -4, -5, 0)
+                                .Grid(0, 0)
+                            : null),
+                    () => setNotificationsOpen(true))
+                .SubtleButton()
+                .Padding(6, 4)
+                .MinWidth(32)
+                .MinHeight(30)
+                .VAlign(VerticalAlignment.Center)
+                .ToolTip(string.IsNullOrWhiteSpace(notificationsAccessibleName)
+                    ? AppStrings.Get(lang, "Shell.Notifications.ButtonTip")
+                    : $"{AppStrings.Get(lang, "Shell.Notifications.ButtonTip")} ({notificationsAccessibleName})")
+                .AutomationId("Shell_NotificationsButton")
+                .AutomationName(string.IsNullOrWhiteSpace(notificationsAccessibleName)
+                    ? AppStrings.Get(lang, "Shell.Notifications.ButtonTip")
+                    : $"{AppStrings.Get(lang, "Shell.Notifications.ButtonTip")}: {notificationsAccessibleName}");
+
+            void SetNotifSelected(string notifId, bool isChecked)
+            {
+                var next = new HashSet<string>(selectedNotifIds, StringComparer.OrdinalIgnoreCase);
+                if (isChecked)
+                {
+                    next.Add(notifId);
+                }
+                else
+                {
+                    next.Remove(notifId);
+                }
+                setSelectedNotifIds(next);
+            }
+
+            void ToggleNotifSelected(string notifId) =>
+                SetNotifSelected(notifId, !selectedNotifIds.Contains(notifId));
+
+            return Flyout(
+                bellButtonTrigger,
+                notificationsOpen
+                    ? BuildNotificationsFlyoutContent(
+                        lang,
+                        state,
+                        visibleNotifications,
+                        readIds,
+                        unreadNotificationCount,
+                        notifSelectMode,
+                        selectedNotifIds,
+                        onCheckUpdates: () => Props.Store.TriggerRescan(),
+                        onEnterSelectMode: () =>
+                        {
+                            setSelectedNotifIds(EmptyNotifIds);
+                            setNotifSelectMode(true);
+                        },
+                        onCancelSelectMode: () =>
+                        {
+                            setSelectedNotifIds(EmptyNotifIds);
+                            setNotifSelectMode(false);
+                        },
+                        onToggleSelectAll: () =>
+                        {
+                            bool allSelected = visibleNotifications.Count > 0
+                                && visibleNotifications.All(entry => selectedNotifIds.Contains(entry.Id));
+                            setSelectedNotifIds(allSelected
+                                ? EmptyNotifIds
+                                : visibleNotifications.Select(e => e.Id).ToHashSet(StringComparer.OrdinalIgnoreCase));
+                        },
+                        onToggleItemSelect: ToggleNotifSelected,
+                        onSetItemSelected: SetNotifSelected,
+                        onMarkRead: (ids, markRead) =>
+                        {
+                            Props.Store.MarkNotificationsRead(ids, markRead);
+                            if (notifSelectMode)
+                            {
+                                setSelectedNotifIds(EmptyNotifIds);
+                                setNotifSelectMode(false);
+                            }
+                        },
+                        onDelete: ids =>
+                        {
+                            Props.Store.DeleteNotifications(ids);
+                            if (notifSelectMode)
+                            {
+                                setSelectedNotifIds(EmptyNotifIds);
+                                setNotifSelectMode(false);
+                            }
+                        })
+                    : Empty()) with
+            {
+                IsOpen = notificationsOpen,
+                Placement = FlyoutPlacementMode.BottomEdgeAlignedRight,
+                OnClosed = () =>
+                {
+                    setNotificationsOpen(false);
+                    setNotifSelectMode(false);
+                    setSelectedNotifIds(EmptyNotifIds);
+                }
+            };
+        }
+    }
+
     private static List<NotificationEntry> BuildNotificationEntries(
         string lang,
-        ShellSlice state,
+        NotificationsSlice state,
         Action<string?> onOpenSkill,
         Action<string?> onOpenMcp,
         Action? onOpenSettings = null)
     {
         var entries = new List<NotificationEntry>();
 
-        if (state.AppUpdateResult is { Status: AppUpdateStatus.UpdateAvailable, LatestVersion: { Length: > 0 } latestAppVersion })
+        if (AppBuildInfo.DistributionChannel != AppDistributionChannel.MicrosoftStore
+            && state.AppUpdateResult is { Status: AppUpdateStatus.UpdateAvailable, LatestVersion: { Length: > 0 } latestAppVersion })
         {
             string descKey = AppBuildInfo.DistributionChannel == AppDistributionChannel.MicrosoftStore
                 ? "Shell.Notifications.AppUpdateStoreDesc"
@@ -863,7 +911,7 @@ public class AppShellComponent : AurequoThemedComponent
 
     private static Element BuildNotificationsFlyoutContent(
         string lang,
-        ShellSlice state,
+        NotificationsSlice state,
         IReadOnlyList<NotificationEntry> entries,
         IReadOnlySet<string> readIds,
         int unreadCount,

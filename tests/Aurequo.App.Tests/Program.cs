@@ -176,9 +176,9 @@ public static class Program
                             () => new TrayQuickFlyoutComponent(store, () => store.RequestNavigate(AppRoute.Mcp), () => store.RequestNavigate(AppRoute.Settings), () => ReactorApp.Exit()));
                         try { if (trayWin.AppWindow.Presenter is OverlappedPresenter tp) tp.SetBorderAndTitleBar(hasBorder: false, hasTitleBar: false); } catch { }
 
-                        var menuWin = ReactorApp.OpenWindow(new WindowSpec { Title = "Aurequo Test Context Menu", Width = 196, Height = 194, Style = WindowStyle.None, Backdrop = AurequoTokens.ToBackdropChoice(BackdropPreset.AcrylicThin, keepLit: true), CornerStyle = WindowCornerStyle.Rounded, ResizeMode = WindowResizeMode.NoResize },
-                            () => new TrayContextMenuComponent(store, () => store.RequestNavigate(AppRoute.Mcp), () => store.TriggerRescan(), () => store.RequestNavigate(AppRoute.Settings), () => ReactorApp.Exit()));
-                        try { if (menuWin.AppWindow.Presenter is OverlappedPresenter mp) { mp.SetBorderAndTitleBar(hasBorder: false, hasTitleBar: false); mp.IsResizable = false; } } catch { }
+                        var menu = new Aurequo.App.Shell.TrayPopupWindowManager(store, () => TestWindow.Activate(), () => ReactorApp.Exit());
+                        trayWin.Closing += (_, _) => menu.Dispose();
+                        menu.ShowContextMenu();
                     }
                     return;
                 }

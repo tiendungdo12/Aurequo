@@ -35,7 +35,10 @@ public static class PageHeader
         public override Element Render()
         {
             var props = Props;
-            bool isWide = UseBreakpoint(640);
+            var window = UseWindow();
+            bool isWide = UseExternalStore(
+                WindowBreakpoints.GetSubscribe(window),
+                () => WindowBreakpoints.Matches(window, 640));
 
             Element titleText = Title(props.Title)
                 .HeadingLevel(AutomationHeadingLevel.Level1)

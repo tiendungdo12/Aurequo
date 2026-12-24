@@ -9,7 +9,7 @@ namespace Aurequo.App.Shell;
 /// Controls the Windows System Tray icon and taskbar flyout interactions.
 /// Uses multi-res <c>AppIcon.ico</c> and a live localized tooltip summarizing active MCP servers and updates.
 /// </summary>
-public class SystemTrayController : IDisposable
+public partial class SystemTrayController : IDisposable
 {
     private readonly AppStore _store;
     private readonly TrayPopupWindowManager _popupManager;

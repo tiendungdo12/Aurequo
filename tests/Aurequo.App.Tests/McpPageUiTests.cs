@@ -64,7 +64,9 @@ public sealed class McpPageUiTests
             Assert.IsNotNull(inventory, "McpPage should publish scanned inventory to AppStore.McpInventory.");
             Assert.AreEqual(3, inventory.TotalServers);
 
-            Assert.IsNotNull(TryFindByAutomationId<FrameworkElement>("Mcp_ServerList"));
+            var serverList = FindByAutomationId<ScrollViewer>("Mcp_ServerList");
+            Assert.IsTrue(serverList.IsScrollInertiaEnabled, "Use native scroll inertia like Settings.");
+            Assert.IsTrue(Tree(serverList).OfType<ItemsRepeater>().Any(), "Keep virtualized MCP rows.");
             Assert.IsNotNull(TryFindByAutomationId<FrameworkElement>("Mcp_ServerRow_context7"));
             Assert.IsNotNull(TryFindByAutomationId<FrameworkElement>("Mcp_ServerRow_docs-http"));
             Assert.IsNotNull(TryFindByAutomationId<FrameworkElement>("Mcp_ServerRow_events-sse"));
@@ -826,6 +828,47 @@ public sealed class McpPageUiTests
     }
 
     [UITestMethod]
+    public async Task McpPage_InitialLoad_ShowsPinnedAndCachedVersionsWithoutChecks()
+    {
+        using var fixture = new McpTestFixture();
+        using var scope = new IsolatedStoreScope();
+        fixture.WriteAntigravityConfig("""
+            { "mcpServers": {
+              "unknown-pkg": { "command": "uvx", "args": ["--exclude-newer=1s", "aurequo-no-local-fixture", "stdio"] },
+              "fixed-pkg": { "command": "npx", "args": ["-y", "@demo/fixed@1.2.3"] },
+              "floating-pkg": { "command": "npx", "args": ["-y", "@demo/floating"] }
+            } }
+            """);
+        var scan = await fixture.Scanner.ScanAsync(scope.Store.GetSnapshot().Settings, CancellationToken.None);
+        var cached = new McpUpdateCheckResult("floating-pkg", McpUpdateStatus.UpToDate,
+            McpPackageEcosystem.Npm, "@demo/floating", null, "3.2.0", "cached", null, DateTimeOffset.UtcNow);
+        McpVersionCache.Save(scan.Items, new Dictionary<string, McpUpdateCheckResult> { [cached.CanonicalId] = cached }, fixture.CachePath);
+        int checks = 0;
+        await MountAsync(fixture.CreatePage(scope.Store, new StubMcpUpdateService(item =>
+        {
+            checks++;
+            return cached with { CanonicalId = item.CanonicalId, Status = McpUpdateStatus.Error, LatestVersion = null };
+        })));
+        await ResetMcpPageFiltersAsync();
+        var pinned = await WaitForElementAsync<FrameworkElement>("Mcp_ServerRow_fixed-pkg_CheckBadge");
+        var floating = await WaitForElementAsync<FrameworkElement>("Mcp_ServerRow_floating-pkg_CheckBadge");
+        Assert.IsTrue(UiTestHarness.Tree(pinned).OfType<TextBlock>().Any(t => t.Text == "v1.2.3"));
+        Assert.IsTrue(UiTestHarness.Tree(floating).OfType<TextBlock>().Any(t => t.Text == "v3.2.0"));
+        var unknown = await WaitForElementAsync<FrameworkElement>("Mcp_ServerRow_unknown-pkg_CheckBadge");
+        Assert.IsTrue(UiTestHarness.Tree(unknown).OfType<TextBlock>().Any(t => t.Text == "v…"));
+        Assert.AreEqual(0, checks);
+        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Mcp_UpdateSummaryBar"));
+        await InvokeAsync(FindByAutomationId<Button>("Mcp_CheckUpdates"), 300);
+        var clear = await WaitForElementAsync<Button>("Mcp_ClearCheckResults");
+        floating = await WaitForElementAsync<FrameworkElement>("Mcp_ServerRow_floating-pkg_CheckBadge");
+        Assert.IsTrue(UiTestHarness.Tree(floating).OfType<TextBlock>().Any(t => t.Text == "v3.2.0"));
+        await InvokeAsync(clear, 250);
+        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Mcp_UpdateSummaryBar"));
+        floating = await WaitForElementAsync<FrameworkElement>("Mcp_ServerRow_floating-pkg_CheckBadge");
+        Assert.IsTrue(UiTestHarness.Tree(floating).OfType<TextBlock>().Any(t => t.Text == "v3.2.0"));
+    }
+
+    [UITestMethod]
     public async Task McpPage_CheckUpdates_ShowsPerRowBadges_SummaryActions_DiagnosticsCard_AndPinRecheck()
     {
         using var fixture = new McpTestFixture();
@@ -1160,8 +1203,9 @@ public sealed class McpPageUiTests
             File.WriteAllText(path, json, Utf8NoBom);
         }
 
+        public string CachePath => Path.Combine(RootDir, "versions.txt");
         public McpPage CreatePage(AppStore store, IMcpUpdateService? updateService = null) =>
-            new(store, Scanner, Sync, path => OpenedConfigFiles.Add(path), updateService);
+            new(store, Scanner, Sync, path => OpenedConfigFiles.Add(path), updateService, CachePath);
 
         public void Dispose()
         {

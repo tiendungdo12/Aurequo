@@ -1,3 +1,4 @@
+using Aurequo.App.Services;
 using Aurequo.Core.Mcp;
 using Aurequo.Core.Models;
 using Aurequo.Core.Services;
@@ -38,7 +39,7 @@ public sealed record AppState(
 /// Centralized immutable state store connecting AppSettingsService and multiple Reactor window hosts
 /// with thread-safe atomic transitions. Ready for MCP inventory &amp; Agent Skills coordination.
 /// </summary>
-public class AppStore : IDisposable
+public partial class AppStore : IDisposable
 {
     public static AppStore Current { get; internal set; } = null!;
 
@@ -54,6 +55,9 @@ public class AppStore : IDisposable
     private string? _pendingSkillCatalogKey;
     private bool _pendingSearchFocus;
     private bool _disposed;
+    private long _backgroundAppUpdateGeneration;
+    internal long BackgroundAppUpdateGeneration => Interlocked.Read(ref _backgroundAppUpdateGeneration);
+    internal AppUpdateCoordinator AppUpdates { get; }
 
     /// <summary>Session-scoped UI state preserved across route transitions in NavigationHost.</summary>
     public bool SessionAboutExpanded { get; set; }
@@ -102,6 +106,7 @@ public class AppStore : IDisposable
             SkillUpdatesAvailableCount: 0
         );
 
+        AppUpdates = new(this);
         _settingsService.SettingsChanged += OnSettingsChanged;
     }
 
@@ -581,13 +586,15 @@ public class AppStore : IDisposable
     }
 
     /// <summary>Updates application release check progress and result.</summary>
-    public void SetAppUpdateState(bool isChecking, AppUpdateCheckResult? result = null)
+    public void SetAppUpdateState(bool isChecking, AppUpdateCheckResult? result = null, long? backgroundGeneration = null)
     {
         bool changed;
         lock (_lock)
         {
             if (_disposed) return;
-            AppUpdateCheckResult? nextResult = result ?? _state.AppUpdateResult;
+            bool acceptResult = backgroundGeneration is null
+                || (_state.Settings.EnableBackgroundAppUpdateChecks && backgroundGeneration == _backgroundAppUpdateGeneration);
+            AppUpdateCheckResult? nextResult = (acceptResult ? result : null) ?? _state.AppUpdateResult;
             changed = _state.IsCheckingAppUpdate != isChecking
                 || !Equals(_state.AppUpdateResult, nextResult);
             if (changed)
@@ -619,6 +626,10 @@ public class AppStore : IDisposable
         lock (_lock)
         {
             if (_disposed) return;
+            if (_state.Settings.EnableBackgroundAppUpdateChecks != newSettings.EnableBackgroundAppUpdateChecks)
+            {
+                Interlocked.Increment(ref _backgroundAppUpdateGeneration);
+            }
             _state = _state with { Settings = newSettings };
         }
 
@@ -675,5 +686,6 @@ public class AppStore : IDisposable
         }
 
         _settingsService.SettingsChanged -= OnSettingsChanged;
+        AppUpdates.Dispose();
     }
 }

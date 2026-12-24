@@ -72,6 +72,92 @@ public class McpUpdateServiceTests
     }
 
     [TestMethod]
+    public void StartupVersion_UsesOnlyConcreteConfigurationWithoutChecks()
+    {
+        var def = new McpServerDefinition { Id = "a", Transport = McpTransportKind.Stdio,
+            Command = "uvx", Args = ["--from", "pkg[cli]==20261222.0.1", "pkg"] };
+        var item = new McpInventoryItem { CanonicalId = "a", DisplayName = "a", PrimaryDefinition = def };
+        var cache = new McpVersionCache();
+        cache.Resolve(item)!.Value.Should().Be(("20261222.0.1", true));
+        var npm = def with { Command = "npx", Args = ["@scope/pkg@v1.2.3"] };
+        cache.Resolve(item with { PrimaryDefinition = npm })!.Value.Should().Be(("1.2.3", true));
+        foreach (string token in new[] { "pkg", "pkg@latest", "pkg@^1", "pkg@1.x", "pkg@1?token=secret" })
+            cache.Resolve(item with { PrimaryDefinition = npm with { Args = [token] } }).Should().BeNull();
+    }
+
+    [TestMethod]
+    public void StartupVersion_RestoresOnlyLastRegistryVersionForExactFloatingIdentity()
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, $"versions-{Guid.NewGuid():N}.txt");
+        var def = new McpServerDefinition { Id = "ida", Transport = McpTransportKind.Stdio,
+            Command = "uvx", Args = ["--exclude-newer=1s", "ida-mcp", "stdio", "secret"] };
+        var item = new McpInventoryItem { CanonicalId = "ida", DisplayName = "ida", PrimaryDefinition = def };
+        var result = new McpUpdateCheckResult("ida", McpUpdateStatus.UpToDate, McpPackageEcosystem.PyPi,
+            "ida-mcp", null, "20261222.0.1", "secret", "private", DateTimeOffset.UtcNow);
+        void Save(McpUpdateCheckResult check) => McpVersionCache.Save([item],
+            new Dictionary<string, McpUpdateCheckResult> { ["ida"] = check }, path);
+        try
+        {
+            McpVersionCache.Load(path).Resolve(item).Should().BeNull();
+            Save(result);
+            File.ReadAllText(path).Trim().Should().MatchRegex(@"^[A-F0-9]{64} 20261222\.0\.1$");
+            var cache = McpVersionCache.Load(path);
+            cache.Resolve(item)!.Value.Should().Be(("20261222.0.1", false));
+            cache.Resolve(item with { CanonicalId = "IDA" }).Should().BeNull();
+            cache.Resolve(item with { PrimaryDefinition = def with { Args = ["ida-mcp"] } }).Should().BeNull();
+            cache.Resolve(item with { PrimaryDefinition = def with { Args = ["ida-mcp==1.0"] } })!.Value.Should().Be(("1.0", true));
+            foreach (var status in new[] { McpUpdateStatus.RemoteOnline, McpUpdateStatus.LocalFound,
+                McpUpdateStatus.Error, McpUpdateStatus.UpdateAvailable })
+            {
+                var failed = result with { Status = status, LatestVersion = null };
+                Save(failed);
+                McpVersionCache.Load(path).Display(item, failed)!.Value.Should().Be(("20261222.0.1", "cached"));
+            }
+            Save(result with { LatestVersion = "1.2\nsecret" });
+            McpVersionCache.Load(path).Resolve(item)!.Value.Should().Be(("20261222.0.1", false));
+            var changed = item with { PrimaryDefinition = def with { Env = new Dictionary<string, string> { ["KEY"] = "secret" } } };
+            McpVersionCache.Save([changed], new Dictionary<string, McpUpdateCheckResult>(), path);
+            File.ReadAllText(path).Should().BeEmpty();
+            File.WriteAllText(path, "broken");
+            McpVersionCache.Load(path).Resolve(item).Should().BeNull();
+        }
+        finally { File.Delete(path); }
+    }
+
+    [TestMethod]
+    public void StartupVersion_ReadsOfflineUvxAndNpxWithoutGuessingAmbiguousVersions()
+    {
+        string root = Path.Combine(AppContext.BaseDirectory, $"offline-{Guid.NewGuid():N}");
+        var def = new McpServerDefinition { Id = "ida", Transport = McpTransportKind.Stdio,
+            Command = "uvx", Args = ["--exclude-newer=1s", "ida-mcp", "stdio"] };
+        var ida = new McpInventoryItem { CanonicalId = "ida", DisplayName = "ida", PrimaryDefinition = def };
+        var npm = ida with { CanonicalId = "demo", PrimaryDefinition = def with { Command = "npx", Args = ["-y", "@demo/pkg"] } };
+        McpVersionCache Scan() => McpVersionCache.LoadForScan([ida, npm], Path.Combine(root, "cache"), default, root, root);
+        void Write(string relative, string text)
+        {
+            var path = Path.Combine(root, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, text);
+        }
+        try
+        {
+            Write("uv/cache/archive-v0/a/Lib/site-packages/ida_mcp-20261222.0.1.dist-info/METADATA",
+                "Metadata-Version: 2.1\nName: ida-mcp\nVersion: 20261222.0.1\n\n");
+            Write("npm-cache/_npx/b/node_modules/@demo/pkg/package.json", """{"name":"@demo/pkg","version":"1.2.3"}""");
+            var cache = Scan();
+            cache.Display(ida, null)!.Value.Should().Be(("20261222.0.1", "local"));
+            cache.Display(npm, null)!.Value.Should().Be(("1.2.3", "local"));
+            cache.Display(ida with { PrimaryDefinition = def with { Args = ["ida-mcp==1.0"] } }, null)!.Value.Should().Be(("1.0", "pin"));
+            Write("uv/tools/ida-mcp/Lib/site-packages/ida_mcp-2.0.dist-info/METADATA", "Name: ida-mcp\nVersion: 2.0");
+            Write("npm-cache/_npx/b/node_modules/@demo/pkg/package.json", """{"name":"other","version":"2.0"}""");
+            cache = Scan();
+            cache.Display(ida, null)!.Value.Source.Should().Be("unknown");
+            cache.Display(npm, null)!.Value.Source.Should().Be("unknown");
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [TestMethod]
     public async Task CheckUpdatesAsync_QueriesRegistries_AndBuildsUpdatedDefinition()
     {
         using var http = new HttpClient(new MockHttpHandler(req =>

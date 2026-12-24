@@ -361,6 +361,96 @@ public class McpManagerTests
 
     // =========================================================================
     // 2. CodexTomlMcpConfigAdapter Tests
+
+    [TestMethod]
+    [DataRow("edit")]
+    [DataRow("add")]
+    [DataRow("remove")]
+    [DataRow("toggle")]
+    [DataRow("dotted-toggle")]
+    [DataRow("missing")]
+    public async Task CodexTomlAdapter_EditsRootInlineServersWithoutChangingOtherEntries(string operation)
+    {
+        const string sibling = "b = { command='python', custom = { n = 0x10 } }";
+        const string preamble = "# Header\nmodel = 'gpt-5'\n";
+        const string suffix = " # Keep inline comment\n\n[features]\n# Keep section comment\nexample = true\n";
+        string a = operation == "dotted-toggle"
+            ? "a.command = 'node', a.opaque = 0x2a"
+            : "a = { command = 'node', opaque = 0x2a }";
+        string original = $"{preamble}mcp_servers = {{ {a}, {sibling} }}{suffix}";
+        var target = new McpTargetInstance
+        {
+            TargetId = "global:codex",
+            AgentTarget = McpAgentTarget.OpenAiCodex,
+            DisplayName = "Codex",
+            ConfigPath = Path.Combine(_fakeProfileDir, ".codex", "config.toml"),
+            ExistsOnDisk = true,
+            NativeRootKey = "mcp_servers"
+        };
+        Directory.CreateDirectory(Path.GetDirectoryName(target.ConfigPath)!);
+        await File.WriteAllTextAsync(target.ConfigPath, original);
+        var adapter = new CodexTomlMcpConfigAdapter(_fakeProfileDir);
+        var before = await adapter.ReadServersAsync(target);
+        before.Keys.Should().BeEquivalentTo(["a", "b"]);
+
+        string changeKey = operation == "add" ? "docs.new" : "a";
+        switch (operation)
+        {
+            case "edit":
+            case "add":
+                await adapter.UpsertServerAsync(target, changeKey, before["a"] with
+                {
+                    Id = changeKey,
+                    Command = "pwsh",
+                    Env = new Dictionary<string, string> { ["A.B"] = "hello" }
+                });
+                break;
+            case "remove":
+                (await adapter.RemoveServerAsync(target, "a")).Should().BeTrue();
+                break;
+            case "toggle":
+            case "dotted-toggle":
+                (await adapter.SetNativeEnabledAsync(target, "a", false)).Should().BeTrue();
+                break;
+            case "missing":
+                (await adapter.RemoveServerAsync(target, "absent")).Should().BeFalse();
+                break;
+        }
+
+        var after = await adapter.ReadServersAsync(target);
+        after["b"].Command.Should().Be("python");
+        after["b"].ExtraProperties["custom"].GetProperty("n").GetInt32().Should().Be(16);
+        string output = await File.ReadAllTextAsync(target.ConfigPath);
+        output.Should().StartWith(preamble + "mcp_servers = {").And.EndWith(suffix).And.Contain(sibling);
+        if (operation == "missing")
+        {
+            output.Should().Be(original);
+            File.Exists(target.ConfigPath + ".aurequo.bak").Should().BeFalse();
+        }
+        else
+        {
+            (await File.ReadAllTextAsync(target.ConfigPath + ".aurequo.bak")).Should().Be(original);
+        }
+
+        switch (operation)
+        {
+            case "edit":
+            case "add":
+                after[changeKey].Command.Should().Be("pwsh");
+                after[changeKey].Env["A.B"].Should().Be("hello");
+                after[changeKey].ExtraProperties["opaque"].GetInt32().Should().Be(42);
+                if (operation == "add") after["a"].Command.Should().Be("node");
+                break;
+            case "remove":
+                after.Keys.Should().ContainSingle().Which.Should().Be("b");
+                break;
+            case "toggle":
+            case "dotted-toggle":
+                after["a"].NativeEnabled.Should().BeFalse();
+                output.Should().Contain("opaque = 0x2a");
+                break;
+        }
+    }
     // =========================================================================
 
     [TestMethod]

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Aurequo.Core.Serialization;
 
 namespace Aurequo.Core.Services;
 
@@ -168,7 +169,7 @@ public sealed record ShellLaunchOptions(
             StartMinimized: StartMinimized,
             Diagnostics: Diagnostics);
 
-        return JsonSerializer.Serialize(dto);
+        return JsonSerializer.Serialize(dto, IpcPayloadJsonContext.Default.IpcPayloadDto);
     }
 
     /// <summary>
@@ -263,7 +264,7 @@ public sealed record ShellLaunchOptions(
         }
     }
 
-    private sealed record IpcPayloadDto(
+    internal sealed record IpcPayloadDto(
         string? Route,
         bool RescanNow,
         bool StartMinimized,

@@ -15,8 +15,10 @@ using Microsoft.UI.Reactor;
 using Microsoft.UI.Reactor.Hooks;
 using Microsoft.UI.Reactor.Layout;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using static Aurequo.App.Components.SettingsCardElement;
+using Microsoft.UI.Xaml.Media;
+using static Aurequo.App.Components.Common.FluentSettingsControls;
 using static Microsoft.UI.Reactor.Factories;
 
 namespace Aurequo.App.Components.Pages;
@@ -132,7 +134,8 @@ public class SkillsPage : Component
         // Persisted filters (explicit PersistedScope.Application per REACTOR_PERSIST_001)
         var (sortMode, setSortMode) = UsePersisted("skills.sortMode", "name", PersistedScope.Application);
         var (sortAscending, setSortAscending) = UseState(true);
-        bool tabularSkillRows = UseBreakpoint(1320);
+        var window = UseWindow();
+        bool initialTabular = WindowBreakpoints.Matches(window, 1320);
         var (persistedSearch, setPersistedSearch) = UsePersisted("skills.searchQuery", string.Empty, PersistedScope.Application);
         var (persistedTarget, setPersistedTarget) = UsePersisted("skills.targetFilter", "All", PersistedScope.Application);
         var (persistedCategory, setPersistedCategory) = UsePersisted("skills.categoryFilter", "All", PersistedScope.Application);
@@ -192,6 +195,8 @@ public class SkillsPage : Component
         var removeSeqRef = UseRef(0);
         var (isSelectMode, setIsSelectMode) = UseState(false);
         var (selectedSkillKeys, setSelectedSkillKeys) = UseState(EmptyIdSet);
+        var selectedSkillKeysRef = UseRef(selectedSkillKeys);
+        selectedSkillKeysRef.Current = selectedSkillKeys;
         var (bulkDialogState, setBulkDialogState) = UseState<BulkTargetActionDialogState?>(null, threadSafe: true);
         var bulkSeqRef = UseRef(0);
         var (isImportDialogOpen, setImportDialogOpen) = UseState(false);
@@ -906,6 +911,11 @@ public class SkillsPage : Component
             }).ToList();
         }, scanResult, installedSkillsFilterKey);
 
+        if (isScanning && scanResult is null)
+        {
+            return SkillsEntryPage.Loading(lang);
+        }
+
         var selectedSkill = installedSkills.FirstOrDefault(skill =>
             string.Equals(skill.CatalogKey, selectedSkillKey, StringComparison.OrdinalIgnoreCase))
             ?? installedSkills.FirstOrDefault();
@@ -1262,7 +1272,7 @@ public class SkillsPage : Component
                 skill,
                 string.Equals(skill.CatalogKey, selectedSkill?.CatalogKey, StringComparison.OrdinalIgnoreCase),
                 () => setSelectedSkillKey(skill.CatalogKey),
-                TabularColumns: tabularSkillRows,
+                TabularColumns: true,
                 OnUpdate: updatableTargets.Length > 0 ? () => TriggerUpdate(skill, updatableTargets[0]) : null,
                 OnOpenFolder: !string.IsNullOrWhiteSpace(primaryDir) ? () => _openFolder(primaryDir) : null,
                 OnOpenSkillFile: !string.IsNullOrWhiteSpace(primarySkillFile) ? () => _openFile(primarySkillFile) : null,
@@ -1275,11 +1285,12 @@ public class SkillsPage : Component
                 IsChecked: selectedSkillKeys.Contains(skill.CatalogKey),
                 OnCheckedChanged: nextChecked =>
                 {
-                    var next = new HashSet<string>(selectedSkillKeys, StringComparer.OrdinalIgnoreCase);
+                    var next = new HashSet<string>(selectedSkillKeysRef.Current, StringComparer.OrdinalIgnoreCase);
                     if (nextChecked) next.Add(skill.CatalogKey);
                     else next.Remove(skill.CatalogKey);
                     setSelectedSkillKeys(next);
-                }));
+                },
+                Window: window));
         }
 
         Element RenderSkillDetail(SkillItem skill)
@@ -1582,22 +1593,15 @@ public class SkillsPage : Component
             .AutomationId("SkillsContent");
 
         Element bodyContent;
-        if (scanResource is AsyncValue<SkillsScanResult>.Loading && scanResult is null)
-        {
-            bodyContent = VStack(12,
-                ProgressRing().IsActive(true).Size(32, 32),
-                Caption(L("Skills.Scanning")).Foreground(Theme.SecondaryText)
-            ).HAlign(HorizontalAlignment.Center).VAlign(VerticalAlignment.Center).Flex(grow: 1, basis: 0);
-        }
-        else if (scanResource is AsyncValue<SkillsScanResult>.Error scanErr && scanResult is null)
+        if (scanResource is AsyncValue<SkillsScanResult>.Error scanErr && scanResult is null)
         {
             bodyContent = Border(
-                SettingsCard(
+                FluentCard(
                     header: L("Skills.ScanError"),
                     description: scanErr.Exception.Message,
                     headerIcon: Icon(FontIcon(FluentIcons.Warning)),
-                    content: Button(L("Common.RetryScan"), () => bumpScanNonce(n => n + 1)).AccentButton()
-                ).AutomationId("Skills_ErrorCard").HAlign(HorizontalAlignment.Stretch)
+                    content: Button(L("Common.RetryScan"), () => bumpScanNonce(n => n + 1)).AccentButton(),
+                    automationId: "Skills_ErrorCard")
             ).VAlign(VerticalAlignment.Top).Flex(grow: 1, basis: 0);
         }
         else
@@ -1714,25 +1718,22 @@ public class SkillsPage : Component
                         .Grid(0, 1)
                     : null);
 
-            Element? skillsTableColumnsHeader = tabularSkillRows
-                ? Border(
-                        (Grid(
-                            [GridSize.Star(), GridSize.Px(SkillRow.SourceColumnWidth), GridSize.Px(SkillRow.AgentsColumnWidth)],
-                            [GridSize.Auto],
-                            BuildSkillsSortHeader("name", L("Skills.Column.Skills")).Grid(0, 0),
-                            BuildSkillsSortHeader("source", L("Skills.Column.Source")).Grid(0, 1),
-                            agentsHeaderCell.Grid(0, 2)) with
-                        {
-                            ColumnSpacing = 12
-                        }).Margin(isSelectMode ? 42 : 10, 0, 0, 0))
-                    .Padding(6, 6, 12, 6)
-                    .Background(Theme.Ref("CardBackgroundFillColorSecondaryBrush"))
-                    .HAlign(HorizontalAlignment.Stretch)
-                    .WithKey($"skills-table-header:{lang}")
-                : null;
+            Element skillsTableColumnsHeader = Border(
+                    (Grid(
+                        [GridSize.Star(), GridSize.Px(SkillRow.SourceColumnWidth), GridSize.Px(SkillRow.AgentsColumnWidth)],
+                        [GridSize.Auto],
+                        BuildSkillsSortHeader("name", L("Skills.Column.Skills")).Grid(0, 0),
+                        BuildSkillsSortHeader("source", L("Skills.Column.Source")).Grid(0, 1),
+                        agentsHeaderCell.Grid(0, 2)) with
+                    {
+                        ColumnSpacing = 12
+                    }).Margin(isSelectMode ? 42 : 10, 0, 0, 0))
+                .Padding(6, 6, 12, 6)
+                .Background(Theme.Ref("CardBackgroundFillColorSecondaryBrush"))
+                .HAlign(HorizontalAlignment.Stretch)
+                .WithKey($"skills-table-header:{lang}");
 
-            Element? selectionBar = (!tabularSkillRows || isSelectMode)
-                ? BulkSelectionBar.Render(new BulkSelectionBarProps(
+            Element selectionBarHost = Border(BulkSelectionBar.Render(new BulkSelectionBarProps(
                     AutomationPrefix: "Skills",
                     TotalVisibleCount: installedSkills.Count,
                     IsSelectMode: isSelectMode,
@@ -1754,29 +1755,31 @@ public class SkillsPage : Component
                     OnBulkInstall: () => OpenBulkSkillsDialog(BulkTargetOperation.InstallTo),
                     OnBulkSync: () => OpenBulkSkillsDialog(BulkTargetOperation.Sync),
                     OnBulkDelete: () => OpenBulkSkillsDialog(BulkTargetOperation.Delete),
-                    Language: lang))
-                : null;
+                    Language: lang)))
+                .IsVisible(!initialTabular || isSelectMode);
 
-            Element skillsTableHeader = skillsTableColumnsHeader is not null
-                ? (selectionBar is not null
-                    ? VStack(0,
-                        selectionBar,
-                        Border().Height(1).Background(Theme.DividerStroke),
-                        skillsTableColumnsHeader)
-                        .HAlign(HorizontalAlignment.Stretch)
-                    : skillsTableColumnsHeader)
-                : selectionBar!;
+            Element dividerHost = Border()
+                .Height(1)
+                .Background(Theme.DividerStroke)
+                .IsVisible(initialTabular && isSelectMode);
 
-            Element emptyState = SettingsCard(
+            Element columnsHeaderHost = skillsTableColumnsHeader
+                .IsVisible(initialTabular);
+
+            bool selectMode = isSelectMode;
+            Element skillsTableHeader = VStack(0, selectionBarHost, dividerHost, columnsHeaderHost)
+                .HAlign(HorizontalAlignment.Stretch)
+                .Set(panel => WindowBreakpoints.BindResponsive(panel, window, (p, width) => ApplyTableHeaderLayout(p, width >= 1320, selectMode)));
+
+            Element emptyState = FluentCard(
                 header: L("Skills.Empty.Title"),
                 description: L("Skills.Empty.Subtitle"),
                 headerIcon: Icon(FontIcon(FluentIcons.Search)),
                 content: HStack(8,
                     Button(L("Skills.AddFromLink"), OpenImportDialog).AccentButton()
                         .AutomationId("Skills_Empty_AddFromLink"),
-                    Button(L("Skills.ImportFolder"), () => _ = ImportLocalFolderAsync())))
-                .AutomationId("Skills_EmptyCard")
-                .HAlign(HorizontalAlignment.Stretch);
+                    Button(L("Skills.ImportFolder"), () => _ = ImportLocalFolderAsync())),
+                automationId: "Skills_EmptyCard");
 
             bodyContent = Component<ListDetailLayout<SkillItem>, ListDetailLayoutProps<SkillItem>>(
                     new ListDetailLayoutProps<SkillItem>(
@@ -1878,6 +1881,61 @@ public class SkillsPage : Component
             };
         })
         .AutomationId("SkillsPage");
+    }
+
+    private static void ApplyTableHeaderLayout(StackPanel panel, bool tabular, bool isSelectMode)
+    {
+        if (panel.Children.Count < 3)
+        {
+            return;
+        }
+
+        Visibility barVis = (!tabular || isSelectMode) ? Visibility.Visible : Visibility.Collapsed;
+        Visibility divVis = (tabular && isSelectMode) ? Visibility.Visible : Visibility.Collapsed;
+        Visibility hdrVis = tabular ? Visibility.Visible : Visibility.Collapsed;
+
+        if (panel.Children[0].Visibility != barVis)
+        {
+            panel.Children[0].Visibility = barVis;
+        }
+
+        if (panel.Children[1].Visibility != divVis)
+        {
+            panel.Children[1].Visibility = divVis;
+        }
+
+        if (panel.Children[2].Visibility != hdrVis)
+        {
+            panel.Children[2].Visibility = hdrVis;
+        }
+
+        SyncSelectButtonAutomationId(panel.Children[0], !tabular && !isSelectMode, "Skills_SelectMode", "Skills_SelectMode_Hidden");
+        SyncSelectButtonAutomationId(panel.Children[2], tabular && !isSelectMode, "Skills_SelectMode", "Skills_SelectMode_Hidden");
+    }
+
+    private static void SyncSelectButtonAutomationId(DependencyObject root, bool isActive, string activeId, string hiddenId)
+    {
+        if (root is Microsoft.UI.Xaml.Controls.Button btn)
+        {
+            string currentId = AutomationProperties.GetAutomationId(btn);
+            if (string.Equals(currentId, activeId, StringComparison.Ordinal)
+                || string.Equals(currentId, hiddenId, StringComparison.Ordinal))
+            {
+                string targetId = isActive ? activeId : hiddenId;
+                if (!string.Equals(currentId, targetId, StringComparison.Ordinal))
+                {
+                    AutomationProperties.SetAutomationId(btn, targetId);
+                }
+
+                return;
+            }
+        }
+
+        int childCount = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < childCount; i++)
+        {
+            SyncSelectButtonAutomationId(VisualTreeHelper.GetChild(root, i), isActive, activeId, hiddenId);
+        }
     }
 
     private static string BuildSettingsDependencyKey(AppSettings settings)

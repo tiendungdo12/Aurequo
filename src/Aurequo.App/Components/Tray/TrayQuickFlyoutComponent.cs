@@ -113,6 +113,7 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
 
     public override Element Render()
     {
+        _ = UseDpi();
         var state = UseExternalStore(_store.Subscribe, ReadFlyoutSlice);
         var settings = state.Settings;
         string lang = settings.Language;
@@ -121,6 +122,7 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
         var (activeTab, setActiveTab) = UseState(0);
         var (searchQuery, setSearchQuery) = UseState(string.Empty);
         var operationGate = UseMemo(() => new SemaphoreSlim(1, 1), EmptyDeps);
+        var listStackLayout = UseMemo(() => new StackLayout { Orientation = Orientation.Vertical, Spacing = 8 }, EmptyDeps);
         var (scanNonce, bumpScanNonce) = UseReducer(0);
         var (skillsNonce, bumpSkillsNonce) = UseReducer(0);
         var forceSkillsRefreshRef = UseRef(false);
@@ -483,26 +485,33 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
             }
             else
             {
-                foreach (QuickMcpRow row in rows)
+                listChildren.Add((ItemsRepeater(
+                    rows,
+                    r => r.Item.CanonicalId,
+                    (capturedRow, index) =>
+                    {
+                        mcpUpdates.TryGetValue(capturedRow.Item.CanonicalId, out McpUpdateCheckResult? rowUpdate);
+                        return BuildMcpRow(
+                            capturedRow,
+                            lang,
+                            isFilteredToSingleAgent: effectiveTargetId != "All",
+                            isBusy: isMcpBusy,
+                            updateCheck: rowUpdate,
+                            onToggle: nextOn => { _ = toggleMutation.RunAsync(new ToggleMcpRequest(
+                                capturedRow.Item,
+                                capturedRow.WritableTargets,
+                                nextOn)); },
+                            onOpenInApp: () =>
+                            {
+                                _store.RequestOpenMcpServer(capturedRow.Item.CanonicalId);
+                                _onOpenMain();
+                            });
+                    }) with
                 {
-                    QuickMcpRow capturedRow = row;
-                    mcpUpdates.TryGetValue(capturedRow.Item.CanonicalId, out McpUpdateCheckResult? rowUpdate);
-                    listChildren.Add(BuildMcpRow(
-                        capturedRow,
-                        lang,
-                        isFilteredToSingleAgent: effectiveTargetId != "All",
-                        isBusy: isMcpBusy,
-                        updateCheck: rowUpdate,
-                        onToggle: nextOn => _ = toggleMutation.RunAsync(new ToggleMcpRequest(
-                            capturedRow.Item,
-                            capturedRow.WritableTargets,
-                            nextOn)),
-                        onOpenInApp: () =>
-                        {
-                            _store.RequestOpenMcpServer(capturedRow.Item.CanonicalId);
-                            _onOpenMain();
-                        }));
-                }
+                    Layout = listStackLayout
+                })
+                .HAlign(HorizontalAlignment.Stretch)
+                .OnMount(static el => el.UseLayoutRounding = true));
             }
         }
         else
@@ -540,27 +549,34 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
                 }
                 else
                 {
-                    foreach (SkillItem skill in filteredSkills)
-                    {
-                        SkillItem capturedSkill = skill;
-                        SkillTargetInstance[] updateTargets = capturedSkill.TargetInstances
-                            .Where(t => !t.IsReadOnly
-                                && capturedSkill.InstalledPaths.ContainsKey(t.TargetId)
-                                && capturedSkill.GetStatus(t.TargetId) == SkillUpdateStatus.UpdateAvailable)
-                            .ToArray();
+                    listChildren.Add((ItemsRepeater(
+                        filteredSkills,
+                        s => s.CatalogKey,
+                        (capturedSkill, index) =>
+                        {
+                            SkillTargetInstance[] updateTargets = capturedSkill.TargetInstances
+                                .Where(t => !t.IsReadOnly
+                                    && capturedSkill.InstalledPaths.ContainsKey(t.TargetId)
+                                    && capturedSkill.GetStatus(t.TargetId) == SkillUpdateStatus.UpdateAvailable)
+                                .ToArray();
 
-                        listChildren.Add(BuildSkillUpdateRow(
-                            capturedSkill,
-                            lang,
-                            updateTargets,
-                            isSkillsBusy,
-                            onUpdate: () => _ = skillUpdateMutation.RunAsync(new UpdateSkillTargetsRequest(capturedSkill, updateTargets)),
-                            onOpenInApp: () =>
-                            {
-                                _store.RequestOpenSkill(capturedSkill.CatalogKey);
-                                _onOpenSkills();
-                            }));
-                    }
+                            return BuildSkillUpdateRow(
+                                capturedSkill,
+                                lang,
+                                updateTargets,
+                                isSkillsBusy,
+                                onUpdate: () => { _ = skillUpdateMutation.RunAsync(new UpdateSkillTargetsRequest(capturedSkill, updateTargets)); },
+                                onOpenInApp: () =>
+                                {
+                                    _store.RequestOpenSkill(capturedSkill.CatalogKey);
+                                    _onOpenSkills();
+                                });
+                        }) with
+                    {
+                        Layout = listStackLayout
+                    })
+                    .HAlign(HorizontalAlignment.Stretch)
+                    .OnMount(static el => el.UseLayoutRounding = true));
                 }
             }
         }
@@ -702,13 +718,15 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
 
                 // 5. Scrollable Active List (flush width-aligned with searchBox and toolbar on both tabs)
                 (ScrollView(
-                    FlexColumn(listChildren.ToArray()) with { RowGap = 8 }
+                    listChildren.Count == 1 ? listChildren[0] : (FlexColumn(listChildren.ToArray()) with { RowGap = 8 })
                 ) with
                 {
                     VerticalScrollBarVisibility = ScrollingScrollBarVisibility.Auto,
                     HorizontalScrollBarVisibility = ScrollingScrollBarVisibility.Hidden,
-                    HorizontalScrollMode = ScrollingScrollMode.Disabled
+                    HorizontalScrollMode = ScrollingScrollMode.Disabled,
+                    ContentOrientation = ScrollingContentOrientation.Vertical
                 })
+                .Set(static sv => sv.UseLayoutRounding = true)
                 .AutomationId(activeTab == 0 ? "Tray_McpList" : "Tray_SkillsList")
                 .Flex(grow: 1, basis: 0),
 

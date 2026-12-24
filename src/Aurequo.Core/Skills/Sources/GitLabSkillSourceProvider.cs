@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using Aurequo.Core.Net;
 using Aurequo.Core.Security;
+using Aurequo.Core.Serialization;
 using Aurequo.Core.Skills;
 
 namespace Aurequo.Core.Skills.Sources;
@@ -67,7 +68,7 @@ public sealed class GitLabSkillSourceProvider : ISkillSourceProvider
             GitLabTreeNode[] pageNodes;
             try
             {
-                pageNodes = JsonSerializer.Deserialize<GitLabTreeNode[]>(json, JsonOptions) ?? [];
+                pageNodes = JsonSerializer.Deserialize(json, GitLabApiJsonContext.Default.GitLabTreeNodeArray) ?? [];
             }
             catch (JsonException exception)
             {
@@ -387,7 +388,7 @@ public sealed class GitLabSkillSourceProvider : ISkillSourceProvider
     private static string CacheKey(SkillSourceRef source) =>
         $"{source.BaseUrl.TrimEnd('/')}|{source.Repo}@{source.Branch}:{source.Subpath ?? "*"}";
 
-    private sealed record GitLabTreeNode
+    internal sealed record GitLabTreeNode
     {
         public string Id { get; init; } = string.Empty;
         public string Name { get; init; } = string.Empty;
@@ -395,9 +396,4 @@ public sealed class GitLabSkillSourceProvider : ISkillSourceProvider
         public string Path { get; init; } = string.Empty;
         public long Size { get; init; }
     }
-
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNameCaseInsensitive = true
-    };
 }
