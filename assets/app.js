@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Aurequo v1.0.2 - Shared Interactive Controller (index.html & docs.html)
+   Aurequo v1.0.3 - Shared Interactive Controller (index.html, releases.html & docs.html)
    Zero dependencies, high-refresh-rate dt-normalized GPU motion, EN/VI i18n,
    Dark-first theme + screenshot auto-sync, accessible ARIA widgets.
    ========================================================================== */
@@ -25,10 +25,10 @@
       'hero.badge': 'Native AOT x64 for Windows 11',
       'hero.title1': 'One Windows 11 hub',
       'hero.title2': 'for every AI agent.',
-      'hero.sub': 'Manage MCP servers and SKILL.md Agent Skills across Antigravity, OpenAI Codex, Claude, Copilot, VS Code, and Grok Build - local-first, zero Electron.',
+      'hero.sub': 'Manage MCP servers and SKILL.md Agent Skills across Antigravity, OpenAI Codex, Claude, Copilot, VS Code, Insiders, JetBrains, OpenCode, Zed, Visual Studio, and Grok Build - local-first, zero Electron.',
       'hero.cta.store': 'Get on Microsoft Store',
       'hero.cta.github': 'View on GitHub',
-      'hero.meta': 'Windows 11 x64 (build 22000+) - Free & Open Source (MIT) - 34.04 MB MSIX',
+      'hero.meta': 'Windows 11 x64 (build 22000+) - Free & Open Source (MIT) - 34.49 MB MSIX',
       'hero.tab.mcp': 'MCP Servers',
       'hero.tab.skills': 'Agent Skills',
       'hero.tab.settings': 'Settings',
@@ -37,16 +37,16 @@
       'hero.trayPill': '5 MCPs active',
 
       'agents.eyebrow': 'Unified Ecosystem',
-      'agents.title': '8 AI coding agents. One source of truth.',
-      'agents.lead': 'Aurequo detects each tool\'s native config location on Windows and keeps MCP definitions and SKILL.md folders aligned without cloud sync or vendor lock-in.',
-      'agents.coreSub': 'Atomic local sync - .aurequo.bak backups',
+      'agents.title': '12 AI IDEs & agents. One source of truth.',
+      'agents.lead': 'Aurequo auto-detects installed tools on Windows and keeps JSON, JSONC, Codex TOML, and SKILL.md folders aligned without cloud sync or vendor lock-in.',
+      'agents.coreSub': 'Auto-detect + atomic sync - .aurequo.bak backups',
       'agents.inspectPrefix': 'Selected target:',
 
       'sync.eyebrow': 'Live Format Bridge',
-      'sync.title': 'Write once. Sync cleanly to JSON and Codex TOML.',
-      'sync.lead': 'Toggle an MCP server below and watch Aurequo translate it across each agent\'s native schema without corrupting comments or unrelated entries.',
-      'sync.b1': 'Preserves Codex inline mcp_servers tables and user comments via zero-reflection Tomlyn syntax editing.',
-      'sync.b2': 'Displays known package versions immediately at startup from local uv/npm caches without running Check updates.',
+      'sync.title': 'Write once. Sync cleanly to JSON, JSONC, and Codex TOML.',
+      'sync.lead': 'Toggle an MCP server below and watch Aurequo translate it across each agent\'s native schema without corrupting comments, trailing commas, or unrelated entries.',
+      'sync.b1': 'Preserves comments and trailing commas in Zed & OpenCode JSONC plus Codex inline mcp_servers tables via AOT-safe surgical patching.',
+      'sync.b2': 'Checks updates strictly for version-managed npm and PyPI packages while Test connection probes remote Web MCPs and local binaries cleanly.',
       'sync.b3': 'Writes atomically with automatic .aurequo.bak recovery snapshots before every change.',
       'sync.copy': 'Copy',
       'sync.copied': 'Copied',
@@ -76,22 +76,22 @@
       'native.title': 'Built for Windows 11. Not ported to it.',
       'native.lead': '100% pure C# with WinUI 3 and Microsoft.UI.Reactor compiled to Native AOT x64 - zero Chromium runtime, zero WebView2, and crisp physical-pixel rendering across display scales.',
       'native.m1.label': 'Store MSIX package',
-      'native.m1.note': '-54.6% smaller than v1.0.1 CoreCLR (74.95 MB) - zero coreclr.dll',
-      'native.m2.label': 'Cold start to window',
-      'native.m2.note': 'Measured on v1.0.2 Native AOT x64 (38% faster than pre-AOT)',
-      'native.m3.label': 'Scan 600 Agent Skills',
-      'native.m3.note': 'Virtualized ScrollView + ItemsRepeater across 600 SKILL.md files',
+      'native.m1.note': '-54.0% smaller than v1.0.1 CoreCLR (74.95 MB) - zero coreclr.dll',
+      'native.m2.label': 'Snapshot cache reopen',
+      'native.m2.note': 'Native AOT disk snapshot renders lists immediately, verified in background',
+      'native.m3.label': 'Mean scroll frame time',
+      'native.m3.note': 'PowerToys-style unclipped scroll - 0 ETW hotspots > 16.67 ms',
       'native.m4.label': 'Automated tests',
-      'native.m4.note': '211 Core unit tests + 137 WinUI 3 UI tests passing on v1.0.2',
+      'native.m4.note': '219 Core unit tests + 144 WinUI 3 UI tests passing on v1.0.3',
       'native.cmpTitle': 'Aurequo Native AOT vs. Electron / WebView apps',
       'native.cmpCol1': 'Capability',
-      'native.cmpCol2': 'Aurequo v1.0.2',
+      'native.cmpCol2': 'Aurequo v1.0.3',
       'native.cmpCol3': 'Electron / WebView',
       'native.r1c1': 'Runtime & UI',
       'native.r1c2': 'Native AOT x64 + WinUI 3',
       'native.r1c3': 'Bundled Chromium + Node',
       'native.r2c1': 'Package size',
-      'native.r2c2': '34.04 MB signed MSIX',
+      'native.r2c2': '34.49 MB signed MSIX',
       'native.r2c3': '120 - 300+ MB installer',
       'native.r3c1': 'Windows 11 materials',
       'native.r3c2': 'True Mica, Mica Alt & Acrylic',
@@ -102,40 +102,40 @@
       'native.r5c1': 'Updates',
       'native.r5c2': 'Managed by Microsoft Store',
       'native.r5c3': 'Background updater daemon',
-      'native.craftTitle': 'What makes v1.0.2 feel native',
-      'native.p1t': 'Pure-Reactor lazy Settings & pixel-snapped DPI',
-      'native.p1d': 'Zero third-party Toolkit bloat; expandable cards, color picker, and notifications mount only when opened.',
-      'native.p2t': 'Smooth scrolling & responsive filters',
-      'native.p2d': 'Matches Windows mouse-wheel scroll lines, reuses unchanged rows, and builds right-click menus lazily.',
-      'native.p3t': 'Local-first & zero telemetry',
-      'native.p3d': 'No account, no analytics, no outbound calls unless you explicitly check package or skill updates.',
+      'native.craftTitle': 'What makes v1.0.3 feel native',
+      'native.p1t': 'PowerToys-style unclipped smooth scrolling',
+      'native.p1d': 'Decoupled CornerRadius chrome eliminates full-viewport DWM clip masks, paired with a pinned Settings header and pixel-snapped 125% sharpness.',
+      'native.p2t': 'Instant reopen, stacked toasts & full-doc Preview',
+      'native.p2d': '<10 ms snapshot hydration, non-shifting bottom-right toasts, brand-icon dropdowns, and continuous SKILL.md Ctrl+A selection with WinUI 11 MenuFlyout.',
+      'native.p3t': 'Adaptive Dark/Light icon & zero telemetry',
+      'native.p3d': 'Distinct Dark/Light Plug-in Skill Page icons, optional full-window New Year & Vietnamese Tet themes, and zero background tracking.',
 
       'media.eyebrow': 'Walkthrough & FAQ',
       'media.title': 'See Aurequo in action in 22 seconds.',
       'media.lead': 'Quick look at managing MCP servers, inspecting SKILL.md files, and toggling tools from the System Tray.',
       'media.vidLeft': '22s showcase - 1080p 60fps original',
-      'media.vidRight': 'Full v1.0.2 changelog on GitHub',
+      'media.vidRight': 'Full v1.0.3 changelog on GitHub',
       'faq.q1': 'How does Aurequo receive updates?',
-      'faq.a1': 'Updates are delivered and verified automatically through Microsoft Store. Starting in v1.0.2, the Store build no longer queries GitHub for app updates.',
+      'faq.a1': 'Updates are delivered and verified automatically through Microsoft Store. Store builds do not poll GitHub for app updates.',
       'faq.q2': 'What are the system requirements?',
-      'faq.a2': 'Windows 11 (x64), build 22000 or later. Aurequo v1.0.2 is compiled with Native AOT and ships self-contained via Microsoft Store with no separate .NET runtime download.',
+      'faq.a2': 'Windows 11 (x64), build 22000 or later. Aurequo v1.0.3 is compiled with Native AOT and ships self-contained via Microsoft Store with no separate .NET runtime download.',
       'faq.q3': 'Is it safe to edit my Codex TOML and JSON configs?',
-      'faq.a3': 'Yes. Every write uses atomic file replacement and saves a .aurequo.bak backup first. Codex config.toml edits use a syntax-preserving parser so unrelated settings, comments, and inline tables stay intact.',
+      'faq.a3': 'Yes. Every write uses atomic file replacement and saves a .aurequo.bak backup first. Codex config.toml and Zed/OpenCode JSONC edits use syntax-preserving patchers so unrelated settings, comments, trailing commas, and inline tables stay intact.',
       'faq.q4': 'Where are optional GitHub or GitLab tokens stored?',
-      'faq.a4': 'Tokens are stored strictly in Windows Credential Manager - never in plain-text settings files. Aurequo collects zero telemetry and requires no account.',
+      'faq.a4': 'Tokens are optional (only needed for private repos or exceeding GitHub\'s 60 req/hr limit) and are stored strictly in Windows Credential Manager - never in plain-text settings files. Aurequo collects zero telemetry and requires no account.',
       'faq.q5': 'Can I manage project-local workspace skills and MCPs?',
-      'faq.a5': 'Yes. Add any project folder in Settings -> Workspace folders to scan .agents/skills, .github/skills, .grok/skills, .claude/skills, .codex/skills, and workspace MCP files.',
+      'faq.a5': 'Yes. Add any project folder during Quick Setup or in Settings -> Workspace folders to scan .agents/skills, .github/skills, .grok/skills, .claude/skills, .codex/skills, and workspace MCP files.',
 
       'releases.eyebrow': 'Release Notes',
       'releases.title': 'What\'s new in every Aurequo release.',
-      'releases.lead': 'Full version history synced with CHANGELOG.md and GitHub Releases - switch tabs to inspect every update from v1.0.0 to v1.0.2.',
+      'releases.lead': 'Full version history synced with CHANGELOG.md and GitHub Releases - switch tabs to inspect every update from v1.0.0 to v1.0.3.',
       'releases.latest': 'Latest',
       'releases.fullChangelog': 'Read full CHANGELOG.md on GitHub',
 
       'cta.title': 'Ready to unify your AI coding tools on Windows 11?',
       'cta.sub': 'Install the official signed Native AOT package from Microsoft Store in seconds - free and open source under MIT.',
       'cta.docs': 'Read Documentation',
-      'footer.note': 'Aurequo v1.0.2 - Built natively for Windows 11 with WinUI 3 & Microsoft.UI.Reactor.',
+      'footer.note': 'Aurequo v1.0.3 - Built natively for Windows 11 with WinUI 3 & Microsoft.UI.Reactor.',
       'footer.changelog': 'Changelog',
       'footer.privacy': 'Privacy',
       'footer.issues': 'Issues',
@@ -152,10 +152,10 @@
       'hero.badge': 'Native AOT x64 cho Windows 11',
       'hero.title1': 'Một trung tâm Windows 11',
       'hero.title2': 'cho mọi AI agent.',
-      'hero.sub': 'Quản lý MCP servers và Agent Skills (SKILL.md) xuyên suốt Antigravity, OpenAI Codex, Claude, Copilot, VS Code và Grok Build - chạy cục bộ, không dùng Electron.',
+      'hero.sub': 'Quản lý MCP servers và Agent Skills (SKILL.md) xuyên suốt Antigravity, OpenAI Codex, Claude, Copilot, VS Code, Insiders, JetBrains, OpenCode, Zed, Visual Studio và Grok Build - chạy cục bộ, không Electron.',
       'hero.cta.store': 'Tải từ Microsoft Store',
       'hero.cta.github': 'Xem trên GitHub',
-      'hero.meta': 'Windows 11 x64 (build 22000+) - Miễn phí & Mã nguồn mở (MIT) - MSIX 34.04 MB',
+      'hero.meta': 'Windows 11 x64 (build 22000+) - Miễn phí & Mã nguồn mở (MIT) - MSIX 34.49 MB',
       'hero.tab.mcp': 'MCP Servers',
       'hero.tab.skills': 'Agent Skills',
       'hero.tab.settings': 'Cài đặt',
@@ -164,16 +164,16 @@
       'hero.trayPill': '5 MCP đang bật',
 
       'agents.eyebrow': 'Hệ sinh thái thống nhất',
-      'agents.title': '8 công cụ AI coding. Một nguồn quản lý duy nhất.',
-      'agents.lead': 'Aurequo tự nhận diện đúng đường dẫn cấu hình gốc của từng agent trên Windows và đồng bộ MCP lẫn thư mục SKILL.md hoàn toàn cục bộ, không phụ thuộc cloud.',
-      'agents.coreSub': 'Ghi nguyên tử cục bộ - tự sao lưu .aurequo.bak',
+      'agents.title': '12 IDE & AI coding agent. Một nguồn quản lý duy nhất.',
+      'agents.lead': 'Aurequo tự nhận diện công cụ đang cài trên Windows và đồng bộ chuẩn JSON, JSONC, Codex TOML lẫn thư mục SKILL.md hoàn toàn cục bộ, không phụ thuộc cloud.',
+      'agents.coreSub': 'Tự nhận diện + ghi nguyên tử - tự sao lưu .aurequo.bak',
       'agents.inspectPrefix': 'Đích đang chọn:',
 
       'sync.eyebrow': 'Đồng bộ đa định dạng trực tiếp',
-      'sync.title': 'Cấu hình một lần. Đồng bộ chuẩn JSON và Codex TOML.',
-      'sync.lead': 'Bật hoặc tắt thử một MCP server bên dưới để xem Aurequo tự chuyển đổi chính xác sang định dạng gốc của từng công cụ mà không làm hỏng comment hay cấu hình khác.',
-      'sync.b1': 'Giữ nguyên bảng inline mcp_servers và comment trong Codex config.toml bằng bộ phân tích cú pháp Tomlyn không dùng reflection.',
-      'sync.b2': 'Hiển thị phiên bản gói MCP đã biết ngay khi khởi động từ cache uv/npm cục bộ mà không cần bấm Check updates.',
+      'sync.title': 'Cấu hình một lần. Đồng bộ chuẩn JSON, JSONC và Codex TOML.',
+      'sync.lead': 'Bật hoặc tắt thử một MCP server bên dưới để xem Aurequo tự chuyển đổi chính xác sang định dạng gốc của từng công cụ mà không làm hỏng comment, dấu phẩy cuối dòng hay cấu hình khác.',
+      'sync.b1': 'Giữ nguyên comment và dấu phẩy cuối dòng trong JSONC của Zed & OpenCode cùng bảng inline mcp_servers của Codex bằng bộ vá thuần AOT.',
+      'sync.b2': 'Chỉ kiểm tra cập nhật với gói npm/PyPI có phiên bản, trong khi nút Kiểm tra kết nối kiểm thử riêng Web MCP và lệnh cục bộ không báo lỗi giả.',
       'sync.b3': 'Ghi tệp nguyên tử kèm bản sao lưu .aurequo.bak tự động trước mọi thay đổi.',
       'sync.copy': 'Sao chép',
       'sync.copied': 'Đã chép',
@@ -203,22 +203,22 @@
       'native.title': 'Xây cho Windows 11. Không phải bản port.',
       'native.lead': '100% C# thuần với WinUI 3 và Microsoft.UI.Reactor biên dịch Native AOT x64 - không nhân Chromium, không WebView2, hiển thị sắc nét đúng điểm ảnh vật lý ở mọi mức scale.',
       'native.m1.label': 'Gói Store MSIX',
-      'native.m1.note': 'Giảm -54.6% so với v1.0.1 CoreCLR (74.95 MB) - không có coreclr.dll',
-      'native.m2.label': 'Khởi động lạnh tới cửa sổ',
-      'native.m2.note': 'Đo thực tế trên v1.0.2 Native AOT x64 (nhanh hơn 38% so với trước AOT)',
-      'native.m3.label': 'Quét 600 Agent Skills',
-      'native.m3.note': 'Ảo hóa ScrollView + ItemsRepeater mượt mà trên 600 tệp SKILL.md',
+      'native.m1.note': 'Giảm -54.0% so với v1.0.1 CoreCLR (74.95 MB) - không có coreclr.dll',
+      'native.m2.label': 'Mở lại từ snapshot cache',
+      'native.m2.note': 'Disk snapshot thuần Native AOT hiện ngay danh sách, đối chiếu ngầm',
+      'native.m3.label': 'Thời gian khung hình cuộn',
+      'native.m3.note': 'Cuộn mượt không mặt nạ kiểu PowerToys - 0 hotspot ETW > 16.67 ms',
       'native.m4.label': 'Bài kiểm thử tự động',
-      'native.m4.note': '211 Core unit tests + 137 WinUI 3 UI tests đều đạt trên v1.0.2',
+      'native.m4.note': '219 Core unit tests + 144 WinUI 3 UI tests đều đạt trên v1.0.3',
       'native.cmpTitle': 'Aurequo Native AOT so với ứng dụng Electron / WebView',
       'native.cmpCol1': 'Tiêu chí',
-      'native.cmpCol2': 'Aurequo v1.0.2',
+      'native.cmpCol2': 'Aurequo v1.0.3',
       'native.cmpCol3': 'Electron / WebView',
       'native.r1c1': 'Runtime & giao diện',
       'native.r1c2': 'Native AOT x64 + WinUI 3',
       'native.r1c3': 'Kèm cả Chromium + Node',
       'native.r2c1': 'Dung lượng gói cài',
-      'native.r2c2': '34.04 MB MSIX đã ký',
+      'native.r2c2': '34.49 MB MSIX đã ký',
       'native.r2c3': 'Bộ cài 120 - 300+ MB',
       'native.r3c1': 'Chất liệu Windows 11',
       'native.r3c2': 'Mica, Mica Alt & Acrylic thật',
@@ -229,40 +229,40 @@
       'native.r5c1': 'Cập nhật ứng dụng',
       'native.r5c2': 'Microsoft Store quản lý',
       'native.r5c3': 'Tiến trình nền kiểm tra riêng',
-      'native.craftTitle': 'Điểm tạo nên cảm giác mượt thuần Windows ở v1.0.2',
-      'native.p1t': 'Cài đặt thuần Reactor tải lười & căn điểm ảnh chuẩn',
-      'native.p1d': 'Gỡ bỏ Toolkit nặng; mục mở rộng, bộ chọn màu và bảng thông báo chỉ dựng khi bạn mở.',
-      'native.p2t': 'Cuộn mượt & bộ lọc phản hồi tức thì',
-      'native.p2d': 'Khớp số dòng cuộn chuột Windows, dùng lại dòng không đổi và chỉ tạo menu chuột phải khi mở.',
-      'native.p3t': 'Ưu tiên cục bộ & không telemetry',
-      'native.p3d': 'Không tài khoản, không thu thập dữ liệu, chỉ kết nối mạng khi bạn chủ động kiểm tra cập nhật.',
+      'native.craftTitle': 'Điểm tạo nên cảm giác mượt thuần Windows ở v1.0.3',
+      'native.p1t': 'Cuộn mượt không mặt nạ kiểu PowerToys',
+      'native.p1d': 'Tách khung bo góc ra sau ScrollViewer bỏ mặt nạ clip DWM toàn khung, ghim tiêu đề Cài đặt và căn pixel chuẩn ở mức 125%.',
+      'native.p2t': 'Mở lại tức thì, Toast xếp chồng & chọn toàn bài Preview',
+      'native.p2d': 'Tải snapshot <10 ms, Toast góc dưới phải không nhảy trang, dropdown Agent có icon thương hiệu và SKILL.md Ctrl+A kèm MenuFlyout WinUI 11.',
+      'native.p3t': 'Icon Dark/Light riêng biệt & không telemetry',
+      'native.p3d': 'Bộ icon Plug-in Skill Page Dark/Light tách biệt, giao diện Tết Dương lịch & Tết Đinh Mùi toàn màn hình tùy chọn và hoàn toàn riêng tư.',
 
       'media.eyebrow': 'Video giới thiệu & Hỏi đáp',
       'media.title': 'Trải nghiệm nhanh Aurequo trong 22 giây.',
       'media.lead': 'Tổng quan ngắn gọn cách quản lý MCP servers, xem SKILL.md và bật tắt công cụ từ khay hệ thống.',
       'media.vidLeft': 'Video giới thiệu 22s - 1080p 60fps nguyên bản',
-      'media.vidRight': 'Xem đầy đủ Changelog v1.0.2 trên GitHub',
+      'media.vidRight': 'Xem đầy đủ Changelog v1.0.3 trên GitHub',
       'faq.q1': 'Aurequo cập nhật phiên bản mới bằng cách nào?',
-      'faq.a1': 'Các bản cập nhật được Microsoft Store phân phối và xác thực tự động. Từ bản v1.0.2, bản Store không còn tự kiểm tra cập nhật ứng dụng qua GitHub.',
+      'faq.a1': 'Các bản cập nhật được Microsoft Store phân phối và xác thực tự động. Bản Store không tự kiểm tra cập nhật ứng dụng qua GitHub.',
       'faq.q2': 'Yêu cầu hệ thống tối thiểu là gì?',
-      'faq.a2': 'Windows 11 (x64) từ bản dựng 22000 trở lên. Aurequo v1.0.2 biên dịch Native AOT và đóng gói trọn bộ trên Microsoft Store, không cần cài thêm .NET runtime.',
+      'faq.a2': 'Windows 11 (x64) từ bản dựng 22000 trở lên. Aurequo v1.0.3 biên dịch Native AOT và đóng gói trọn bộ trên Microsoft Store, không cần cài thêm .NET runtime.',
       'faq.q3': 'Chỉnh sửa file Codex TOML và JSON có an toàn không?',
-      'faq.a3': 'Có. Mọi thao tác ghi đều thay tệp nguyên tử và tạo bản sao lưu .aurequo.bak trước khi sửa. Tệp Codex config.toml được chỉnh theo cây cú pháp nên không ảnh hưởng comment hay các bảng khác.',
+      'faq.a3': 'Có. Mọi thao tác ghi đều thay tệp nguyên tử và tạo bản sao lưu .aurequo.bak trước khi sửa. Tệp Codex config.toml và JSONC của Zed/OpenCode được vá giữ nguyên comment, dấu phẩy cuối dòng và các bảng khác.',
       'faq.q4': 'Token GitHub / GitLab tùy chọn được lưu ở đâu?',
-      'faq.a4': 'Token được lưu trực tiếp trong Windows Credential Manager, không bao giờ ghi ra file cài đặt văn bản thuần. Ứng dụng không thu thập telemetry và không cần đăng nhập.',
+      'faq.a4': 'Token là tùy chọn (chỉ cần cho repo riêng tư hoặc vượt giới hạn 60 lượt/giờ của GitHub) và được lưu trực tiếp trong Windows Credential Manager, không bao giờ ghi ra file văn bản thuần.',
       'faq.q5': 'Có quản lý được skill và MCP theo từng thư mục dự án không?',
-      'faq.a5': 'Có. Bạn chỉ cần thêm thư mục dự án trong Cài đặt -> Workspace folders để tự quét .agents/skills, .github/skills, .grok/skills, .claude/skills, .codex/skills và tệp MCP cục bộ.',
+      'faq.a5': 'Có. Bạn có thể thêm thư mục dự án ngay trong Quick Setup hoặc ở Cài đặt -> Workspace folders để tự quét .agents/skills, .github/skills, .grok/skills, .claude/skills, .codex/skills và tệp MCP cục bộ.',
 
       'releases.eyebrow': 'Nhật ký phiên bản',
       'releases.title': 'Điểm mới qua từng phiên bản Aurequo.',
-      'releases.lead': 'Lịch sử phát hành đồng bộ chuẩn với CHANGELOG.md và GitHub Releases - chuyển tab để xem chi tiết từng bản từ v1.0.0 đến v1.0.2.',
+      'releases.lead': 'Lịch sử phát hành đồng bộ chuẩn với CHANGELOG.md và GitHub Releases - chuyển tab để xem chi tiết từng bản từ v1.0.0 đến v1.0.3.',
       'releases.latest': 'Mới nhất',
       'releases.fullChangelog': 'Xem đầy đủ CHANGELOG.md trên GitHub',
 
       'cta.title': 'Sẵn sàng gom gọn mọi công cụ AI trên Windows 11?',
       'cta.sub': 'Cài bản Native AOT chính thức đã ký từ Microsoft Store chỉ trong vài giây - hoàn toàn miễn phí và mã nguồn mở theo giấy phép MIT.',
       'cta.docs': 'Đọc tài liệu hướng dẫn',
-      'footer.note': 'Aurequo v1.0.2 - Xây dựng thuần Windows 11 bằng WinUI 3 & Microsoft.UI.Reactor.',
+      'footer.note': 'Aurequo v1.0.3 - Xây dựng thuần Windows 11 bằng WinUI 3 & Microsoft.UI.Reactor.',
       'footer.changelog': 'Nhật ký thay đổi',
       'footer.privacy': 'Quyền riêng tư',
       'footer.issues': 'Báo lỗi',
@@ -284,7 +284,7 @@
       metaTheme.setAttribute('content', currentTheme === 'light' ? '#F4F8FF' : '#07090E');
     }
 
-    // Swap Dark/Light v1.0.2 screenshots automatically
+    // Swap Dark/Light v1.0.3 screenshots automatically
     document.querySelectorAll('img[data-shot-dark][data-shot-light]').forEach((img) => {
       const nextSrc = currentTheme === 'light' ? img.dataset.shotLight : img.dataset.shotDark;
       if (nextSrc && img.getAttribute('src') !== nextSrc) {
@@ -454,23 +454,23 @@
     mcp: {
       dark: 'assets/screenshots/mcp-dark.png',
       light: 'assets/screenshots/mcp-light.png',
-      altEn: 'Aurequo v1.0.2 MCP Servers manager in Windows 11 Mica',
-      altVi: 'Màn hình quản lý MCP Servers của Aurequo v1.0.2 trên Windows 11 Mica',
-      title: 'Aurequo v1.0.2 - MCP Servers'
+      altEn: 'Aurequo v1.0.3 MCP Servers manager in Windows 11 Mica',
+      altVi: 'Màn hình quản lý MCP Servers của Aurequo v1.0.3 trên Windows 11 Mica',
+      title: 'Aurequo v1.0.3 - MCP Servers'
     },
     skills: {
       dark: 'assets/screenshots/skills-dark.png',
       light: 'assets/screenshots/skills-light.png',
-      altEn: 'Aurequo v1.0.2 Agent Skills browser with SKILL.md preview',
-      altVi: 'Màn hình quản lý Agent Skills với trình xem trước SKILL.md của Aurequo v1.0.2',
-      title: 'Aurequo v1.0.2 - Agent Skills'
+      altEn: 'Aurequo v1.0.3 Agent Skills browser with continuous SKILL.md preview',
+      altVi: 'Màn hình quản lý Agent Skills với trình xem trước SKILL.md của Aurequo v1.0.3',
+      title: 'Aurequo v1.0.3 - Agent Skills'
     },
     settings: {
       dark: 'assets/screenshots/settings-dark.png',
       light: 'assets/screenshots/settings-light.png',
-      altEn: 'Aurequo v1.0.2 pure-Reactor Settings page with Mica and Acrylic options',
-      altVi: 'Trang Cài đặt thuần Reactor của Aurequo v1.0.2 với Mica và Acrylic',
-      title: 'Aurequo v1.0.2 - Settings'
+      altEn: 'Aurequo v1.0.3 pure-Reactor Settings page with PowerToys-style smooth scrolling',
+      altVi: 'Trang Cài đặt thuần Reactor của Aurequo v1.0.3 với cuộn mượt kiểu PowerToys',
+      title: 'Aurequo v1.0.3 - Settings'
     }
   };
 
@@ -493,7 +493,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     6. Ecosystem Hub-and-Spoke 8 AI Agents Inspector
+     6. Ecosystem Hub-and-Spoke 12 AI IDEs & Agents + Universal Inspector
      ------------------------------------------------------------------------ */
   const AGENTS = {
     antigravity: { name: 'Antigravity', path: '%USERPROFILE%\\.gemini\\antigravity\\mcp_config.json', tab: 'antigravity' },
@@ -502,8 +502,13 @@
     claudedesktop: { name: 'Claude Desktop', path: '%APPDATA%\\Claude\\claude_desktop_config.json', tab: 'claude' },
     copilot: { name: 'GitHub Copilot', path: '%USERPROFILE%\\.copilot\\mcp-config.json', tab: 'antigravity' },
     vscode: { name: 'VS Code', path: '%APPDATA%\\Code\\User\\mcp.json', tab: 'vscode' },
+    vscodeinsiders: { name: 'VS Code Insiders', path: '%APPDATA%\\Code - Insiders\\User\\mcp.json', tab: 'vscode' },
+    jetbrains: { name: 'JetBrains IDEs', path: '%USERPROFILE%\\.jetbrains\\mcp\\mcp.json', tab: 'antigravity' },
+    opencode: { name: 'OpenCode', path: '%USERPROFILE%\\.config\\opencode\\opencode.jsonc', tab: 'zed' },
+    zed: { name: 'Zed', path: '%APPDATA%\\Zed\\settings.json (context_servers)', tab: 'zed' },
+    visualstudio: { name: 'Visual Studio', path: '%USERPROFILE%\\.mcp.json', tab: 'vscode' },
     grokbuild: { name: 'Grok Build', path: '%USERPROFILE%\\.cursor\\mcp.json', tab: 'antigravity' },
-    universal: { name: 'Universal .agents', path: '<workspace>\\.agents\\skills\\<skill>\\SKILL.md', tab: null }
+    universal: { name: 'Universal .agents & Workspaces', path: '<workspace>\\.agents\\skills\\<skill>\\SKILL.md', tab: null }
   };
 
   let activeAgentKey = 'codex';
@@ -580,6 +585,7 @@
   const FORMAT_META = {
     antigravity: { file: '%USERPROFILE%\\.gemini\\antigravity\\mcp_config.json' },
     codex: { file: '%USERPROFILE%\\.codex\\config.toml' },
+    zed: { file: '%APPDATA%\\Zed\\settings.json' },
     claude: { file: '%USERPROFILE%\\.claude.json' },
     vscode: { file: '%APPDATA%\\Code\\User\\mcp.json' }
   };
@@ -623,6 +629,40 @@
           return `<span class="tok-key">${esc(k)}</span> = ${vHtml}`;
         }
         return esc(line);
+      }).join('\n');
+      return { raw, html };
+    }
+
+    if (format === 'zed') {
+      const lines = [
+        '{',
+        '  // User comments & trailing commas preserved by JsoncSpanPatcher',
+        '  "context_servers": {'
+      ];
+      if (!active.length) {
+        lines.push('    // No MCP servers enabled - toggle a server above to preview');
+      } else {
+        active.forEach(([name, cfg]) => {
+          lines.push(`    "${name}": {`);
+          lines.push('      "enabled": true,');
+          if (cfg.transport === 'http') {
+            lines.push(`      "url": "${cfg.url}",`);
+          } else {
+            lines.push(`      "command": "${cfg.command}",`);
+            lines.push(`      "args": [${cfg.args.map((a) => `"${a}"`).join(', ')}],`);
+          }
+          lines.push('    },');
+        });
+      }
+      lines.push('  },');
+      lines.push('}');
+      const raw = lines.join('\n');
+      const html = lines.map((line) => {
+        if (line.trim().startsWith('//')) return `<span class="tok-com">${esc(line)}</span>`;
+        return esc(line)
+          .replace(/"([^"]+)"(?=\s*:)/g, '<span class="tok-key">"$1"</span>')
+          .replace(/:\s*"([^"]*)"/g, ': <span class="tok-str">"$1"</span>')
+          .replace(/:\s*(true|false)/g, ': <span class="tok-bool">$1</span>');
       }).join('\n');
       return { raw, html };
     }

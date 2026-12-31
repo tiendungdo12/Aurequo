@@ -4,15 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#07090E">
-  <title>Documentation - Aurequo v1.0.2</title>
-  <meta name="description" content="Complete user guide and technical reference for Aurequo v1.0.2 (Native AOT x64 for Windows 11): MCP Servers, Agent Skills (SKILL.md), Codex TOML, System Tray, CLI flags, and security.">
+  <title>Documentation - Aurequo v1.0.3</title>
+  <meta name="description" content="Complete user guide and technical reference for Aurequo v1.0.3 (Native AOT x64 for Windows 11): MCP Servers, Agent Skills (SKILL.md), JSONC &amp; Codex TOML, System Tray, CLI flags, and security.">
   <link rel="canonical" href="https://tiendungdo12.github.io/Aurequo/docs.html">
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="icon" href="favicon.ico" sizes="any">
 
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Documentation - Aurequo v1.0.2">
-  <meta property="og:description" content="Install, configure, and troubleshoot Aurequo v1.0.2 on Windows 11.">
+  <meta property="og:title" content="Documentation - Aurequo v1.0.3">
+  <meta property="og:description" content="Install, configure, and troubleshoot Aurequo v1.0.3 on Windows 11.">
   <meta property="og:url" content="https://tiendungdo12.github.io/Aurequo/docs.html">
   <meta property="og:image" content="https://tiendungdo12.github.io/Aurequo/og-image.png">
 
@@ -45,7 +45,7 @@
       <a class="brand" href="index.html">
         <img class="brand-mark" src="assets/icons/aurequo-dark.svg" data-svg-dark="assets/icons/aurequo-dark.svg" data-svg-light="assets/icons/aurequo-light.svg" alt="" width="28" height="28">
         <span>Aurequo</span>
-        <span class="brand-ver">v1.0.2</span>
+        <span class="brand-ver">v1.0.3</span>
       </a>
 
       <div class="nav-links">
@@ -124,7 +124,7 @@
 
     <article class="docs-article" data-stagger="70">
       <header class="docs-card" data-fluent-reveal>
-        <span class="eyebrow"><span class="eyebrow-dot"></span><span>Aurequo v1.0.2 - Native AOT x64</span></span>
+        <span class="eyebrow"><span class="eyebrow-dot"></span><span>Aurequo v1.0.3 - Native AOT x64</span></span>
         <h1 class="section-title" data-lang-en="Aurequo Documentation" data-lang-vi="Tài liệu hướng dẫn Aurequo">Aurequo Documentation</h1>
         <p class="section-lead" data-lang-en="Technical reference and user guide for managing MCP servers and SKILL.md Agent Skills natively on Windows 11." data-lang-vi="Tài liệu kỹ thuật và hướng dẫn sử dụng Aurequo quản lý MCP servers và Agent Skills (SKILL.md) thuần Windows 11.">
           Technical reference and user guide for managing MCP servers and SKILL.md Agent Skills natively on Windows 11.
@@ -139,7 +139,8 @@
         <h2 data-lang-en="1. Quick Install & Requirements" data-lang-vi="1. Cài đặt nhanh & Yêu cầu hệ thống">1. Quick Install &amp; Requirements</h2>
         <ul>
           <li data-lang-en="Operating system: Windows 11 (x64), build 10.0.22000 or later." data-lang-vi="Hệ điều hành: Windows 11 (x64), bản dựng 10.0.22000 trở lên.">Operating system: Windows 11 (x64), build 10.0.22000 or later.</li>
-          <li data-lang-en="Recommended install: Official signed MSIX (34.04 MB Native AOT) from Microsoft Store (Product ID 9P7GJMTMDXZ3) with automatic Store-managed updates." data-lang-vi="Cách cài khuyến nghị: Gói MSIX đã ký chính thức (34.04 MB Native AOT) trên Microsoft Store (Product ID 9P7GJMTMDXZ3), cập nhật tự động qua Store.">Recommended install: Official signed MSIX (34.04 MB Native AOT) from Microsoft Store (Product ID 9P7GJMTMDXZ3) with automatic Store-managed updates.</li>
+          <li data-lang-en="Recommended install: Official signed MSIX (34.49 MB Native AOT) from Microsoft Store (Product ID 9P7GJMTMDXZ3) with automatic Store-managed updates." data-lang-vi="Cách cài khuyến nghị: Gói MSIX đã ký chính thức (34.49 MB Native AOT) trên Microsoft Store (Product ID 9P7GJMTMDXZ3), cập nhật tự động qua Store.">Recommended install: Official signed MSIX (34.49 MB Native AOT) from Microsoft Store (Product ID 9P7GJMTMDXZ3) with automatic Store-managed updates.</li>
+          <li data-lang-en="First-run Quick Setup (v1.0.3): New installations open a compact 1-step Quick Setup dialog to review auto-detected IDEs/agents and optionally add a workspace folder. Reopen anytime via Settings -> Run initial setup." data-lang-vi="Quick Setup lần đầu (v1.0.3): Máy cài mới hiển thị hộp thoại Quick Setup 1 bước để duyệt nhanh các IDE/agent tự nhận diện và thêm thư mục Workspace nếu muốn. Mở lại bất cứ lúc nào ở Cài đặt -> Chạy lại thiết lập ban đầu.">First-run Quick Setup (v1.0.3): New installations open a compact 1-step Quick Setup dialog to review auto-detected IDEs/agents and optionally add a workspace folder. Reopen anytime via Settings -&gt; Run initial setup.</li>
           <li data-lang-en="Building from source requires .NET 11 SDK (global.json targets 11.0.101) and Windows App SDK 2.7.2." data-lang-vi="Biên dịch từ mã nguồn yêu cầu .NET 11 SDK (global.json nhắm 11.0.101) và Windows App SDK 2.7.2.">Building from source requires .NET 11 SDK (global.json targets 11.0.101) and Windows App SDK 2.7.2.</li>
         </ul>
         <div class="docs-code-wrap">
@@ -157,8 +158,8 @@ dotnet publish src\Aurequo.App\Aurequo.App.csproj -c Release -p:Platform=x64 -r 
           Aurequo discovers global user configs, added project workspaces, and read-only plugin entries automatically. You can inspect transports, test live connectivity, stash disabled servers cleanly, and sync definitions across tools.
         </p>
         <ul>
-          <li data-lang-en="Startup version display (new in v1.0.2): Known package versions from pins, local uv/npm caches, and hashed disk cache appear right on startup without clicking Check updates, and stay visible if checks are cleared or fail." data-lang-vi="Hiển thị version ngay lúc mở app (mới ở v1.0.2): Phiên bản gói từ cấu hình ghim, cache uv/npm cục bộ và cache băm SHA-256 hiện sẵn khi khởi động mà không cần bấm Check updates, giữ nguyên khi xóa kết quả hoặc lỗi mạng.">Startup version display (new in v1.0.2): Known package versions from pins, local uv/npm caches, and hashed disk cache appear right on startup without clicking Check updates, and stay visible if checks are cleared or fail.</li>
-          <li data-lang-en="Codex TOML safety: Uses zero-reflection Tomlyn 2.11.6 syntax editing to preserve inline mcp_servers tables, comments, and unrelated keys." data-lang-vi="An toàn cho Codex TOML: Dùng bộ phân tích cú pháp Tomlyn 2.11.6 không reflection giúp giữ nguyên bảng inline mcp_servers, comment và các mục khác.">Codex TOML safety: Uses zero-reflection Tomlyn 2.11.6 syntax editing to preserve inline mcp_servers tables, comments, and unrelated keys.</li>
+          <li data-lang-en="Startup versions &amp; package-only update checks (v1.0.3): Known package versions appear right at startup. Check updates checks only version-managed npm and PyPI packages, skipping remote Web MCPs (HTTP/SSE) and local binaries so checks stay fast with zero false alerts (use Test connection for live endpoint probes)." data-lang-vi="Hiển thị version lúc mở &amp; chỉ check gói có phiên bản (v1.0.3): Phiên bản gói hiện sẵn khi khởi động. Check updates chỉ kiểm tra gói npm và PyPI, bỏ qua Web MCP (HTTP/SSE) và lệnh cục bộ để nhanh hơn và không báo lỗi giả (dùng Kiểm tra kết nối cho endpoint).">Startup versions &amp; package-only update checks (v1.0.3): Known package versions appear right at startup. Check updates checks only version-managed npm and PyPI packages, skipping remote Web MCPs (HTTP/SSE) and local binaries so checks stay fast with zero false alerts (use Test connection for live endpoint probes).</li>
+          <li data-lang-en="JSONC &amp; Codex TOML safety: Uses an AOT-safe surgical JSONC patcher (for Zed &amp; OpenCode) and zero-reflection Tomlyn 2.11.6 syntax editing to preserve comments, trailing commas, inline mcp_servers tables, and unrelated keys." data-lang-vi="An toàn cho JSONC &amp; Codex TOML: Dùng bộ vá JSONC thuần AOT (cho Zed &amp; OpenCode) và bộ phân tích Tomlyn 2.11.6 không reflection giúp giữ nguyên comment, dấu phẩy cuối dòng, bảng inline mcp_servers và các mục khác.">JSONC &amp; Codex TOML safety: Uses an AOT-safe surgical JSONC patcher (for Zed &amp; OpenCode) and zero-reflection Tomlyn 2.11.6 syntax editing to preserve comments, trailing commas, inline mcp_servers tables, and unrelated keys.</li>
           <li data-lang-en="Atomic backup: Every file modification writes to a temporary file, backs up the previous file to .aurequo.bak, and swaps atomically." data-lang-vi="Sao lưu nguyên tử: Mọi thao tác ghi đều tạo file tạm, sao lưu bản trước sang .aurequo.bak và thay thế nguyên tử.">Atomic backup: Every file modification writes to a temporary file, backs up the previous file to .aurequo.bak, and swaps atomically.</li>
         </ul>
       </section>
@@ -181,8 +182,13 @@ dotnet publish src\Aurequo.App\Aurequo.App.csproj -c Release -p:Platform=x64 -r 
               <tr><td>Claude Desktop</td><td><code>%APPDATA%\Claude\claude_desktop_config.json</code></td><td>-</td></tr>
               <tr><td>GitHub Copilot</td><td><code>%USERPROFILE%\.copilot\mcp-config.json</code></td><td><code>%USERPROFILE%\.copilot\skills</code></td></tr>
               <tr><td>VS Code</td><td><code>%APPDATA%\Code\User\mcp.json</code></td><td>Workspace <code>.github\skills</code></td></tr>
+              <tr><td>VS Code Insiders</td><td><code>%APPDATA%\Code - Insiders\User\mcp.json</code></td><td>Workspace <code>.github\skills</code></td></tr>
+              <tr><td>JetBrains IDEs</td><td><code>%USERPROFILE%\.jetbrains\mcp\mcp.json</code></td><td>-</td></tr>
+              <tr><td>OpenCode</td><td><code>%USERPROFILE%\.config\opencode\opencode.jsonc</code></td><td><code>%USERPROFILE%\.config\opencode\skills</code></td></tr>
+              <tr><td>Zed</td><td><code>%APPDATA%\Zed\settings.json</code> (<code>context_servers</code>)</td><td>-</td></tr>
+              <tr><td>Visual Studio</td><td><code>%USERPROFILE%\.mcp.json</code></td><td>-</td></tr>
               <tr><td>Grok Build (Cursor)</td><td><code>%USERPROFILE%\.cursor\mcp.json</code></td><td><code>%USERPROFILE%\.grok\skills</code> / <code>.cursor\skills</code></td></tr>
-              <tr><td>Universal &amp; Workspaces</td><td><code>.mcp.json</code>, <code>.vscode\mcp.json</code>, <code>.cursor\mcp.json</code></td><td><code>&lt;workspace&gt;\.agents\skills</code></td></tr>
+              <tr><td>Universal &amp; Workspaces</td><td><code>.mcp.json</code>, <code>.vscode\mcp.json</code>, <code>.cursor\mcp.json</code></td><td><code>%USERPROFILE%\.agents\skills</code> / <code>&lt;workspace&gt;\.agents\skills</code></td></tr>
             </tbody>
           </table>
         </div>
@@ -191,7 +197,9 @@ dotnet publish src\Aurequo.App\Aurequo.App.csproj -c Release -p:Platform=x64 -r 
       <section id="sec-4" class="docs-card" data-fluent-reveal data-reveal data-doc-section>
         <h2 data-lang-en="4. Agent Skills (SKILL.md) & Git Import" data-lang-vi="4. Agent Skills (SKILL.md) & Nhập từ Git">4. Agent Skills (SKILL.md) &amp; Git Import</h2>
         <ul>
-          <li data-lang-en="Import skills directly from public or private GitHub and GitLab repository URLs, or add local folders." data-lang-vi="Nhập skill trực tiếp từ liên kết repo GitHub/GitLab (công khai hoặc riêng tư), hoặc thêm thư mục trên máy.">Import skills directly from public or private GitHub and GitLab repository URLs, or add local folders.</li>
+          <li data-lang-en="Instant reopen &amp; 3-tier loading (v1.0.3): A Native AOT disk snapshot cache (cache/inventory-snapshot.json) renders previously scanned MCPs &amp; Skills in under 10 ms on reopen while validating silently in the background. First-time scans show live percentage progress, stage pills, and a 6-row GPU Shimmer Skeleton, splitting local disk scans from upstream GitHub/GitLab checks." data-lang-vi="Mở lại tức thì &amp; tải 3 tầng (v1.0.3): Bộ nhớ đệm Disk Snapshot thuần Native AOT (cache/inventory-snapshot.json) hiển thị ngay danh sách MCP &amp; Skills trong chưa tới 10 ms khi mở lại và đối chiếu ngầm. Lần quét đầu hiện tiến độ % thực tế, nhãn giai đoạn và Shimmer Skeleton 6 dòng, tách pha quét ổ đĩa khỏi pha kiểm tra GitHub/GitLab.">Instant reopen &amp; 3-tier loading (v1.0.3): A Native AOT disk snapshot cache (cache/inventory-snapshot.json) renders previously scanned MCPs &amp; Skills in under 10 ms on reopen while validating silently in the background. First-time scans show live percentage progress, stage pills, and a 6-row GPU Shimmer Skeleton, splitting local disk scans from upstream GitHub/GitLab checks.</li>
+          <li data-lang-en="Continuous SKILL.md Preview &amp; WinUI 11 Menu (v1.0.3): Preview renders inside a single selectable RichTextBlock so drag selection and Ctrl+A Select All span the full document, paired with an animated EN/VI Windows 11 MenuFlyout." data-lang-vi="Xem trước SKILL.md liên tục &amp; Menu WinUI 11 (v1.0.3): Khung Preview dùng một RichTextBlock thống nhất giúp kéo chọn và Ctrl+A chọn toàn bài, kèm MenuFlyout Windows 11 có hiệu ứng mở trượt Anh - Việt.">Continuous SKILL.md Preview &amp; WinUI 11 Menu (v1.0.3): Preview renders inside a single selectable RichTextBlock so drag selection and Ctrl+A Select All span the full document, paired with an animated EN/VI Windows 11 MenuFlyout.</li>
+          <li data-lang-en="Import skills directly from public or private GitHub and GitLab repository URLs, or add local folders. Optional tokens in Windows Credential Manager are only needed for private repos or exceeding GitHub's 60 req/hr limit." data-lang-vi="Nhập skill trực tiếp từ liên kết repo GitHub/GitLab (công khai hoặc riêng tư), hoặc thêm thư mục trên máy. Token trong Windows Credential Manager chỉ cần cho repo riêng tư hoặc vượt giới hạn 60 lượt/giờ của GitHub.">Import skills directly from public or private GitHub and GitLab repository URLs, or add local folders. Optional tokens in Windows Credential Manager are only needed for private repos or exceeding GitHub's 60 req/hr limit.</li>
           <li data-lang-en="Provenance tracking (.aurequo-skill.json) records upstream commit/blob SHA so Aurequo detects skill updates accurately and surfaces per-skill update notifications right after startup scan." data-lang-vi="Theo dõi nguồn gốc (.aurequo-skill.json) lưu mã SHA để phát hiện bản cập nhật skill chính xác và hiển thị thông báo cập nhật từng skill ngay sau lượt quét khởi động.">Provenance tracking (.aurequo-skill.json) records upstream commit/blob SHA so Aurequo detects skill updates accurately and surfaces per-skill update notifications right after startup scan.</li>
           <li data-lang-en="Bulk operations let you select multiple skills and install, sync, or delete across chosen targets in one pass." data-lang-vi="Thao tác hàng loạt cho phép chọn nhiều skill để cài đặt, đồng bộ hoặc gỡ bỏ trên nhiều đích cùng lúc.">Bulk operations let you select multiple skills and install, sync, or delete across chosen targets in one pass.</li>
         </ul>
@@ -200,8 +208,8 @@ dotnet publish src\Aurequo.App\Aurequo.App.csproj -c Release -p:Platform=x64 -r 
       <section id="sec-5" class="docs-card" data-fluent-reveal data-reveal data-doc-section>
         <h2 data-lang-en="5. System Tray, Shortcuts & CLI" data-lang-vi="5. Khay hệ thống, Phím tắt & Dòng lệnh CLI">5. System Tray, Shortcuts &amp; CLI</h2>
         <ul>
-          <li data-lang-en="Left-click Tray icon: opens the Acrylic Quick Switcher flyout (virtualized MCP & Skills lists)." data-lang-vi="Nhấp trái icon Tray: mở khung Acrylic Quick Switcher (danh sách MCP & Skills ảo hóa).">Left-click Tray icon: opens the Acrylic Quick Switcher flyout (virtualized MCP &amp; Skills lists).</li>
-          <li data-lang-en="Right-click Tray icon (v1.0.2): opens the native Windows 11 context menu with icons for MCP Servers, Agent Skills, Rescan Configs, Settings, and Exit." data-lang-vi="Nhấp phải icon Tray (v1.0.2): mở menu Windows 11 gốc kèm biểu tượng cho MCP Servers, Agent Skills, Quét lại cấu hình, Cài đặt và Thoát.">Right-click Tray icon (v1.0.2): opens the native Windows 11 context menu with icons for MCP Servers, Agent Skills, Rescan Configs, Settings, and Exit.</li>
+          <li data-lang-en="Left-click Tray icon: opens the Acrylic Quick Switcher flyout (virtualized MCP &amp; Skills lists with brand-icon agent filters)." data-lang-vi="Nhấp trái icon Tray: mở khung Acrylic Quick Switcher (danh sách MCP &amp; Skills ảo hóa kèm bộ lọc agent có icon thương hiệu).">Left-click Tray icon: opens the Acrylic Quick Switcher flyout (virtualized MCP &amp; Skills lists with brand-icon agent filters).</li>
+          <li data-lang-en="Right-click Tray icon: opens the native Windows 11 context menu with icons for MCP Servers, Agent Skills, Rescan Configs, Settings, and Exit. Adaptive Dark/Light icons and seasonal charms sync live across TitleBar, Taskbar, Alt-Tab, and System Tray." data-lang-vi="Nhấp phải icon Tray: mở menu Windows 11 gốc kèm biểu tượng cho MCP Servers, Agent Skills, Quét lại cấu hình, Cài đặt và Thoát. Icon Dark/Light và charm lễ hội đồng bộ tức thì trên TitleBar, Taskbar, Alt-Tab và khay hệ thống.">Right-click Tray icon: opens the native Windows 11 context menu with icons for MCP Servers, Agent Skills, Rescan Configs, Settings, and Exit. Adaptive Dark/Light icons and seasonal charms sync live across TitleBar, Taskbar, Alt-Tab, and System Tray.</li>
           <li data-lang-en="Keyboard shortcuts: Ctrl+1 (MCP Servers), Ctrl+2 (Agent Skills), Ctrl+, (Settings), Ctrl+F (Search), F5 (Rescan)." data-lang-vi="Phím tắt: Ctrl+1 (MCP Servers), Ctrl+2 (Agent Skills), Ctrl+, (Cài đặt), Ctrl+F (Tìm kiếm), F5 (Quét lại).">Keyboard shortcuts: Ctrl+1 (MCP Servers), Ctrl+2 (Agent Skills), Ctrl+, (Settings), Ctrl+F (Search), F5 (Rescan).</li>
         </ul>
         <div class="cli-builder">
@@ -224,8 +232,8 @@ dotnet publish src\Aurequo.App\Aurequo.App.csproj -c Release -p:Platform=x64 -r 
       <section id="sec-6" class="docs-card" data-fluent-reveal data-reveal data-doc-section>
         <h2 data-lang-en="6. Architecture, Privacy & Microsoft Store" data-lang-vi="6. Kiến trúc, Quyền riêng tư & Microsoft Store">6. Architecture, Privacy &amp; Microsoft Store</h2>
         <ul>
-          <li data-lang-en="Tech stack: .NET 11, C#, WinUI 3, Windows App SDK 2.7.2, Microsoft.UI.Reactor 0.1.0-preview.18, Native AOT x64, zero WebView2, zero third-party Settings Toolkit." data-lang-vi="Công nghệ: .NET 11, C#, WinUI 3, Windows App SDK 2.7.2, Microsoft.UI.Reactor 0.1.0-preview.18, Native AOT x64, không WebView2, không dùng Settings Toolkit bên thứ ba.">Tech stack: .NET 11, C#, WinUI 3, Windows App SDK 2.7.2, Microsoft.UI.Reactor 0.1.0-preview.18, Native AOT x64, zero WebView2, zero third-party Settings Toolkit.</li>
-          <li data-lang-en="Test coverage: 348 automated tests (211 Core unit tests + 137 WinUI 3 UI tests)." data-lang-vi="Độ phủ kiểm thử: 348 bài kiểm thử tự động (211 Core unit tests + 137 WinUI 3 UI tests).">Test coverage: 348 automated tests (211 Core unit tests + 137 WinUI 3 UI tests).</li>
+          <li data-lang-en="Tech stack: .NET 11, C#, WinUI 3, Windows App SDK 2.7.2, Microsoft.UI.Reactor 0.1.0-preview.19, Native AOT x64, PowerToys-style unclipped smooth scrolling (0.77 ms mean frame time, 0 ETW hotspots > 16.67 ms), zero WebView2, zero third-party Settings Toolkit." data-lang-vi="Công nghệ: .NET 11, C#, WinUI 3, Windows App SDK 2.7.2, Microsoft.UI.Reactor 0.1.0-preview.19, Native AOT x64, cuộn mượt không mặt nạ kiểu PowerToys (0.77 ms/khung hình trung bình, 0 điểm nóng ETW > 16.67 ms), không WebView2, không dùng Settings Toolkit bên thứ ba.">Tech stack: .NET 11, C#, WinUI 3, Windows App SDK 2.7.2, Microsoft.UI.Reactor 0.1.0-preview.19, Native AOT x64, PowerToys-style unclipped smooth scrolling (0.77 ms mean frame time, 0 ETW hotspots &gt; 16.67 ms), zero WebView2, zero third-party Settings Toolkit.</li>
+          <li data-lang-en="Test coverage: 363 automated tests (219 Core unit tests + 142 Release WinUI 3 UI tests + 2 Debug UI tests)." data-lang-vi="Độ phủ kiểm thử: 363 bài kiểm thử tự động (219 Core unit tests + 142 Release WinUI 3 UI tests + 2 Debug UI tests).">Test coverage: 363 automated tests (219 Core unit tests + 142 Release WinUI 3 UI tests + 2 Debug UI tests).</li>
           <li data-lang-en="Privacy: Zero analytics or telemetry. Optional GitHub/GitLab tokens live exclusively in Windows Credential Manager. Microsoft Store builds rely on Store updates and do not poll GitHub for app releases." data-lang-vi="Quyền riêng tư: Không thu thập dữ liệu hay telemetry. Token GitHub/GitLab tùy chọn chỉ lưu trong Windows Credential Manager. Bản Microsoft Store dùng cơ chế cập nhật của Store và không kiểm tra release app từ GitHub.">Privacy: Zero analytics or telemetry. Optional GitHub/GitLab tokens live exclusively in Windows Credential Manager. Microsoft Store builds rely on Store updates and do not poll GitHub for app releases.</li>
         </ul>
         <div class="docs-callout" data-lang-en="Full Privacy Policy: github.com/tiendungdo12/Aurequo/blob/main/PRIVACY.md - License: MIT." data-lang-vi="Chính sách quyền riêng tư đầy đủ: github.com/tiendungdo12/Aurequo/blob/main/PRIVACY.md - Giấy phép: MIT.">
@@ -246,7 +254,7 @@ dotnet publish src\Aurequo.App\Aurequo.App.csproj -c Release -p:Platform=x64 -r 
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <div data-i18n="footer.note">Aurequo v1.0.2 - Built natively for Windows 11 with WinUI 3 &amp; Microsoft.UI.Reactor.</div>
+      <div data-i18n="footer.note">Aurequo v1.0.3 - Built natively for Windows 11 with WinUI 3 &amp; Microsoft.UI.Reactor.</div>
       <div class="footer-links">
         <a href="index.html" data-lang-en="Home" data-lang-vi="Trang chủ">Home</a>
         <a href="https://github.com/tiendungdo12/Aurequo/blob/main/CHANGELOG.md" target="_blank" rel="noopener" data-i18n="footer.changelog">Changelog</a>
