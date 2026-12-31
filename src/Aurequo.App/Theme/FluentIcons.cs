@@ -22,9 +22,11 @@ public static class FluentIcons
     public const string Terminal      = "\uE756"; // Terminal / CLI
     public const string Key           = "\uE8D7"; // Key
     public const string Copy          = "\uE8C8"; // Copy to clipboard
+    public const string SelectAll     = "\uE8B3"; // Select all text
     public const string Person        = "\uE77B"; // User account profile
     public const string Power         = "\uE7E8"; // Power / Exit
     public const string Sparkle       = "\uE735"; // Star / Sparkle
+    public const string Calendar      = "\uE787"; // Calendar / Holiday schedule
     public const string Lightning     = "\uEA69"; // Lightning bolt
     public const string Desktop       = "\uE7F4"; // Desktop display
     public const string Color         = "\uE790"; // Color / Palette
@@ -47,6 +49,8 @@ public static class FluentIcons
     public const string Document      = "\uE8A5"; // Document / Markdown file
     public const string Link          = "\uE71B"; // Link / External repository
     public const string Sync          = "\uE895"; // Sync across targets
+    public const string Info          = "\uE946"; // Info circle
+    public const string Close         = "\uE711"; // Close / Dismiss X
 
     // Scalable SVG Vector Path Geometries for Brand Badges
     /// <summary>

@@ -114,8 +114,13 @@ public static class Program
                             Backdrop = AurequoTokens.BackdropMicaLabel,
                             WidgetBackdrop = AurequoTokens.BackdropAcrylicBaseLabel,
                             UseSystemAccentColor = true,
-                            SeasonalTheme = args.Contains("--christmas") ? SeasonalThemeResolver.ChristmasMode : SeasonalThemeResolver.NoneMode,
-                            EnableSeasonalEffects = true
+                            SeasonalTheme = args.Contains("--tet")
+                                ? SeasonalThemeResolver.LunarNewYearMode
+                                : args.Contains("--newyear")
+                                    ? SeasonalThemeResolver.NewYearMode
+                                    : SeasonalThemeResolver.NoneMode,
+                            EnableSeasonalEffects = true,
+                            HasCompletedInitialSetup = true
                         });
                         SystemTheme.Refresh();
                         AccentColorService.Apply(store.GetSnapshot().Settings, previewTheme);

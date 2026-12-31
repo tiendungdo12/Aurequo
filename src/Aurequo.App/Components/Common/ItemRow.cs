@@ -82,8 +82,7 @@ public static class ItemRow
             selectionContent.Margin(10, 0, 0, 0).Grid(0, 0),
             props.IsSelected
                 ? Border(Empty())
-                    .Width(3)
-                    .Height(20)
+                    .Size(3, 20)
                     .CornerRadius(2)
                     .Background(Theme.Accent)
                     .HAlign(HorizontalAlignment.Left)

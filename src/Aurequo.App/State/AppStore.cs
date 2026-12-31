@@ -17,6 +17,26 @@ public enum AppRoute
     Settings
 }
 
+/// <summary>Visual tone for transient in-app stacked toasts.</summary>
+public enum AppToastTone
+{
+    Success,
+    Info,
+    Warning,
+    Error
+}
+
+/// <summary>Immutable transient toast entry rendered by the shell's bottom-right overlay.</summary>
+public sealed record AppToastItem(
+    string Id,
+    AppToastTone Tone,
+    Func<string, string> ResolveTitle,
+    Func<string, string>? ResolveMessage = null,
+    int DurationMs = 4000,
+    Func<string, string>? ResolveActionLabel = null,
+    Action? OnAction = null,
+    string? AutomationId = null);
+
 /// <summary>
 /// Immutable application-wide state snapshot consumed by UseExternalStore.
 /// </summary>
@@ -32,7 +52,10 @@ public sealed record AppState(
     IReadOnlySet<string>? ReadNotificationIds = null,
     IReadOnlySet<string>? DismissedNotificationIds = null,
     AppUpdateCheckResult? AppUpdateResult = null,
-    bool IsCheckingAppUpdate = false
+    bool IsCheckingAppUpdate = false,
+    IReadOnlyList<AppToastItem>? Toasts = null,
+    ScanProgress? McpScanProgress = null,
+    ScanProgress? SkillsScanProgress = null
 );
 
 /// <summary>
@@ -44,6 +67,7 @@ public partial class AppStore : IDisposable
     public static AppStore Current { get; internal set; } = null!;
 
     private readonly AppSettingsService _settingsService;
+    private readonly InventorySnapshotStore _snapshotStore;
     private readonly object _lock = new();
     private readonly List<Action> _listeners = [];
     private Dictionary<string, SkillItem> _missingSourceSkills = new(StringComparer.OrdinalIgnoreCase);
@@ -94,16 +118,123 @@ public partial class AppStore : IDisposable
     /// <summary>Raised when a quick widget item requests opening and selecting a specific Agent Skill.</summary>
     public event Action<string>? SkillOpenRequested;
 
+    /// <summary>Raised when Settings requests reopening the one-step Quick Setup Dialog.</summary>
+    public event Action? QuickSetupRequested;
+
+    /// <summary><see langword="true"/> when no settings file existed before this store initialized.</summary>
+    public bool IsFreshInstall => _settingsService.IsFreshInstall;
+
+    /// <summary>Requests opening the one-step Quick Setup Dialog hosted by the shell.</summary>
+    public void RequestOpenQuickSetup() => MarshalToUI(() => QuickSetupRequested?.Invoke());
+
+    private long _toastSequence;
+    private const int MaxVisibleToasts = 3;
+
+    /// <summary>Pushes a transient in-app toast (stacked up to 3, FIFO eviction).</summary>
+    public string ShowToast(
+        AppToastTone tone,
+        Func<string, string> resolveTitle,
+        Func<string, string>? resolveMessage = null,
+        int durationMs = 4000,
+        Func<string, string>? resolveActionLabel = null,
+        Action? onAction = null,
+        string? automationId = null)
+    {
+        ArgumentNullException.ThrowIfNull(resolveTitle);
+        string id = $"toast-{Interlocked.Increment(ref _toastSequence)}";
+        var item = new AppToastItem(id, tone, resolveTitle, resolveMessage, durationMs, resolveActionLabel, onAction, automationId);
+
+        lock (_lock)
+        {
+            if (_disposed) return id;
+            var next = new List<AppToastItem>(_state.Toasts ?? []);
+            if (!string.IsNullOrWhiteSpace(automationId))
+            {
+                // Replace any previous toast sharing the same semantic automation slot so rapid clicks stay tidy.
+                next.RemoveAll(t => string.Equals(t.AutomationId, automationId, StringComparison.OrdinalIgnoreCase));
+            }
+            next.Add(item);
+            while (next.Count > MaxVisibleToasts)
+            {
+                next.RemoveAt(0);
+            }
+            _state = _state with { Toasts = next.ToArray() };
+        }
+
+        NotifyListeners();
+        return id;
+    }
+
+    /// <summary>Pushes a transient in-app toast with pre-resolved text.</summary>
+    public string ShowToast(
+        AppToastTone tone,
+        string title,
+        string? message = null,
+        int durationMs = 4000,
+        string? automationId = null) =>
+        ShowToast(
+            tone,
+            _ => title,
+            string.IsNullOrWhiteSpace(message) ? null : _ => message,
+            durationMs,
+            automationId: automationId);
+
+    /// <summary>Dismisses a single transient toast by ID.</summary>
+    public void DismissToast(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return;
+        bool changed = false;
+        lock (_lock)
+        {
+            if (_disposed || _state.Toasts is not { Count: > 0 } current) return;
+            var remaining = current.Where(t => !string.Equals(t.Id, id, StringComparison.Ordinal)).ToArray();
+            if (remaining.Length != current.Count)
+            {
+                _state = _state with { Toasts = remaining };
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            NotifyListeners();
+        }
+    }
+
+    /// <summary>Clears all currently visible transient toasts.</summary>
+    public void ClearToasts()
+    {
+        bool changed = false;
+        lock (_lock)
+        {
+            if (_disposed || _state.Toasts is not { Count: > 0 }) return;
+            _state = _state with { Toasts = [] };
+            changed = true;
+        }
+
+        if (changed)
+        {
+            NotifyListeners();
+        }
+    }
+
     public AppStore(AppSettingsService settingsService, TimeProvider? clock = null)
     {
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
+        _snapshotStore = InventorySnapshotStore.ForSettingsPath(_settingsService.SettingsFilePath);
         _clock = clock ?? TimeProvider.System;
         Current = this;
 
+        AppSettings initialSettings = _settingsService.Current;
+        InventorySnapshotStore.SnapshotDocument? cached = _snapshotStore.TryLoad(initialSettings);
+
         _state = new AppState(
-            Settings: _settingsService.Current,
+            Settings: initialSettings,
             IsScanning: false,
-            SkillUpdatesAvailableCount: 0
+            SkillUpdatesAvailableCount: cached?.Skills?.UpdateAvailableCount ?? 0,
+            McpInventory: cached?.Mcp,
+            MissingSourceCount: cached?.Skills?.MissingSourceCount ?? 0,
+            SkillsInventory: cached?.Skills
         );
 
         AppUpdates = new(this);
@@ -390,11 +521,12 @@ public partial class AppStore : IDisposable
 
     /// <summary>
     /// Updates the latest scanned MCP server inventory shared across <see cref="Components.Pages.McpPage"/>
-    /// and the System Tray quick switcher.
+    /// and the System Tray quick switcher, and persists a cold-start disk snapshot.
     /// </summary>
-    public void SetMcpInventory(McpScanResult? inventory)
+    public void SetMcpInventory(McpScanResult? inventory, bool persistSnapshot = true)
     {
         bool changed;
+        AppSettings? settingsForSave = null;
         lock (_lock)
         {
             if (_disposed) return;
@@ -402,6 +534,70 @@ public partial class AppStore : IDisposable
             if (changed)
             {
                 _state = _state with { McpInventory = inventory };
+            }
+
+            if (persistSnapshot && inventory is not null)
+            {
+                settingsForSave = _state.Settings;
+            }
+        }
+
+        if (changed)
+        {
+            NotifyListeners();
+        }
+
+        if (settingsForSave is not null && inventory is not null)
+        {
+            _ = Task.Run(() => _snapshotStore.SaveMcp(settingsForSave, inventory));
+        }
+    }
+
+    /// <summary>
+    /// Updates the latest scanned Agent Skills inventory shared across <see cref="Components.Pages.SkillsPage"/>
+    /// and the System Tray quick switcher, and persists a cold-start disk snapshot.
+    /// </summary>
+    public void SetSkillsInventory(SkillsScanResult? inventory, bool persistSnapshot = true)
+    {
+        bool changed;
+        AppSettings? settingsForSave = null;
+        lock (_lock)
+        {
+            if (_disposed) return;
+            changed = !ReferenceEquals(_state.SkillsInventory, inventory) && !Equals(_state.SkillsInventory, inventory);
+            if (changed)
+            {
+                _state = _state with { SkillsInventory = inventory };
+            }
+
+            if (persistSnapshot && inventory is not null)
+            {
+                settingsForSave = _state.Settings;
+            }
+        }
+
+        if (changed)
+        {
+            NotifyListeners();
+        }
+
+        if (settingsForSave is not null && inventory is not null)
+        {
+            _ = Task.Run(() => _snapshotStore.SaveSkills(settingsForSave, inventory));
+        }
+    }
+
+    /// <summary>Updates the live MCP scan progress milestone (or <see langword="null"/> when idle).</summary>
+    public void SetMcpScanProgress(ScanProgress? progress)
+    {
+        bool changed;
+        lock (_lock)
+        {
+            if (_disposed) return;
+            changed = !Equals(_state.McpScanProgress, progress);
+            if (changed)
+            {
+                _state = _state with { McpScanProgress = progress };
             }
         }
 
@@ -411,20 +607,17 @@ public partial class AppStore : IDisposable
         }
     }
 
-    /// <summary>
-    /// Updates the latest scanned Agent Skills inventory shared across <see cref="Components.Pages.SkillsPage"/>
-    /// and the System Tray quick switcher.
-    /// </summary>
-    public void SetSkillsInventory(SkillsScanResult? inventory)
+    /// <summary>Updates the live Agent Skills scan progress milestone (or <see langword="null"/> when idle).</summary>
+    public void SetSkillsScanProgress(ScanProgress? progress)
     {
         bool changed;
         lock (_lock)
         {
             if (_disposed) return;
-            changed = !ReferenceEquals(_state.SkillsInventory, inventory) && !Equals(_state.SkillsInventory, inventory);
+            changed = !Equals(_state.SkillsScanProgress, progress);
             if (changed)
             {
-                _state = _state with { SkillsInventory = inventory };
+                _state = _state with { SkillsScanProgress = progress };
             }
         }
 

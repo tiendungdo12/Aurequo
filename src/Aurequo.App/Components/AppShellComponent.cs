@@ -1,6 +1,7 @@
 using Aurequo.App.Components.Common;
 using Aurequo.App.Components.Pages;
 using Aurequo.App.Localization;
+using Aurequo.App.Shell;
 using Aurequo.App.State;
 using Aurequo.App.Styling;
 using Aurequo.Core.Mcp;
@@ -128,6 +129,9 @@ public class AppShellComponent : AurequoThemedComponent
         bool showSidebar = UseExternalStore(
             WindowBreakpoints.GetSubscribe(window),
             () => WindowBreakpoints.Matches(window, 640));
+        bool tallWindow = UseExternalStore(
+            WindowBreakpoints.GetSubscribe(window),
+            () => WindowBreakpoints.MatchesHeight(window, 540));
         var (paneOpen, setPaneOpen) = UseState(WindowBreakpoints.Matches(window, 960));
         var state = UseExternalStore(_store.Subscribe, ReadShellSlice);
         string lang = state.Language;
@@ -135,6 +139,8 @@ public class AppShellComponent : AurequoThemedComponent
         var announce = UseAnnounce();
         var navViewRef = this.UseElementRef<Microsoft.UI.Xaml.Controls.NavigationView>();
         var (errorRetryNonce, setErrorRetryNonce) = UseState(0);
+        var (quickSetupOpen, setQuickSetupOpen) = UseState(false);
+        var quickSetupAutoCheckedRef = UseRef(false);
         var mountedRouteRef = UseRef<AppRoute?>(null);
         var prevScanningRef = UseRef(state.IsScanning);
 
@@ -177,6 +183,85 @@ public class AppShellComponent : AurequoThemedComponent
                     nav.Navigate(r);
                 }
             });
+        }, EmptyDeps);
+
+        // Open one-step Quick Setup Dialog on truly fresh installs and when requested from Settings.
+        UseEffect(() =>
+        {
+            void OnQuickSetupRequested() => setQuickSetupOpen(true);
+            _store.QuickSetupRequested += OnQuickSetupRequested;
+
+            if (!quickSetupAutoCheckedRef.Current)
+            {
+                quickSetupAutoCheckedRef.Current = true;
+                AppSettings currentSettings = _store.GetSnapshot().Settings;
+                if (_store.IsFreshInstall && !currentSettings.HasCompletedInitialSetup)
+                {
+                    setQuickSetupOpen(true);
+                }
+            }
+
+            return () => _store.QuickSetupRequested -= OnQuickSetupRequested;
+        }, EmptyDeps);
+
+        // Background pre-warm of Agent Skills on cold start when no disk snapshot exists yet,
+        // yielding 200ms first so MCP Servers gets full CPU priority on initial paint.
+        UseEffect(() =>
+        {
+            if (_renderSkillsPage is not null || _testRouteOverride is not null)
+            {
+                return static () => { };
+            }
+
+            if (_store.GetSnapshot().SkillsInventory is not null)
+            {
+                return static () => { };
+            }
+
+            var cts = new CancellationTokenSource();
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(200, cts.Token).ConfigureAwait(false);
+                    if (cts.Token.IsCancellationRequested || _store.GetSnapshot().SkillsInventory is not null)
+                    {
+                        return;
+                    }
+
+                    AppSettings currentSettings = _store.GetSnapshot().Settings;
+                    var scanner = new SkillsScannerService();
+                    SkillsScanResult result = await scanner.ScanAsync(
+                        currentSettings,
+                        forceRefresh: false,
+                        progress: null,
+                        onLocalReady: localPreview =>
+                        {
+                            if (!cts.Token.IsCancellationRequested && _store.GetSnapshot().SkillsInventory is null)
+                            {
+                                _store.SetSkillsInventory(localPreview, persistSnapshot: false);
+                            }
+                        },
+                        cancellationToken: cts.Token).ConfigureAwait(false);
+
+                    if (!cts.Token.IsCancellationRequested)
+                    {
+                        _store.SetSkillsInventory(result, persistSnapshot: true);
+                        _store.SetSkillUpdatesAvailableCount(result.UpdateAvailableCount);
+                        _store.SetMissingSourceSkills(result.Skills);
+                    }
+                }
+                catch
+                {
+                    // Best-effort cold-start pre-warm; SkillsPage will scan on demand if skipped.
+                }
+            }, cts.Token);
+
+            return () =>
+            {
+                cts.Cancel();
+                cts.Dispose();
+            };
         }, EmptyDeps);
 
         // Announce route transitions for screen readers
@@ -226,36 +311,58 @@ public class AppShellComponent : AurequoThemedComponent
             }
         }, resolvedTheme, window);
 
-        var rescanCommand = new Command
+        // Sync Taskbar and Alt-Tab window icon live with the active App Theme (Dark/Light) and Seasonal Theme.
+        UseEffect(() =>
+        {
+            if (window?.AppWindow is { } appWindow)
+            {
+                try
+                {
+                    string defaultIconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
+                    bool isDarkIcon = resolvedTheme == ElementTheme.Dark;
+                    string resolvedIconPath = IconGenerator.ResolveSeasonalIconPath(activeSeasonal, isDarkIcon, defaultIconPath);
+                    if (File.Exists(resolvedIconPath))
+                    {
+                        appWindow.SetIcon(resolvedIconPath);
+                    }
+                }
+                catch
+                {
+                    // Best-effort live Taskbar & Alt-Tab icon sync
+                }
+            }
+        }, activeSeasonal, resolvedTheme, window);
+
+        var rescanCommand = UseMemo(() => new Command
         {
             Label = AppStrings.Get(lang, "Shell.Command.Rescan"),
             Execute = () => _store.TriggerRescan(),
             CanExecute = !state.IsScanning,
             Accelerator = Accelerator(VirtualKey.R, VirtualKeyModifiers.Control)
-        };
+        }, lang, state.IsScanning);
 
-        var navMcpCommand = new Command
+        var navMcpCommand = UseMemo(() => new Command
         {
             Label = AppStrings.Get(lang, "Shell.Nav.Mcp"),
             Execute = () => nav.Navigate(AppRoute.Mcp),
             Accelerator = Accelerator(VirtualKey.Number1, VirtualKeyModifiers.Control)
-        };
+        }, lang);
 
-        var navSkillsCommand = new Command
+        var navSkillsCommand = UseMemo(() => new Command
         {
             Label = AppStrings.Get(lang, "Shell.Nav.Skills"),
             Execute = () => nav.Navigate(AppRoute.Skills),
             Accelerator = Accelerator(VirtualKey.Number2, VirtualKeyModifiers.Control)
-        };
+        }, lang);
 
-        var navSettingsCommand = new Command
+        var navSettingsCommand = UseMemo(() => new Command
         {
             Label = AppStrings.Get(lang, "Shell.Nav.Settings"),
             Execute = () => nav.Navigate(AppRoute.Settings),
             Accelerator = Accelerator((VirtualKey)188, VirtualKeyModifiers.Control)
-        };
+        }, lang);
 
-        var searchCommand = new Command
+        var searchCommand = UseMemo(() => new Command
         {
             Label = AppStrings.Get(lang, "Shell.Command.Search"),
             Execute = () =>
@@ -267,7 +374,7 @@ public class AppShellComponent : AurequoThemedComponent
                 _store.RequestFocusSearch();
             },
             Accelerator = Accelerator(VirtualKey.F, VirtualKeyModifiers.Control)
-        };
+        }, lang);
 
         Element scanStatusBadge = wideHeader && state.IsScanning
             ? AurequoTokens.FluentBadge(AppStrings.Get(lang, "Shell.Scanning"), isCaution: true)
@@ -275,7 +382,7 @@ public class AppShellComponent : AurequoThemedComponent
             : Empty();
 
         Element seasonalBadge = wideHeader && activeSeasonal != SeasonalThemeKind.None
-            ? BuildSeasonalTitleBarBadge(lang, activeSeasonal, () => nav.Navigate(AppRoute.Settings))
+            ? BuildSeasonalTitleBarBadge(lang, activeSeasonal, resolvedTheme == ElementTheme.Dark, () => nav.Navigate(AppRoute.Settings))
             : Empty();
 
         Element notificationsBell = Component<NotificationsBell, NotificationsBellProps>(
@@ -318,13 +425,6 @@ public class AppShellComponent : AurequoThemedComponent
 
         bool animationsEnabled = AreAnimationsEnabled();
 
-        Element seasonalBackgroundOverlay = SeasonalAmbientOverlay.RenderBackgroundOverlay(
-            activeSeasonal,
-            resolvedTheme,
-            state.EnableSeasonalEffects,
-            highContrast,
-            animationsEnabled);
-
         Element shellMain = FlexColumn(
             // 1. Seamless Windows 11 DWM TitleBar directly over Window.SystemBackdrop
             TitleBar("Aurequo")
@@ -333,7 +433,7 @@ public class AppShellComponent : AurequoThemedComponent
                 .NoIcon()
                 .LeftHeader(
                     HStack(8,
-                        AgentBrandIcon.RenderAppLogo(18)
+                        AgentBrandIcon.RenderAppLogoWithSeasonalCharm(20, activeSeasonal, resolvedTheme == ElementTheme.Dark)
                             .VAlign(VerticalAlignment.Center)
                     )
                     .VAlign(VerticalAlignment.Center)
@@ -373,9 +473,6 @@ public class AppShellComponent : AurequoThemedComponent
                         seasonalBadge,
                         notificationsBell,
                         scanStatusBadge
-#if DEBUG
-                        , DevtoolsMenu(automationId: "Shell_DevtoolsMenu")
-#endif
                     )
                     .VAlign(VerticalAlignment.Center)
                     .Margin(0, 0, 12, 0)
@@ -390,21 +487,25 @@ public class AppShellComponent : AurequoThemedComponent
                     NavItem(AppStrings.Get(lang, "Shell.Nav.Mcp"), tag: "mcp"),
                     NavItem(AppStrings.Get(lang, "Shell.Nav.Skills"), icon: FluentIcons.Tool, tag: "skills")
                 ],
-                Border(
-                    Grid([GridSize.Star()], [GridSize.Star()],
-                        seasonalBackgroundOverlay.Grid(0, 0),
-                        routeContent.Grid(0, 0)))
+                Grid([GridSize.Star()], [GridSize.Star()],
+                    // Visual rounded surface & stroke sit as a sibling BEHIND routeContent so WinUI/DComp
+                    // never attaches a full-viewport CompositionGeometricClip over ScrollViewer (PowerToys pattern).
+                    Border(Empty())
+                        .Background(contentSurface)
+                        .CornerRadius(8, 0, 0, 0)
+                        .BorderBrush(Theme.CardStroke)
+                        .BorderThickness(1, 1, 0, 0)
+                        .IsHitTestVisible(false)
+                        .AccessibilityHidden()
+                        .OnMount(static el => el.UseLayoutRounding = true)
+                        .AutomationId("Shell_ContentSurface")
+                        .Grid(0, 0),
+                    routeContent
+                        .Margin(1, 1, 0, 0)
+                        .Grid(0, 0))
                     .Margin(0, showSidebar ? 6 : 0, 0, 0)
-                    .Background(contentSurface)
-                    .CornerRadius(8, 0, 0, 0)
-                    .BorderBrush(Theme.CardStroke)
-                    .BorderThickness(1, 1, 0, 0)
-                    .OnMount(static el =>
-                    {
-                        el.UseLayoutRounding = true;
-                    })
                     .Landmark(Microsoft.UI.Xaml.Automation.Peers.AutomationLandmarkType.Main)
-                    .AutomationId("Shell_ContentSurface")
+                    .AutomationId("Shell_ContentHost")
             )
             .Ref(navViewRef)
             .PaneDisplayMode(NavigationViewPaneDisplayMode.Auto)
@@ -486,33 +587,61 @@ public class AppShellComponent : AurequoThemedComponent
 
             // Screen-reader live announcement region (must remain mounted in visual tree)
             announce.Region
-        )
-        .Background(rootBackground);
+        );
 
         Element backdropVeil = RenderBackdropVeil(backdropState, "Shell_BackdropTransitionVeil");
 
-        Element seasonalSidebarOverlay = SeasonalAmbientOverlay.RenderSidebarOverlay(
-            activeSeasonal,
-            resolvedTheme,
-            state.EnableSeasonalEffects,
-            highContrast,
-            animationsEnabled,
-            paneOpen);
-
-        Element seasonalOverlay = SeasonalAmbientOverlay.Render(
+        Element seasonalAurora = SeasonalAmbientOverlay.RenderFullWindowAurora(
             activeSeasonal,
             resolvedTheme,
             state.EnableSeasonalEffects,
             highContrast,
             animationsEnabled);
 
+        Element seasonalSidebarFiligree = SeasonalAmbientOverlay.RenderSidebarFiligree(
+            activeSeasonal,
+            resolvedTheme,
+            state.EnableSeasonalEffects,
+            highContrast,
+            animationsEnabled,
+            paneOpen,
+            tallWindow);
+
+        Element seasonalTopScene = SeasonalAmbientOverlay.RenderTopEditorialScene(
+            activeSeasonal,
+            resolvedTheme,
+            state.EnableSeasonalEffects,
+            highContrast,
+            animationsEnabled,
+            wideHeader);
+
+        Element seasonalBokehVeil = SeasonalAmbientOverlay.RenderFullWindowBokehVeil(
+            activeSeasonal,
+            resolvedTheme,
+            state.EnableSeasonalEffects,
+            highContrast,
+            animationsEnabled);
+
+        Element toastOverlay = Component<ToastOverlayHost, ToastOverlayHostProps>(
+            new ToastOverlayHostProps(_store));
+
+        Element? quickSetupOverlay = quickSetupOpen
+            ? Component<QuickSetupDialog, QuickSetupDialogProps>(
+                new QuickSetupDialogProps(_store, () => setQuickSetupOpen(false)))
+            : null;
+
         return CommandHost(
             [rescanCommand, navMcpCommand, navSkillsCommand, navSettingsCommand, searchCommand],
             Grid([GridSize.Star()], [GridSize.Star()],
                 backdropVeil.Grid(0, 0),
+                seasonalAurora.Grid(0, 0),
                 shellMain.Grid(0, 0),
-                seasonalSidebarOverlay.Grid(0, 0),
-                seasonalOverlay.Grid(0, 0))
+                seasonalSidebarFiligree.Grid(0, 0),
+                seasonalTopScene.Grid(0, 0),
+                seasonalBokehVeil.Grid(0, 0),
+                toastOverlay.Grid(0, 0),
+                quickSetupOverlay?.Grid(0, 0))
+            .Background(rootBackground)
             .Set(static g => g.UseLayoutRounding = true))
         .RequestedTheme(resolvedTheme)
         .Backdrop(backdropState.BackdropFactory);
@@ -874,8 +1003,7 @@ public class AppShellComponent : AurequoThemedComponent
                     OnOpen: () => onOpenMcp(res.CanonicalId)));
             }
 
-            foreach (McpUpdateCheckResult res in mcpResults.Values.Where(u =>
-                u.Status is McpUpdateStatus.RemoteUnreachable or McpUpdateStatus.LocalMissing or McpUpdateStatus.Error))
+            foreach (McpUpdateCheckResult res in mcpResults.Values.Where(u => u.Status == McpUpdateStatus.Error))
             {
                 string displayName = mcpById.TryGetValue(res.CanonicalId, out McpInventoryItem? item)
                     ? item.DisplayName
@@ -1152,19 +1280,17 @@ public class AppShellComponent : AurequoThemedComponent
             });
     }
 
-    private static Element BuildSeasonalTitleBarBadge(string lang, SeasonalThemeKind kind, Action onOpenSettings)
+    private static Element BuildSeasonalTitleBarBadge(string lang, SeasonalThemeKind kind, bool isDark, Action onOpenSettings)
     {
         SeasonalHolidaySchedule schedule = SeasonalThemeResolver.GetSchedule(SeasonalThemeResolver.AutoMode);
         string label = kind switch
         {
-            SeasonalThemeKind.Christmas => AppStrings.Get(lang, "Seasonal.Badge.Christmas"),
             SeasonalThemeKind.NewYear => AppStrings.Format(lang, "Seasonal.Badge.NewYear", schedule.NewYearDate.Year),
             SeasonalThemeKind.LunarNewYear => AppStrings.Format(lang, "Seasonal.Badge.LunarNewYear", schedule.LunarCanChiYear),
             _ => string.Empty
         };
         string greeting = kind switch
         {
-            SeasonalThemeKind.Christmas => AppStrings.Get(lang, "Seasonal.Greeting.Christmas"),
             SeasonalThemeKind.NewYear => AppStrings.Format(lang, "Seasonal.Greeting.NewYear", schedule.NewYearDate.Year),
             SeasonalThemeKind.LunarNewYear => AppStrings.Format(lang, "Seasonal.Greeting.LunarNewYear", schedule.LunarCanChiYear),
             _ => string.Empty
@@ -1172,7 +1298,7 @@ public class AppShellComponent : AurequoThemedComponent
 
         return Button(
                 HStack(6,
-                    FluentGlyph(FluentIcons.Sparkle, 12, Theme.Accent).VAlign(VerticalAlignment.Center),
+                    SeasonalAmbientOverlay.RenderBadgeIcon(kind, isDark),
                     Caption(label).SemiBold().Foreground(Theme.AccentText).VAlign(VerticalAlignment.Center)),
                 onOpenSettings)
             .Padding(10, 4)

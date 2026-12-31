@@ -17,67 +17,119 @@ using XamlCanvas = Microsoft.UI.Xaml.Controls.Canvas;
 namespace Aurequo.App.Components.Common;
 
 /// <summary>
-/// Renders rich, non-interactive festive vector illustrations and GPU-composited animations
-/// for Christmas (snowfall, Santa sleigh + reindeer, decorated pine tree), New Year 1/1
-/// (multi-color animated fireworks &amp; confetti), and Lunar New Year (Bánh Chưng &amp; Bánh Tẻ,
-/// Hoa Mai &amp; Hoa Đào blossoms, and lucky Lì Xì envelopes) across the main shell AND Tray widget.
+/// Renders Osaurus-inspired, full-window atmospheric seasonal lighting and 3-depth camera bokeh
+/// (100% pure WinUI vectors + GPU Composition, zero flat clip-art, zero hit-testing interference):
+/// 1) <see cref="RenderFullWindowAurora"/>: seamless multi-cloud atmospheric glow across the entire window.
+/// 2) <see cref="RenderTopEditorialScene"/>: wide-window TitleBar sky art (silk Mai/Đào branch or soft-exposure fireworks + shooting star).
+/// 3) <see cref="RenderSidebarFiligree"/>: safe-zone lower Sidebar filigree (hairline rotating Đông Sơn bronze drum or soft firework bloom).
+/// 4) <see cref="RenderFullWindowBokehVeil"/>: full-window 3-depth soft radial bokeh orbs &amp; organic teardrop petals/stardust.
 /// </summary>
 public static class SeasonalAmbientOverlay
 {
-    private const double TopOverlayHeight = 54;
-    private const int TopParticleCount = 14;
-    private const int SidebarParticleCount = 9;
-    private const int BackgroundParticleCount = 16;
+    private const double TopOverlayHeight = 56;
+    private const int FullWindowParticleCount = 22;
     private const int WidgetParticleCount = 10;
 
     /// <summary>
-    /// Renders the top-edge ribbon, festive banner accent (gliding Santa sleigh, fireworks, or blossoms),
-    /// and ambient particles across the TitleBar region.
+    /// Renders a crisp holiday-specific micro-icon for the frosted TitleBar seasonal pill badge.
     /// </summary>
-    public static Element Render(
+    public static Element RenderBadgeIcon(SeasonalThemeKind kind, bool isDark) =>
+        Border(Empty())
+            .Size(12, 12)
+            .VAlign(VerticalAlignment.Center)
+            .IsHitTestVisible(false)
+            .WithKey($"seasonal-badge-icon:{kind}:{isDark}")
+            .OnMount(el =>
+            {
+                var host = (Border)el;
+                host.Child = kind == SeasonalThemeKind.LunarNewYear
+                    ? BuildSilkBlossom(12, isMai: isDark, isDark, withHalo: false)
+                    : BuildMiniStarburstIcon(12, isDark);
+            });
+
+    /// <summary>
+    /// Layer 1 (behind shellMain): Full-window multi-cloud atmospheric aurora wash
+    /// cascading smoothly across TitleBar, Sidebar, and translucent ContentSurface.
+    /// </summary>
+    public static Element RenderFullWindowAurora(
         SeasonalThemeKind kind,
         ElementTheme resolvedTheme,
         bool enableEffects,
         bool highContrast,
         bool animationsEnabled)
     {
-        if (!TryResolveActiveSpec(kind, highContrast, out SeasonalVisualSpec? spec))
+        if (!enableEffects || !TryResolveActiveSpec(kind, highContrast, out SeasonalVisualSpec? spec))
         {
             return Empty();
         }
 
         bool isDark = resolvedTheme == ElementTheme.Dark;
-        bool runAnimations = enableEffects && animationsEnabled;
+        _ = animationsEnabled;
 
-        return Border(
-                Grid([GridSize.Star()], [GridSize.Px(TopOverlayHeight)],
-                    Border(Empty())
-                        .Height(2.5)
-                        .VAlign(VerticalAlignment.Top)
-                        .HAlign(HorizontalAlignment.Stretch)
-                        .OnMount(el => ApplyLinearBrush((Border)el, spec!.RibbonColors, horizontal: true))
-                        .Grid(0, 0),
-                    Border(Empty())
-                        .Height(TopOverlayHeight)
-                        .VAlign(VerticalAlignment.Top)
-                        .HAlign(HorizontalAlignment.Stretch)
-                        .OnMount(el => ApplyTopGlowBrush((Border)el, spec!, isDark))
-                        .Grid(0, 0),
-                    Border(Empty())
-                        .Height(TopOverlayHeight)
-                        .VAlign(VerticalAlignment.Top)
-                        .HAlign(HorizontalAlignment.Stretch)
-                        .OnMount(el =>
-                        {
-                            var host = (Border)el;
-                            host.Child = enableEffects
-                                ? BuildAnimatedSurface(spec!, isDark, TopParticleCount, TopOverlayHeight, verticalFlow: false, animate: runAnimations)
-                                : null;
-                        })
-                        .Grid(0, 0),
-                    BuildTopHeaderScene(spec!, isDark, runAnimations)
-                        .Grid(0, 0)))
-            .WithKey($"seasonal-overlay:{kind}:{isDark}:{runAnimations}")
+        // Keep full-window aurora clouds as static GPU radial washes (no per-frame full-viewport opacity animation)
+        // so DWM avoids unnecessary full-window dirty-rect recomposition while scrolling.
+        return Grid([GridSize.Star()], [GridSize.Star()],
+                Border(Empty())
+                    .HAlign(HorizontalAlignment.Stretch)
+                    .VAlign(VerticalAlignment.Stretch)
+                    .OnMount(el => ApplyAuroraCloud((Border)el, spec!, isDark, cloudIndex: 0))
+                    .Grid(0, 0),
+                Border(Empty())
+                    .HAlign(HorizontalAlignment.Stretch)
+                    .VAlign(VerticalAlignment.Stretch)
+                    .OnMount(el => ApplyAuroraCloud((Border)el, spec!, isDark, cloudIndex: 1))
+                    .Grid(0, 0),
+                Border(Empty())
+                    .HAlign(HorizontalAlignment.Stretch)
+                    .VAlign(VerticalAlignment.Stretch)
+                    .OnMount(el => ApplyAuroraCloud((Border)el, spec!, isDark, cloudIndex: 2))
+                    .Grid(0, 0),
+                Border(Empty())
+                    .HAlign(HorizontalAlignment.Stretch)
+                    .VAlign(VerticalAlignment.Stretch)
+                    .OnMount(el => ApplyAuroraCloud((Border)el, spec!, isDark, cloudIndex: 3))
+                    .Grid(0, 0))
+            .WithKey($"seasonal-aurora:{kind}:{isDark}")
+            .HAlign(HorizontalAlignment.Stretch)
+            .VAlign(VerticalAlignment.Stretch)
+            .OnMount(static el =>
+            {
+                try
+                {
+                    var v = ElementCompositionPreview.GetElementVisual(el);
+                    v.Clip = v.Compositor.CreateInsetClip();
+                }
+                catch
+                {
+                }
+            })
+            .IsHitTestVisible(false)
+            .AccessibilityHidden()
+            .AutomationId("Shell_SeasonalAurora");
+    }
+
+    /// <summary>
+    /// Layer 4 (TitleBar sky zone): Subtle editorial artwork visible only when the window is wide enough
+    /// (<paramref name="showEditorialArt"/> = width &gt;= 900) so compact windows stay completely uncluttered.
+    /// </summary>
+    public static Element RenderTopEditorialScene(
+        SeasonalThemeKind kind,
+        ElementTheme resolvedTheme,
+        bool enableEffects,
+        bool highContrast,
+        bool animationsEnabled,
+        bool showEditorialArt)
+    {
+        if (!enableEffects || !TryResolveActiveSpec(kind, highContrast, out SeasonalVisualSpec? spec))
+        {
+            return Empty();
+        }
+
+        bool isDark = resolvedTheme == ElementTheme.Dark;
+        bool runAnimations = animationsEnabled;
+
+        return Border(showEditorialArt ? BuildTopSkyArtwork(spec!, isDark, runAnimations) : Empty())
+            .WithKey($"seasonal-top:{kind}:{isDark}:{runAnimations}:{showEditorialArt}")
             .Height(TopOverlayHeight)
             .VAlign(VerticalAlignment.Top)
             .HAlign(HorizontalAlignment.Stretch)
@@ -87,125 +139,85 @@ public static class SeasonalAmbientOverlay
     }
 
     /// <summary>
-    /// Renders festive accent edge, sidebar glow, seasonal vignette at bottom of pane, and drifting particles.
+    /// Layer 3 (lower Sidebar safe zone): Renders hairline rotating Đông Sơn gold filigree (Tết)
+    /// or soft-exposure firework bloom (New Year) strictly in the unobstructed space above Settings
+    /// when the sidebar is expanded and window height &gt;= 540.
     /// </summary>
-    public static Element RenderSidebarOverlay(
+    public static Element RenderSidebarFiligree(
         SeasonalThemeKind kind,
         ElementTheme resolvedTheme,
         bool enableEffects,
         bool highContrast,
         bool animationsEnabled,
-        bool isPaneOpen)
+        bool isPaneOpen,
+        bool isTallWindow)
     {
-        if (!TryResolveActiveSpec(kind, highContrast, out SeasonalVisualSpec? spec))
+        if (!enableEffects || !TryResolveActiveSpec(kind, highContrast, out SeasonalVisualSpec? spec))
         {
             return Empty();
         }
 
         bool isDark = resolvedTheme == ElementTheme.Dark;
-        bool runAnimations = enableEffects && animationsEnabled;
+        bool runAnimations = animationsEnabled;
+        bool showFiligree = isPaneOpen && isTallWindow;
         double paneWidth = isPaneOpen ? 220 : 48;
 
         return Border(
-                Grid([GridSize.Star()], [GridSize.Star()],
-                    isPaneOpen
-                        ? Border(Empty())
-                            .Size(124, 108)
-                            .Margin(0, 0, 10, 52)
-                            .HAlign(HorizontalAlignment.Right)
-                            .VAlign(VerticalAlignment.Bottom)
-                            .OnMount(el => ((Border)el).Child = BuildCornerFestiveScene(
-                                spec!, isDark, width: 124, height: 108, opacity: isDark ? 0.56 : 0.48, animate: runAnimations, tagIds: false))
-                            .Grid(0, 0)
-                        : null,
-                    Border(Empty())
-                        .HAlign(HorizontalAlignment.Stretch)
-                        .VAlign(VerticalAlignment.Stretch)
-                        .OnMount(el =>
-                        {
-                            var host = (Border)el;
-                            host.Child = enableEffects
-                                ? BuildAnimatedSurface(spec!, isDark, SidebarParticleCount, 420, verticalFlow: true, animate: runAnimations, initialWidthHint: paneWidth)
-                                : null;
-                        })
-                        .Grid(0, 0)))
-            .WithKey($"seasonal-sidebar:{kind}:{isDark}:{runAnimations}:{isPaneOpen}")
+                showFiligree
+                    ? Border(Empty())
+                        .Size(172, 172)
+                        .Margin(6, 0, 0, 48)
+                        .HAlign(HorizontalAlignment.Left)
+                        .VAlign(VerticalAlignment.Bottom)
+                        .OnMount(el => ((Border)el).Child = BuildSidebarFiligreeCanvas(spec!, isDark, runAnimations))
+                    : Empty())
+            .WithKey($"seasonal-sidebar:{kind}:{isDark}:{runAnimations}:{isPaneOpen}:{isTallWindow}")
             .Width(paneWidth)
             .Margin(0, 48, 0, 0)
-            .CornerRadius(0, 0, 0, 8)
             .HAlign(HorizontalAlignment.Left)
             .VAlign(VerticalAlignment.Stretch)
-            .OnMount(el => ApplySidebarWashBrush((Border)el, spec!, isDark))
+            .OnMount(el => ApplySidebarSoftWash((Border)el, spec!, isDark))
             .IsHitTestVisible(false)
             .AccessibilityHidden()
             .AutomationId("Shell_SeasonalSidebarOverlay");
     }
 
     /// <summary>
-    /// Renders ambient diagonal glows, detailed corner festive illustration (Christmas tree, fireworks,
-    /// or Bánh Chưng + Bánh Tẻ + Hoa Mai/Đào + Lì Xì), and drifting particles behind main page content.
+    /// Layer 5 (full-window foreground veil): 3-depth camera out-of-focus bokeh orbs, organic soft teardrop petals (Tết),
+    /// and rising champagne stardust (New Year) floating seamlessly across the entire window at any size.
+    /// Click-through 100% via <c>IsHitTestVisible(false)</c>.
     /// </summary>
-    public static Element RenderBackgroundOverlay(
+    public static Element RenderFullWindowBokehVeil(
         SeasonalThemeKind kind,
         ElementTheme resolvedTheme,
         bool enableEffects,
         bool highContrast,
         bool animationsEnabled)
     {
-        if (!TryResolveActiveSpec(kind, highContrast, out SeasonalVisualSpec? spec))
+        if (!TryResolveActiveSpec(kind, highContrast, out SeasonalVisualSpec? spec) || !enableEffects)
         {
             return Empty();
         }
 
         bool isDark = resolvedTheme == ElementTheme.Dark;
-        bool runAnimations = enableEffects && animationsEnabled;
+        bool runAnimations = animationsEnabled;
 
-        return Border(
-                Grid([GridSize.Star()], [GridSize.Star()],
-                    Border(Empty())
-                        .HAlign(HorizontalAlignment.Stretch)
-                        .VAlign(VerticalAlignment.Stretch)
-                        .OnMount(el => ApplyBackgroundDiagonalGlow((Border)el, spec!, isDark, secondary: false))
-                        .Grid(0, 0),
-                    Border(Empty())
-                        .HAlign(HorizontalAlignment.Stretch)
-                        .VAlign(VerticalAlignment.Stretch)
-                        .OnMount(el => ApplyBackgroundDiagonalGlow((Border)el, spec!, isDark, secondary: true))
-                        .Grid(0, 0),
-                    Border(Empty())
-                        .Size(210, 170)
-                        .Margin(0, 0, 24, 18)
-                        .HAlign(HorizontalAlignment.Right)
-                        .VAlign(VerticalAlignment.Bottom)
-                        .OnMount(el => ((Border)el).Child = BuildCornerFestiveScene(
-                            spec!, isDark, width: 210, height: 170, opacity: isDark ? 0.52 : 0.44, animate: runAnimations, tagIds: true))
-                        .Grid(0, 0),
-                    Border(Empty())
-                        .HAlign(HorizontalAlignment.Stretch)
-                        .VAlign(VerticalAlignment.Stretch)
-                        .OnMount(el =>
-                        {
-                            var host = (Border)el;
-                            host.Child = enableEffects
-                                ? BuildAnimatedSurface(spec!, isDark, BackgroundParticleCount, 540, verticalFlow: true, animate: runAnimations, initialWidthHint: 960)
-                                : null;
-                        })
-                        .Grid(0, 0)))
-            .WithKey($"seasonal-bg:{kind}:{isDark}:{runAnimations}")
+        return Border(Empty())
+            .WithKey($"seasonal-bokeh-veil:{kind}:{isDark}:{runAnimations}")
             .HAlign(HorizontalAlignment.Stretch)
             .VAlign(VerticalAlignment.Stretch)
-            .OnMount(static el =>
+            .OnMount(el =>
             {
-                var v = ElementCompositionPreview.GetElementVisual(el);
-                v.Clip = v.Compositor.CreateInsetClip();
+                var host = (Border)el;
+                host.Child = BuildBokehSurface(spec!, isDark, FullWindowParticleCount, animate: runAnimations, initialWidthHint: 1120, initialHeightHint: 760);
             })
             .IsHitTestVisible(false)
             .AccessibilityHidden()
-            .AutomationId("Shell_SeasonalBackgroundOverlay");
+            .AutomationId("Shell_SeasonalBokehVeil");
     }
 
     /// <summary>
-    /// Renders the full seasonal background glow, corner festive illustration, and animated particles inside the Tray quick widget.
+    /// Renders matching atmospheric aurora + soft bokeh inside the System Tray Quick Switcher widget.
     /// </summary>
     public static Element RenderWidgetBackground(
         SeasonalThemeKind kind,
@@ -214,33 +226,25 @@ public static class SeasonalAmbientOverlay
         bool highContrast,
         bool animationsEnabled)
     {
-        if (!TryResolveActiveSpec(kind, highContrast, out SeasonalVisualSpec? spec))
+        if (!enableEffects || !TryResolveActiveSpec(kind, highContrast, out SeasonalVisualSpec? spec))
         {
             return Empty();
         }
 
         bool isDark = resolvedTheme == ElementTheme.Dark;
-        bool runAnimations = enableEffects && animationsEnabled;
+        bool runAnimations = animationsEnabled;
 
         return Border(
                 Grid([GridSize.Star()], [GridSize.Star()],
                     Border(Empty())
                         .HAlign(HorizontalAlignment.Stretch)
                         .VAlign(VerticalAlignment.Stretch)
-                        .OnMount(el => ApplyBackgroundDiagonalGlow((Border)el, spec!, isDark, secondary: false))
+                        .OnMount(el => ApplyAuroraCloud((Border)el, spec!, isDark, cloudIndex: 0))
                         .Grid(0, 0),
                     Border(Empty())
                         .HAlign(HorizontalAlignment.Stretch)
                         .VAlign(VerticalAlignment.Stretch)
-                        .OnMount(el => ApplyBackgroundDiagonalGlow((Border)el, spec!, isDark, secondary: true))
-                        .Grid(0, 0),
-                    Border(Empty())
-                        .Size(148, 120)
-                        .Margin(0, 0, 12, 54)
-                        .HAlign(HorizontalAlignment.Right)
-                        .VAlign(VerticalAlignment.Bottom)
-                        .OnMount(el => ((Border)el).Child = BuildCornerFestiveScene(
-                            spec!, isDark, width: 148, height: 120, opacity: isDark ? 0.50 : 0.42, animate: runAnimations, tagIds: false))
+                        .OnMount(el => ApplyAuroraCloud((Border)el, spec!, isDark, cloudIndex: 1))
                         .Grid(0, 0),
                     Border(Empty())
                         .HAlign(HorizontalAlignment.Stretch)
@@ -249,7 +253,7 @@ public static class SeasonalAmbientOverlay
                         {
                             var host = (Border)el;
                             host.Child = enableEffects
-                                ? BuildAnimatedSurface(spec!, isDark, WidgetParticleCount, 460, verticalFlow: true, animate: runAnimations, initialWidthHint: 400)
+                                ? BuildBokehSurface(spec!, isDark, WidgetParticleCount, animate: runAnimations, initialWidthHint: 400, initialHeightHint: 520)
                                 : null;
                         })
                         .Grid(0, 0)))
@@ -262,7 +266,36 @@ public static class SeasonalAmbientOverlay
             .AutomationId("Tray_SeasonalBackgroundOverlay");
     }
 
-    private static Element BuildTopHeaderScene(SeasonalVisualSpec spec, bool isDark, bool animate) =>
+    /// <summary>
+    /// Creates a crisp micro-charm canvas overlaid at the top-right corner of the main Aurequo logo
+    /// (golden 5-petal Hoa Mai for Tết; 4-point champagne sparkle star for New Year 2027).
+    /// </summary>
+    public static XamlCanvas BuildMainLogoCharmCanvas(SeasonalThemeKind kind, bool isDark, double charmSize)
+    {
+        var canvas = new XamlCanvas { Width = charmSize, Height = charmSize, IsHitTestVisible = false };
+        if (kind == SeasonalThemeKind.LunarNewYear)
+        {
+            XamlCanvas mai = BuildSilkBlossom(charmSize, isMai: true, isDark, withHalo: true);
+            canvas.Children.Add(mai);
+        }
+        else if (kind == SeasonalThemeKind.NewYear)
+        {
+            var halo = new Ellipse
+            {
+                Width = charmSize * 1.35,
+                Height = charmSize * 1.35,
+                Fill = CreateSoftRadialBrush(Color.FromArgb(isDark ? (byte)0x88 : (byte)0x55, 0xFB, 0xBF, 0x24))
+            };
+            XamlCanvas.SetLeft(halo, -charmSize * 0.175);
+            XamlCanvas.SetTop(halo, -charmSize * 0.175);
+            canvas.Children.Add(halo);
+            canvas.Children.Add(BuildMiniStarburstIcon(charmSize, isDark));
+        }
+
+        return canvas;
+    }
+
+    private static Element BuildTopSkyArtwork(SeasonalVisualSpec spec, bool isDark, bool animate) =>
         Border(Empty())
             .Height(TopOverlayHeight)
             .VAlign(VerticalAlignment.Top)
@@ -278,541 +311,188 @@ public static class SeasonalAmbientOverlay
                 };
                 try
                 {
-                    var compositor = ElementCompositionPreview.GetElementVisual(canvas).Compositor;
-                    ElementCompositionPreview.GetElementVisual(canvas).Clip = compositor.CreateInsetClip();
+                    var v = ElementCompositionPreview.GetElementVisual(canvas);
+                    v.Clip = v.Compositor.CreateInsetClip();
                 }
                 catch
                 {
                 }
 
-                if (spec.Kind == SeasonalThemeKind.Christmas)
+                if (spec.Kind == SeasonalThemeKind.NewYear)
                 {
-                    XamlCanvas sleigh = BuildSantaSleighScene(isDark, scale: 0.72);
-                    AutomationProperties.SetAutomationId(sleigh, "Seasonal_Christmas_SantaSleigh");
-                    XamlCanvas.SetLeft(sleigh, 180);
-                    XamlCanvas.SetTop(sleigh, 4);
-                    canvas.Children.Add(sleigh);
+                    // Luminous gliding shooting star + 2 photographic soft-exposure firework blooms in TitleBar sky
+                    XamlCanvas star = BuildLuminousShootingStar(isDark, scale: 0.90);
+                    AutomationProperties.SetAutomationId(star, "Seasonal_NewYear_ShootingStar");
+                    XamlCanvas.SetLeft(star, 200);
+                    XamlCanvas.SetTop(star, 13);
+                    canvas.Children.Add(star);
 
-                    canvas.SizeChanged += (_, args) =>
-                    {
-                        if (args.NewSize.Width > 1)
-                        {
-                            XamlCanvas.SetLeft(sleigh, Math.Clamp(args.NewSize.Width * 0.28, 120, 320));
-                        }
-                    };
+                    var fireworksGroup = new XamlCanvas { Width = 280, Height = TopOverlayHeight, IsHitTestVisible = false };
+                    AutomationProperties.SetAutomationId(fireworksGroup, "Seasonal_NewYear_Fireworks");
+                    AddSoftExposureFirework(fireworksGroup, x: 74, y: 18, radius: 26, isGold: true, isDark, animate, index: 0);
+                    AddSoftExposureFirework(fireworksGroup, x: 186, y: 20, radius: 22, isGold: false, isDark, animate, index: 1);
+                    XamlCanvas.SetLeft(fireworksGroup, 360);
+                    XamlCanvas.SetTop(fireworksGroup, 0);
+                    canvas.Children.Add(fireworksGroup);
 
-                    if (animate)
-                    {
-                        StartHorizontalGlide(sleigh, travelDistance: 120f, durationSeconds: 12.0);
-                    }
-                }
-                else if (spec.Kind == SeasonalThemeKind.NewYear)
-                {
-                    var fw1 = AddFireworkCluster(canvas, x: 200, y: 14, radius: 15, Color.FromArgb(0xFF, 0xFA, 0xCC, 0x15), animate, 0);
-                    var fw2 = AddFireworkCluster(canvas, x: 310, y: 10, radius: 14, Color.FromArgb(0xFF, 0x38, 0xBD, 0xF8), animate, 1);
-                    var fw3 = AddFireworkCluster(canvas, x: 460, y: 14, radius: 15, Color.FromArgb(0xFF, 0xF4, 0x3F, 0x5E), animate, 2);
                     canvas.SizeChanged += (_, args) =>
                     {
                         double w = args.NewSize.Width;
                         if (w <= 1) return;
-                        XamlCanvas.SetLeft(fw1, Math.Max(140, w * 0.34) - fw1.Width / 2);
-                        XamlCanvas.SetLeft(fw2, Math.Max(200, w * 0.50) - fw2.Width / 2);
-                        XamlCanvas.SetLeft(fw3, Math.Max(250, w * 0.66) - fw3.Width / 2);
+                        XamlCanvas.SetLeft(star, Math.Clamp(w * 0.25, 190, 380));
+                        XamlCanvas.SetLeft(fireworksGroup, Math.Clamp(w * 0.44, 340, Math.Max(360, w - 420)));
                     };
+
+                    if (animate)
+                    {
+                        StartShootingStarGlide(star, travelDistance: 130f, durationSeconds: 8.5);
+                    }
                 }
                 else
                 {
-                    XamlCanvas mai = BuildBlossom(size: 24, isMai: true, isDark);
-                    XamlCanvas.SetLeft(mai, 210);
-                    XamlCanvas.SetTop(mai, 8);
-                    canvas.Children.Add(mai);
-
-                    XamlCanvas lixi = BuildLiXiEnvelope(width: 18, height: 24, tiltDeg: -10);
-                    XamlCanvas.SetLeft(lixi, 255);
-                    XamlCanvas.SetTop(lixi, 9);
-                    canvas.Children.Add(lixi);
-
-                    XamlCanvas dao = BuildBlossom(size: 22, isMai: false, isDark);
-                    XamlCanvas.SetLeft(dao, 315);
-                    XamlCanvas.SetTop(dao, 10);
-                    canvas.Children.Add(dao);
+                    // Vietnamese Tết: Translucent silk Mai & Đào branch draping softly across top sky
+                    XamlCanvas silkBranch = BuildSilkBlossomBranch(isDark);
+                    AutomationProperties.SetAutomationId(silkBranch, "Seasonal_Tet_SilkBranch");
+                    XamlCanvas.SetLeft(silkBranch, 300);
+                    XamlCanvas.SetTop(silkBranch, 0);
+                    canvas.Children.Add(silkBranch);
 
                     canvas.SizeChanged += (_, args) =>
                     {
                         double w = args.NewSize.Width;
                         if (w <= 1) return;
-                        XamlCanvas.SetLeft(mai, Math.Max(150, w * 0.36));
-                        XamlCanvas.SetLeft(lixi, Math.Max(190, w * 0.48));
-                        XamlCanvas.SetLeft(dao, Math.Max(230, w * 0.60));
+                        XamlCanvas.SetLeft(silkBranch, Math.Clamp(w * 0.42, 260, Math.Max(280, w - 420)));
                     };
 
                     if (animate)
                     {
-                        StartGentleSway(lixi, angleAmplitude: 6f, durationSeconds: 3.4);
+                        StartSoftBreathing(silkBranch, minOpacity: 0.80f, maxOpacity: 1.0f, durationSeconds: 6.5);
                     }
                 }
 
                 host.Child = canvas;
             });
 
-    private static XamlCanvas BuildCornerFestiveScene(
-        SeasonalVisualSpec spec,
-        bool isDark,
-        double width,
-        double height,
-        double opacity,
-        bool animate,
-        bool tagIds)
+    private static XamlCanvas BuildSidebarFiligreeCanvas(SeasonalVisualSpec spec, bool isDark, bool animate)
     {
-        var canvas = new XamlCanvas
+        var canvas = new XamlCanvas { Width = 172, Height = 172, IsHitTestVisible = false };
+        if (spec.Kind == SeasonalThemeKind.LunarNewYear)
         {
-            Width = width,
-            Height = height,
-            Opacity = opacity,
-            IsHitTestVisible = false
-        };
-
-        if (spec.Kind == SeasonalThemeKind.Christmas)
-        {
-            // Decorated pine tree on bottom-right + miniature Santa sleigh flying above it
-            double treeScale = Math.Min(width / 160.0, height / 145.0);
-            XamlCanvas tree = BuildChristmasTree(treeScale);
-            if (tagIds)
-            {
-                AutomationProperties.SetAutomationId(tree, "Seasonal_Christmas_Tree");
-            }
-            XamlCanvas.SetLeft(tree, width - tree.Width - 6);
-            XamlCanvas.SetTop(tree, height - tree.Height - 4);
-            canvas.Children.Add(tree);
-
-            XamlCanvas miniSleigh = BuildSantaSleighScene(isDark, scale: treeScale * 0.68);
-            XamlCanvas.SetLeft(miniSleigh, Math.Max(4, width - tree.Width - miniSleigh.Width * 0.85));
-            XamlCanvas.SetTop(miniSleigh, 6);
-            canvas.Children.Add(miniSleigh);
+            XamlCanvas drum = BuildHairlineDongSonDrum(164, isDark);
+            AutomationProperties.SetAutomationId(drum, "Seasonal_Tet_DongSonDrum");
+            XamlCanvas.SetLeft(drum, 0);
+            XamlCanvas.SetTop(drum, 4);
+            canvas.Children.Add(drum);
 
             if (animate)
             {
-                StartHorizontalGlide(miniSleigh, travelDistance: 22f, durationSeconds: 5.5);
-                StartSoftTwinkle(tree, minOpacity: 0.78f, maxOpacity: 1.0f, durationSeconds: 2.8);
+                StartSlowSpin(drum, durationSeconds: 48.0);
             }
-        }
-        else if (spec.Kind == SeasonalThemeKind.NewYear)
-        {
-            double s = Math.Min(width / 180.0, height / 150.0);
-            var fireworksGroup = new XamlCanvas
-            {
-                Width = width,
-                Height = height,
-                IsHitTestVisible = false
-            };
-            if (tagIds)
-            {
-                AutomationProperties.SetAutomationId(fireworksGroup, "Seasonal_NewYear_Fireworks");
-            }
-
-            AddFireworkCluster(fireworksGroup, x: width * 0.30, y: height * 0.32, radius: 28 * s, Color.FromArgb(0xFF, 0xFA, 0xCC, 0x15), animate, 0);
-            AddFireworkCluster(fireworksGroup, x: width * 0.68, y: height * 0.24, radius: 34 * s, Color.FromArgb(0xFF, 0xF4, 0x3F, 0x5E), animate, 1);
-            AddFireworkCluster(fireworksGroup, x: width * 0.50, y: height * 0.64, radius: 26 * s, Color.FromArgb(0xFF, 0x38, 0xBD, 0xF8), animate, 2);
-            AddFireworkCluster(fireworksGroup, x: width * 0.82, y: height * 0.66, radius: 22 * s, Color.FromArgb(0xFF, 0x34, 0xD3, 0x99), animate, 3);
-            canvas.Children.Add(fireworksGroup);
         }
         else
         {
-            // Lunar New Year: Hoa Mai & Hoa Đào branches + Bánh Chưng & Bánh Tẻ + Bao Lì Xì
-            double s = Math.Min(width / 195.0, height / 155.0);
-
-            var blossoms = new XamlCanvas { Width = width, Height = height, IsHitTestVisible = false };
-            if (tagIds)
-            {
-                AutomationProperties.SetAutomationId(blossoms, "Seasonal_Tet_Blossoms");
-            }
-            XamlCanvas mai1 = BuildBlossom(34 * s, isMai: true, isDark);
-            XamlCanvas.SetLeft(mai1, width - 58 * s);
-            XamlCanvas.SetTop(mai1, 6 * s);
-            blossoms.Children.Add(mai1);
-
-            XamlCanvas dao1 = BuildBlossom(30 * s, isMai: false, isDark);
-            XamlCanvas.SetLeft(dao1, width - 98 * s);
-            XamlCanvas.SetTop(dao1, 18 * s);
-            blossoms.Children.Add(dao1);
-
-            XamlCanvas mai2 = BuildBlossom(24 * s, isMai: true, isDark);
-            XamlCanvas.SetLeft(mai2, width - 32 * s);
-            XamlCanvas.SetTop(mai2, 42 * s);
-            blossoms.Children.Add(mai2);
-            canvas.Children.Add(blossoms);
-
-            // Bao Lì Xì hanging beside blossoms
-            XamlCanvas lixi = BuildLiXiEnvelope(32 * s, 44 * s, tiltDeg: -10);
-            if (tagIds)
-            {
-                AutomationProperties.SetAutomationId(lixi, "Seasonal_Tet_LiXi");
-            }
-            XamlCanvas.SetLeft(lixi, 12 * s);
-            XamlCanvas.SetTop(lixi, height - 88 * s);
-            canvas.Children.Add(lixi);
-
-            // Bánh Chưng & Bánh Tẻ nestled together at bottom-right
-            XamlCanvas cakes = BuildBanhChungAndBanhTe(s);
-            if (tagIds)
-            {
-                AutomationProperties.SetAutomationId(cakes, "Seasonal_Tet_BanhChung");
-            }
-            XamlCanvas.SetLeft(cakes, width - cakes.Width - 6 * s);
-            XamlCanvas.SetTop(cakes, height - cakes.Height - 4 * s);
-            canvas.Children.Add(cakes);
-
-            if (animate)
-            {
-                StartGentleSway(lixi, angleAmplitude: 7f, durationSeconds: 3.6);
-                StartSoftTwinkle(blossoms, minOpacity: 0.78f, maxOpacity: 1.0f, durationSeconds: 3.2);
-            }
+            var bloomHost = new XamlCanvas { Width = 152, Height = 152, IsHitTestVisible = false };
+            AutomationProperties.SetAutomationId(bloomHost, "Seasonal_NewYear_SidebarBloom");
+            AddSoftExposureFirework(bloomHost, x: 76, y: 76, radius: 54, isGold: true, isDark, animate, index: 2);
+            XamlCanvas.SetLeft(bloomHost, 6);
+            XamlCanvas.SetTop(bloomHost, 10);
+            canvas.Children.Add(bloomHost);
         }
 
         return canvas;
     }
 
-    private static XamlCanvas BuildChristmasTree(double scale)
+    private static XamlCanvas BuildSilkBlossomBranch(bool isDark)
     {
-        double w = 104 * scale;
-        double h = 128 * scale;
-        var tree = new XamlCanvas { Width = w, Height = h, IsHitTestVisible = false };
-
-        var darkPine = new SolidColorBrush(Color.FromArgb(0xFF, 0x16, 0x65, 0x34));
-        var midPine = new SolidColorBrush(Color.FromArgb(0xFF, 0x15, 0x80, 0x3D));
-        var brightPine = new SolidColorBrush(Color.FromArgb(0xFF, 0x22, 0xC5, 0x5E));
-        var trunkBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0x78, 0x35, 0x0F));
-        var starBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0xFA, 0xCC, 0x15));
-
-        // Trunk
-        var trunk = new Rectangle
-        {
-            Width = 18 * scale,
-            Height = 20 * scale,
-            RadiusX = 2,
-            RadiusY = 2,
-            Fill = trunkBrush
-        };
-        XamlCanvas.SetLeft(trunk, (w - trunk.Width) / 2);
-        XamlCanvas.SetTop(trunk, h - trunk.Height);
-        tree.Children.Add(trunk);
-
-        // 3 Pine triangle tiers (Bottom, Middle, Top)
-        tree.Children.Add(CreateTriangle(w * 0.5, 44 * scale, w * 0.04, 108 * scale, w * 0.96, 108 * scale, darkPine));
-        tree.Children.Add(CreateTriangle(w * 0.5, 28 * scale, w * 0.14, 78 * scale, w * 0.86, 78 * scale, midPine));
-        tree.Children.Add(CreateTriangle(w * 0.5, 14 * scale, w * 0.25, 50 * scale, w * 0.75, 50 * scale, brightPine));
-
-        // Golden Star topper (two overlapping diamonds/triangles)
-        double starSize = 14 * scale;
-        var star = CreateTriangle(w * 0.5, 2 * scale, w * 0.5 - starSize * 0.5, 16 * scale, w * 0.5 + starSize * 0.5, 16 * scale, starBrush);
-        tree.Children.Add(star);
-        var starDown = CreateTriangle(w * 0.5, 19 * scale, w * 0.5 - starSize * 0.5, 7 * scale, w * 0.5 + starSize * 0.5, 7 * scale, starBrush);
-        tree.Children.Add(starDown);
-
-        // Colorful ornaments
-        Color[] ornamentColors =
-        [
-            Color.FromArgb(0xFF, 0xEF, 0x44, 0x44),
-            Color.FromArgb(0xFF, 0xFA, 0xCC, 0x15),
-            Color.FromArgb(0xFF, 0x38, 0xBD, 0xF8),
-            Color.FromArgb(0xFF, 0xFB, 0x71, 0x85)
-        ];
-        (double ox, double oy)[] ornamentCoords =
-        [
-            (0.46, 0.34), (0.58, 0.42), (0.36, 0.54), (0.64, 0.56), (0.28, 0.74), (0.50, 0.72), (0.72, 0.76)
-        ];
-        for (int i = 0; i < ornamentCoords.Length; i++)
-        {
-            double orbSize = 7 * scale;
-            var orb = new Ellipse
-            {
-                Width = orbSize,
-                Height = orbSize,
-                Fill = new SolidColorBrush(ornamentColors[i % ornamentColors.Length])
-            };
-            XamlCanvas.SetLeft(orb, ornamentCoords[i].ox * w - orbSize / 2);
-            XamlCanvas.SetTop(orb, ornamentCoords[i].oy * h - orbSize / 2);
-            tree.Children.Add(orb);
-        }
-
-        return tree;
-    }
-
-    private static XamlCanvas BuildSantaSleighScene(bool isDark, double scale)
-    {
-        double w = 138 * scale;
-        double h = 44 * scale;
+        const double w = 272;
+        const double h = 52;
         var canvas = new XamlCanvas { Width = w, Height = h, IsHitTestVisible = false };
 
-        var sleighRed = new SolidColorBrush(Color.FromArgb(0xFF, 0xDC, 0x26, 0x26));
-        var goldBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0xFB, 0xBF, 0x24));
-        var skinBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0xFE, 0xD7, 0xAA));
-        var whiteBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF));
-        var reindeerBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0x92, 0x40, 0x0E));
-        var reinLineBrush = new SolidColorBrush(isDark ? Color.FromArgb(0xCC, 0xFD, 0xE6, 0x8A) : Color.FromArgb(0xCC, 0xB4, 0x53, 0x09));
+        var twigColor = isDark
+            ? Color.FromArgb(0x78, 0xD9, 0x77, 0x06)
+            : Color.FromArgb(0x66, 0x92, 0x40, 0x0E);
+        var twigBrush = new SolidColorBrush(twigColor);
 
-        // Golden sleigh runner
-        var runner = new Rectangle
+        // Graceful tapered curved branch segments
+        canvas.Children.Add(new Line { X1 = w - 6, Y1 = 2, X2 = w - 82, Y2 = 17, Stroke = twigBrush, StrokeThickness = 1.6, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round });
+        canvas.Children.Add(new Line { X1 = w - 82, Y1 = 17, X2 = w - 164, Y2 = 15, Stroke = twigBrush, StrokeThickness = 1.3, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round });
+        canvas.Children.Add(new Line { X1 = w - 164, Y1 = 15, X2 = w - 236, Y2 = 28, Stroke = twigBrush, StrokeThickness = 1.0, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round });
+        canvas.Children.Add(new Line { X1 = w - 96, Y1 = 17, X2 = w - 134, Y2 = 33, Stroke = twigBrush, StrokeThickness = 1.0, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round });
+
+        // Translucent silk-style blossoms (no cartoon outlines)
+        XamlCanvas mai1 = BuildSilkBlossom(28, isMai: true, isDark, withHalo: true);
+        XamlCanvas.SetLeft(mai1, w - 82);
+        XamlCanvas.SetTop(mai1, 2);
+        canvas.Children.Add(mai1);
+
+        XamlCanvas dao1 = BuildSilkBlossom(24, isMai: false, isDark, withHalo: true);
+        XamlCanvas.SetLeft(dao1, w - 144);
+        XamlCanvas.SetTop(dao1, 6);
+        canvas.Children.Add(dao1);
+
+        XamlCanvas mai2 = BuildSilkBlossom(20, isMai: true, isDark, withHalo: true);
+        XamlCanvas.SetLeft(mai2, w - 204);
+        XamlCanvas.SetTop(mai2, 12);
+        canvas.Children.Add(mai2);
+
+        XamlCanvas dao2 = BuildSilkBlossom(19, isMai: false, isDark, withHalo: true);
+        XamlCanvas.SetLeft(dao2, w - 42);
+        XamlCanvas.SetTop(dao2, 5);
+        canvas.Children.Add(dao2);
+
+        // Delicate buds
+        var bud1 = new Ellipse
         {
-            Width = 52 * scale,
-            Height = 3 * scale,
-            RadiusX = 1.5,
-            RadiusY = 1.5,
-            Fill = goldBrush
+            Width = 5,
+            Height = 5,
+            Fill = new SolidColorBrush(Color.FromArgb(0xB8, 0xFD, 0xA4, 0xAF))
         };
-        XamlCanvas.SetLeft(runner, 8 * scale);
-        XamlCanvas.SetTop(runner, 36 * scale);
-        canvas.Children.Add(runner);
+        XamlCanvas.SetLeft(bud1, w - 236);
+        XamlCanvas.SetTop(bud1, 23);
+        canvas.Children.Add(bud1);
 
-        // Sleigh body
-        var sleighBody = new Rectangle
+        var bud2 = new Ellipse
         {
-            Width = 44 * scale,
-            Height = 16 * scale,
-            RadiusX = 5 * scale,
-            RadiusY = 5 * scale,
-            Fill = sleighRed
+            Width = 4.5,
+            Height = 4.5,
+            Fill = new SolidColorBrush(Color.FromArgb(0xB8, 0xFD, 0xE0, 0x47))
         };
-        XamlCanvas.SetLeft(sleighBody, 10 * scale);
-        XamlCanvas.SetTop(sleighBody, 19 * scale);
-        canvas.Children.Add(sleighBody);
-
-        // Santa torso + head + beard + hat + pom-pom
-        var santaHead = new Ellipse { Width = 10 * scale, Height = 10 * scale, Fill = skinBrush };
-        XamlCanvas.SetLeft(santaHead, 30 * scale);
-        XamlCanvas.SetTop(santaHead, 10 * scale);
-        canvas.Children.Add(santaHead);
-
-        var santaBeard = new Ellipse { Width = 10 * scale, Height = 7 * scale, Fill = whiteBrush };
-        XamlCanvas.SetLeft(santaBeard, 30 * scale);
-        XamlCanvas.SetTop(santaBeard, 15 * scale);
-        canvas.Children.Add(santaBeard);
-
-        var santaHat = CreateTriangle(34 * scale, 2 * scale, 29 * scale, 12 * scale, 41 * scale, 12 * scale, sleighRed);
-        canvas.Children.Add(santaHat);
-
-        var pom = new Ellipse { Width = 4 * scale, Height = 4 * scale, Fill = whiteBrush };
-        XamlCanvas.SetLeft(pom, 32 * scale);
-        XamlCanvas.SetTop(pom, 1 * scale);
-        canvas.Children.Add(pom);
-
-        // Rein line to reindeer
-        var rein = new Line
-        {
-            X1 = 52 * scale,
-            Y1 = 23 * scale,
-            X2 = 88 * scale,
-            Y2 = 22 * scale,
-            Stroke = reinLineBrush,
-            StrokeThickness = Math.Max(1.2, 1.5 * scale)
-        };
-        canvas.Children.Add(rein);
-
-        // Reindeer body, legs, neck/head, antlers, glowing Rudolph nose
-        var deerBody = new Rectangle { Width = 24 * scale, Height = 11 * scale, RadiusX = 5 * scale, RadiusY = 5 * scale, Fill = reindeerBrush };
-        XamlCanvas.SetLeft(deerBody, 82 * scale);
-        XamlCanvas.SetTop(deerBody, 20 * scale);
-        canvas.Children.Add(deerBody);
-
-        var backLeg = new Line { X1 = 85 * scale, Y1 = 29 * scale, X2 = 81 * scale, Y2 = 38 * scale, Stroke = reindeerBrush, StrokeThickness = Math.Max(1.8, 2.2 * scale) };
-        var frontLeg = new Line { X1 = 103 * scale, Y1 = 29 * scale, X2 = 108 * scale, Y2 = 38 * scale, Stroke = reindeerBrush, StrokeThickness = Math.Max(1.8, 2.2 * scale) };
-        canvas.Children.Add(backLeg);
-        canvas.Children.Add(frontLeg);
-
-        var deerHead = new Ellipse { Width = 11 * scale, Height = 8 * scale, Fill = reindeerBrush };
-        XamlCanvas.SetLeft(deerHead, 102 * scale);
-        XamlCanvas.SetTop(deerHead, 13 * scale);
-        canvas.Children.Add(deerHead);
-
-        var antler1 = new Line { X1 = 106 * scale, Y1 = 14 * scale, X2 = 101 * scale, Y2 = 5 * scale, Stroke = goldBrush, StrokeThickness = Math.Max(1.2, 1.6 * scale) };
-        var antler2 = new Line { X1 = 108 * scale, Y1 = 14 * scale, X2 = 112 * scale, Y2 = 5 * scale, Stroke = goldBrush, StrokeThickness = Math.Max(1.2, 1.6 * scale) };
-        canvas.Children.Add(antler1);
-        canvas.Children.Add(antler2);
-
-        var rudolphNose = new Ellipse { Width = 4.5 * scale, Height = 4.5 * scale, Fill = sleighRed };
-        XamlCanvas.SetLeft(rudolphNose, 111 * scale);
-        XamlCanvas.SetTop(rudolphNose, 14.5 * scale);
-        canvas.Children.Add(rudolphNose);
+        XamlCanvas.SetLeft(bud2, w - 138);
+        XamlCanvas.SetTop(bud2, 30);
+        canvas.Children.Add(bud2);
 
         return canvas;
     }
 
-    private static XamlCanvas AddFireworkCluster(
-        XamlCanvas host,
-        double x,
-        double y,
-        double radius,
-        Color color,
-        bool animate,
-        int index)
-    {
-        double size = radius * 2;
-        var burst = new XamlCanvas { Width = size, Height = size, IsHitTestVisible = false };
-        var brush = new SolidColorBrush(color);
-        var secondary = new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF));
-
-        double cx = radius;
-        double cy = radius;
-        const int rayCount = 12;
-        for (int i = 0; i < rayCount; i++)
-        {
-            double angle = i * (2 * Math.PI / rayCount);
-            double inner = radius * 0.20;
-            double outer = radius * (i % 2 == 0 ? 0.92 : 0.72);
-            var ray = new Line
-            {
-                X1 = cx + Math.Cos(angle) * inner,
-                Y1 = cy + Math.Sin(angle) * inner,
-                X2 = cx + Math.Cos(angle) * outer,
-                Y2 = cy + Math.Sin(angle) * outer,
-                Stroke = brush,
-                StrokeThickness = Math.Max(1.5, radius * 0.08),
-                StrokeStartLineCap = PenLineCap.Round,
-                StrokeEndLineCap = PenLineCap.Round
-            };
-            burst.Children.Add(ray);
-
-            double dotSize = Math.Max(2.8, radius * 0.14);
-            var spark = new Ellipse
-            {
-                Width = dotSize,
-                Height = dotSize,
-                Fill = i % 3 == 0 ? secondary : brush
-            };
-            XamlCanvas.SetLeft(spark, cx + Math.Cos(angle) * radius * 0.98 - dotSize / 2);
-            XamlCanvas.SetTop(spark, cy + Math.Sin(angle) * radius * 0.98 - dotSize / 2);
-            burst.Children.Add(spark);
-        }
-
-        double coreSize = Math.Max(4, radius * 0.24);
-        var core = new Ellipse { Width = coreSize, Height = coreSize, Fill = secondary };
-        XamlCanvas.SetLeft(core, cx - coreSize / 2);
-        XamlCanvas.SetTop(core, cy - coreSize / 2);
-        burst.Children.Add(core);
-
-        XamlCanvas.SetLeft(burst, x - radius);
-        XamlCanvas.SetTop(burst, y - radius);
-        host.Children.Add(burst);
-
-        if (animate)
-        {
-            StartFireworkBloom(burst, index);
-        }
-
-        return burst;
-    }
-
-    private static XamlCanvas BuildBanhChungAndBanhTe(double scale)
-    {
-        double w = 124 * scale;
-        double h = 68 * scale;
-        var canvas = new XamlCanvas { Width = w, Height = h, IsHitTestVisible = false };
-
-        var leafDark = new SolidColorBrush(Color.FromArgb(0xFF, 0x16, 0x65, 0x34));
-        var leafBase = new SolidColorBrush(Color.FromArgb(0xFF, 0x2E, 0x7D, 0x32));
-        var leafHighlight = new SolidColorBrush(Color.FromArgb(0xFF, 0x4C, 0xAF, 0x50));
-        var latGold = new SolidColorBrush(Color.FromArgb(0xFF, 0xFA, 0xCC, 0x15));
-
-        // 1. Bánh Chưng (square green sticky rice cake with crossed golden bamboo lạt strips)
-        double bcSize = 52 * scale;
-        double bcLeft = 4 * scale;
-        double bcTop = 10 * scale;
-        var bcOuter = new Rectangle
-        {
-            Width = bcSize,
-            Height = bcSize,
-            RadiusX = 6 * scale,
-            RadiusY = 6 * scale,
-            Fill = leafBase,
-            Stroke = leafDark,
-            StrokeThickness = Math.Max(1.4, 2 * scale)
-        };
-        XamlCanvas.SetLeft(bcOuter, bcLeft);
-        XamlCanvas.SetTop(bcOuter, bcTop);
-        canvas.Children.Add(bcOuter);
-
-        var bcInner = new Rectangle
-        {
-            Width = bcSize - 10 * scale,
-            Height = bcSize - 10 * scale,
-            RadiusX = 4 * scale,
-            RadiusY = 4 * scale,
-            Fill = leafHighlight
-        };
-        XamlCanvas.SetLeft(bcInner, bcLeft + 5 * scale);
-        XamlCanvas.SetTop(bcInner, bcTop + 5 * scale);
-        canvas.Children.Add(bcInner);
-
-        // Two horizontal + two vertical golden lạt bands
-        for (int i = 0; i < 2; i++)
-        {
-            double bandPos = (i == 0 ? 0.34 : 0.66) * bcSize;
-            var hBand = new Rectangle { Width = bcSize, Height = Math.Max(2, 3 * scale), Fill = latGold };
-            XamlCanvas.SetLeft(hBand, bcLeft);
-            XamlCanvas.SetTop(hBand, bcTop + bandPos - hBand.Height / 2);
-            canvas.Children.Add(hBand);
-
-            var vBand = new Rectangle { Width = Math.Max(2, 3 * scale), Height = bcSize, Fill = latGold };
-            XamlCanvas.SetLeft(vBand, bcLeft + bandPos - vBand.Width / 2);
-            XamlCanvas.SetTop(vBand, bcTop);
-            canvas.Children.Add(vBand);
-        }
-
-        // 2. Bánh Tẻ / Bánh Tét (cylindrical leaf-wrapped rice cake beside Bánh Chưng)
-        double btWidth = 54 * scale;
-        double btHeight = 26 * scale;
-        double btLeft = 62 * scale;
-        double btTop = 32 * scale;
-        var btBody = new Rectangle
-        {
-            Width = btWidth,
-            Height = btHeight,
-            RadiusX = 12 * scale,
-            RadiusY = 12 * scale,
-            Fill = leafBase,
-            Stroke = leafDark,
-            StrokeThickness = Math.Max(1.4, 2 * scale)
-        };
-        XamlCanvas.SetLeft(btBody, btLeft);
-        XamlCanvas.SetTop(btBody, btTop);
-        canvas.Children.Add(btBody);
-
-        // Golden lạt ties along Bánh Tẻ
-        for (int i = 0; i < 3; i++)
-        {
-            double tieX = btLeft + (0.25 + i * 0.25) * btWidth;
-            var tie = new Rectangle
-            {
-                Width = Math.Max(2, 2.6 * scale),
-                Height = btHeight,
-                Fill = latGold
-            };
-            XamlCanvas.SetLeft(tie, tieX - tie.Width / 2);
-            XamlCanvas.SetTop(tie, btTop);
-            canvas.Children.Add(tie);
-        }
-
-        return canvas;
-    }
-
-    private static XamlCanvas BuildBlossom(double size, bool isMai, bool isDark)
+    private static XamlCanvas BuildSilkBlossom(double size, bool isMai, bool isDark, bool withHalo)
     {
         var canvas = new XamlCanvas { Width = size, Height = size, IsHitTestVisible = false };
-        Color petalColor = isMai
-            ? (isDark ? Color.FromArgb(0xFF, 0xFA, 0xCC, 0x15) : Color.FromArgb(0xFF, 0xEA, 0xB3, 0x08))
-            : (isDark ? Color.FromArgb(0xFF, 0xFB, 0x71, 0x85) : Color.FromArgb(0xFF, 0xE1, 0x1D, 0x48));
-        Color stamenColor = isMai
-            ? Color.FromArgb(0xFF, 0xEA, 0x58, 0x0C)
-            : Color.FromArgb(0xFF, 0xFD, 0xE0, 0x47);
-
-        var petalBrush = new SolidColorBrush(petalColor);
-        var coreBrush = new SolidColorBrush(stamenColor);
-
         double cx = size / 2.0;
         double cy = size / 2.0;
-        double petalW = size * 0.34;
-        double petalH = size * 0.42;
-        double orbit = size * 0.24;
+
+        if (withHalo)
+        {
+            Color haloColor = isMai
+                ? Color.FromArgb(isDark ? (byte)0x68 : (byte)0x42, 0xFB, 0xBF, 0x24)
+                : Color.FromArgb(isDark ? (byte)0x62 : (byte)0x3E, 0xFB, 0x71, 0x85);
+            double haloD = size * 1.45;
+            var halo = new Ellipse { Width = haloD, Height = haloD, Fill = CreateSoftRadialBrush(haloColor) };
+            XamlCanvas.SetLeft(halo, cx - haloD / 2.0);
+            XamlCanvas.SetTop(halo, cy - haloD / 2.0);
+            canvas.Children.Add(halo);
+        }
+
+        Color petalColor = isMai
+            ? (isDark ? Color.FromArgb(0xCC, 0xFD, 0xE0, 0x47) : Color.FromArgb(0xC8, 0xEA, 0xB3, 0x08))
+            : (isDark ? Color.FromArgb(0xCC, 0xFD, 0xA4, 0xAF) : Color.FromArgb(0xC0, 0xF4, 0x3F, 0x5E));
+        Color coreColor = isMai
+            ? Color.FromArgb(0xE8, 0xEA, 0x58, 0x0C)
+            : Color.FromArgb(0xEC, 0xFE, 0xF0, 0x8A);
+
+        var petalBrush = new SolidColorBrush(petalColor);
+        double petalW = size * 0.30;
+        double petalH = size * 0.44;
+        double orbit = size * 0.25;
 
         for (int i = 0; i < 5; i++)
         {
@@ -832,237 +512,306 @@ public static class SeasonalAmbientOverlay
             canvas.Children.Add(petal);
         }
 
-        double coreSize = size * 0.22;
-        var core = new Ellipse { Width = coreSize, Height = coreSize, Fill = coreBrush };
-        XamlCanvas.SetLeft(core, cx - coreSize / 2.0);
-        XamlCanvas.SetTop(core, cy - coreSize / 2.0);
+        double coreD = Math.Max(2.4, size * 0.22);
+        var core = new Ellipse { Width = coreD, Height = coreD, Fill = new SolidColorBrush(coreColor) };
+        XamlCanvas.SetLeft(core, cx - coreD / 2.0);
+        XamlCanvas.SetTop(core, cy - coreD / 2.0);
         canvas.Children.Add(core);
 
         return canvas;
     }
 
-    private static XamlCanvas BuildLiXiEnvelope(double width, double height, double tiltDeg)
+    private static XamlCanvas BuildHairlineDongSonDrum(double size, bool isDark)
     {
         var canvas = new XamlCanvas
         {
-            Width = width,
-            Height = height,
-            IsHitTestVisible = false,
-            RenderTransformOrigin = new Point(0.5, 0.2),
-            RenderTransform = new RotateTransform { Angle = tiltDeg }
+            Width = size,
+            Height = size,
+            Opacity = isDark ? 0.28 : 0.22,
+            IsHitTestVisible = false
         };
 
-        var crimson = new SolidColorBrush(Color.FromArgb(0xFF, 0xDC, 0x26, 0x26));
-        var gold = new SolidColorBrush(Color.FromArgb(0xFF, 0xFB, 0xBF, 0x24));
+        Color gold = isDark
+            ? Color.FromArgb(0xFF, 0xFB, 0xBF, 0x24)
+            : Color.FromArgb(0xFF, 0xB4, 0x53, 0x09);
+        var strokeBrush = new SolidColorBrush(gold);
+        var fillBrush = new SolidColorBrush(Color.FromArgb(0xA6, gold.R, gold.G, gold.B));
 
-        var body = new Rectangle
+        double cx = size / 2.0;
+        double cy = size / 2.0;
+
+        // Soft warm ambient glow behind the filigree sun
+        var glow = new Ellipse
         {
-            Width = width,
-            Height = height,
-            RadiusX = 4,
-            RadiusY = 4,
-            Fill = crimson,
-            Stroke = gold,
-            StrokeThickness = 1.6
+            Width = size,
+            Height = size,
+            Fill = CreateSoftRadialBrush(Color.FromArgb(isDark ? (byte)0x48 : (byte)0x30, gold.R, gold.G, gold.B))
         };
-        canvas.Children.Add(body);
+        canvas.Children.Add(glow);
 
-        // Top gold V-flap
-        var flap = CreateTriangle(width * 0.5, height * 0.36, 1, 2, width - 1, 2, gold);
-        canvas.Children.Add(flap);
-
-        // Gold diamond coin seal
-        double coinSize = width * 0.34;
-        var seal = new Rectangle
+        // Ultra-fine concentric Đông Sơn rings with fading outer opacity
+        (double Ratio, double Thickness, double Opacity, bool Dashed)[] rings =
+        [
+            (0.90, 0.8, 0.36, false),
+            (0.78, 0.75, 0.48, true),
+            (0.62, 0.9, 0.68, false),
+            (0.48, 0.7, 0.62, true),
+            (0.22, 0.9, 0.82, false)
+        ];
+        foreach (var (ratio, thickness, op, dashed) in rings)
         {
-            Width = coinSize,
-            Height = coinSize,
-            Fill = crimson,
-            Stroke = gold,
-            StrokeThickness = 1.4,
-            RenderTransformOrigin = new Point(0.5, 0.5),
-            RenderTransform = new RotateTransform { Angle = 45 }
-        };
-        XamlCanvas.SetLeft(seal, (width - coinSize) / 2);
-        XamlCanvas.SetTop(seal, height * 0.44 - coinSize / 2);
-        canvas.Children.Add(seal);
+            double d = size * ratio;
+            var ring = new Ellipse
+            {
+                Width = d,
+                Height = d,
+                Stroke = strokeBrush,
+                StrokeThickness = thickness,
+                Opacity = op,
+                IsHitTestVisible = false
+            };
+            if (dashed)
+            {
+                ring.StrokeDashArray = new DoubleCollection { 3, 4 };
+            }
+            XamlCanvas.SetLeft(ring, cx - d / 2.0);
+            XamlCanvas.SetTop(ring, cy - d / 2.0);
+            canvas.Children.Add(ring);
+        }
+
+        // Authentic 12-ray Đông Sơn Sun Star
+        const int rays = 12;
+        double innerR = size * 0.12;
+        double outerR = size * 0.42;
+        double halfBaseAngle = Math.PI / 30.0;
+        for (int i = 0; i < rays; i++)
+        {
+            double angle = i * (2 * Math.PI / rays);
+            double tipX = cx + Math.Cos(angle) * outerR;
+            double tipY = cy + Math.Sin(angle) * outerR;
+            double leftX = cx + Math.Cos(angle - halfBaseAngle) * innerR;
+            double leftY = cy + Math.Sin(angle - halfBaseAngle) * innerR;
+            double rightX = cx + Math.Cos(angle + halfBaseAngle) * innerR;
+            double rightY = cy + Math.Sin(angle + halfBaseAngle) * innerR;
+
+            canvas.Children.Add(CreateTriangle(tipX, tipY, leftX, leftY, rightX, rightY, fillBrush));
+        }
+
+        double centerD = size * 0.13;
+        var core = new Ellipse { Width = centerD, Height = centerD, Fill = fillBrush };
+        XamlCanvas.SetLeft(core, cx - centerD / 2.0);
+        XamlCanvas.SetTop(core, cy - centerD / 2.0);
+        canvas.Children.Add(core);
 
         return canvas;
     }
 
-    private static Polygon CreateTriangle(
-        double x1,
-        double y1,
-        double x2,
-        double y2,
-        double x3,
-        double y3,
-        Brush fill)
+    private static XamlCanvas AddSoftExposureFirework(
+        XamlCanvas host,
+        double x,
+        double y,
+        double radius,
+        bool isGold,
+        bool isDark,
+        bool animate,
+        int index)
     {
-        var points = new PointCollection
+        double size = radius * 2.4;
+        var burst = new XamlCanvas { Width = size, Height = size, IsHitTestVisible = false };
+        double cx = size / 2.0;
+        double cy = size / 2.0;
+
+        Color primary = isGold
+            ? (isDark ? Color.FromArgb(0xFF, 0xFD, 0xE0, 0x47) : Color.FromArgb(0xFF, 0xD9, 0x77, 0x06))
+            : (isDark ? Color.FromArgb(0xFF, 0x7D, 0xD3, 0xFC) : Color.FromArgb(0xFF, 0x25, 0x63, 0xEB));
+        Color tipColor = isDark ? Color.FromArgb(0xF0, 0xFF, 0xFF, 0xFF) : primary;
+
+        // Soft radial bloom halo behind firework rays
+        var halo = new Ellipse
         {
-            new Point(x1, y1),
-            new Point(x2, y2),
-            new Point(x3, y3)
+            Width = size,
+            Height = size,
+            Fill = CreateSoftRadialBrush(Color.FromArgb(isDark ? (byte)0x5C : (byte)0x38, primary.R, primary.G, primary.B))
         };
-        return new Polygon
+        burst.Children.Add(halo);
+
+        // Tapered photographic long-exposure light rays (transparent at center -> luminous at outer tips)
+        const int rayCount = 14;
+        for (int i = 0; i < rayCount; i++)
         {
-            Points = points,
-            Fill = fill,
-            IsHitTestVisible = false
-        };
-    }
+            double angle = i * (2 * Math.PI / rayCount);
+            double inner = radius * 0.16;
+            double outer = radius * (i % 2 == 0 ? 0.96 : 0.74);
+            double x1 = cx + Math.Cos(angle) * inner;
+            double y1 = cy + Math.Sin(angle) * inner;
+            double x2 = cx + Math.Cos(angle) * outer;
+            double y2 = cy + Math.Sin(angle) * outer;
 
-    private static bool TryResolveActiveSpec(SeasonalThemeKind kind, bool highContrast, out SeasonalVisualSpec? spec)
-    {
-        if (kind == SeasonalThemeKind.None || highContrast)
-        {
-            spec = null;
-            return false;
-        }
-
-        spec = SeasonalThemePalette.GetSpec(kind);
-        return spec is not null;
-    }
-
-    private static void ApplyLinearBrush(Border border, Color[] colors, bool horizontal)
-    {
-        var stops = new GradientStopCollection();
-        for (int i = 0; i < colors.Length; i++)
-        {
-            double offset = colors.Length == 1 ? 0 : (double)i / (colors.Length - 1);
-            stops.Add(new GradientStop { Color = colors[i], Offset = offset });
-        }
-
-        border.Background = new LinearGradientBrush(stops, horizontal ? 0 : 90)
-        {
-            StartPoint = horizontal ? new Point(0, 0.5) : new Point(0.5, 0),
-            EndPoint = horizontal ? new Point(1, 0.5) : new Point(0.5, 1)
-        };
-    }
-
-    private static void ApplyTopGlowBrush(Border border, SeasonalVisualSpec spec, bool isDark)
-    {
-        Color topColor = isDark ? spec.TopGlowDark : spec.TopGlowLight;
-        Color transparent = Color.FromArgb(0x00, topColor.R, topColor.G, topColor.B);
-        var stops = new GradientStopCollection
-        {
-            new GradientStop { Color = topColor, Offset = 0.0 },
-            new GradientStop { Color = transparent, Offset = 1.0 }
-        };
-
-        border.Background = new LinearGradientBrush(stops, 90)
-        {
-            StartPoint = new Point(0.5, 0),
-            EndPoint = new Point(0.5, 1)
-        };
-    }
-
-    private static void ApplySidebarWashBrush(Border border, SeasonalVisualSpec spec, bool isDark)
-    {
-        Color bottomColor = isDark ? spec.SidebarGlowBottomDark : spec.SidebarGlowBottomLight;
-        Color midColor = Color.FromArgb((byte)(bottomColor.A / 2), bottomColor.R, bottomColor.G, bottomColor.B);
-        Color transparent = Color.FromArgb(0x00, bottomColor.R, bottomColor.G, bottomColor.B);
-
-        var radial = new RadialGradientBrush
-        {
-            Center = new Point(0.28, 0.94),
-            GradientOrigin = new Point(0.22, 0.96),
-            RadiusX = 0.85,
-            RadiusY = 0.52,
-            MappingMode = BrushMappingMode.RelativeToBoundingBox
-        };
-        radial.GradientStops.Add(new GradientStop { Color = bottomColor, Offset = 0.0 });
-        radial.GradientStops.Add(new GradientStop { Color = midColor, Offset = 0.55 });
-        radial.GradientStops.Add(new GradientStop { Color = transparent, Offset = 1.0 });
-
-        border.Background = radial;
-    }
-
-    private static void ApplyBackgroundDiagonalGlow(Border border, SeasonalVisualSpec spec, bool isDark, bool secondary)
-    {
-        Color tint = secondary
-            ? (isDark ? spec.BackgroundGlowSecondaryDark : spec.BackgroundGlowSecondaryLight)
-            : (isDark ? spec.BackgroundGlowPrimaryDark : spec.BackgroundGlowPrimaryLight);
-        Color transparent = Color.FromArgb(0x00, tint.R, tint.G, tint.B);
-
-        var stops = secondary
-            ? new GradientStopCollection
+            var rayBrush = new LinearGradientBrush
             {
-                new GradientStop { Color = transparent, Offset = 0.42 },
-                new GradientStop { Color = tint, Offset = 1.0 }
-            }
-            : new GradientStopCollection
-            {
-                new GradientStop { Color = tint, Offset = 0.0 },
-                new GradientStop { Color = transparent, Offset = 0.56 }
+                StartPoint = new Point(x1 < x2 ? 0 : 1, y1 < y2 ? 0 : 1),
+                EndPoint = new Point(x1 < x2 ? 1 : 0, y1 < y2 ? 1 : 0)
             };
+            rayBrush.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0x00, primary.R, primary.G, primary.B), Offset = 0.0 });
+            rayBrush.GradientStops.Add(new GradientStop { Color = Color.FromArgb(isDark ? (byte)0xA8 : (byte)0x78, primary.R, primary.G, primary.B), Offset = 0.68 });
+            rayBrush.GradientStops.Add(new GradientStop { Color = tipColor, Offset = 1.0 });
 
-        border.Background = new LinearGradientBrush(stops, secondary ? 45 : 315)
+            burst.Children.Add(new Line
+            {
+                X1 = x1,
+                Y1 = y1,
+                X2 = x2,
+                Y2 = y2,
+                Stroke = rayBrush,
+                StrokeThickness = Math.Max(1.1, radius * 0.045),
+                StrokeEndLineCap = PenLineCap.Round
+            });
+        }
+
+        double coreD = Math.Max(5, radius * 0.28);
+        var core = new Ellipse
         {
-            StartPoint = secondary ? new Point(0.95, 0.05) : new Point(0.95, 0.0),
-            EndPoint = secondary ? new Point(0.05, 0.95) : new Point(0.15, 0.95)
+            Width = coreD,
+            Height = coreD,
+            Fill = CreateSoftRadialBrush(tipColor)
         };
+        XamlCanvas.SetLeft(core, cx - coreD / 2.0);
+        XamlCanvas.SetTop(core, cy - coreD / 2.0);
+        burst.Children.Add(core);
+
+        XamlCanvas.SetLeft(burst, x - cx);
+        XamlCanvas.SetTop(burst, y - cy);
+        host.Children.Add(burst);
+
+        if (animate)
+        {
+            StartSoftFireworkPulse(burst, index);
+        }
+
+        return burst;
     }
 
-    private static XamlCanvas BuildAnimatedSurface(
+    private static XamlCanvas BuildLuminousShootingStar(bool isDark, double scale)
+    {
+        double w = 128 * scale;
+        double h = 26 * scale;
+        var canvas = new XamlCanvas { Width = w, Height = h, IsHitTestVisible = false };
+
+        Color gold = isDark ? Color.FromArgb(0xD8, 0xFD, 0xE0, 0x47) : Color.FromArgb(0xB8, 0xD9, 0x77, 0x06);
+        var trailBrush = new LinearGradientBrush
+        {
+            StartPoint = new Point(0, 0.5),
+            EndPoint = new Point(1, 0.5)
+        };
+        trailBrush.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0x00, gold.R, gold.G, gold.B), Offset = 0.0 });
+        trailBrush.GradientStops.Add(new GradientStop { Color = gold, Offset = 1.0 });
+
+        canvas.Children.Add(new Line
+        {
+            X1 = 4 * scale,
+            Y1 = 19 * scale,
+            X2 = 104 * scale,
+            Y2 = 7 * scale,
+            Stroke = trailBrush,
+            StrokeThickness = Math.Max(1.2, 1.6 * scale),
+            StrokeEndLineCap = PenLineCap.Round
+        });
+
+        double headD = 10 * scale;
+        var head = new Ellipse
+        {
+            Width = headD,
+            Height = headD,
+            Fill = CreateSoftRadialBrush(isDark ? Color.FromArgb(0xF0, 0xFF, 0xFF, 0xFF) : gold)
+        };
+        XamlCanvas.SetLeft(head, 100 * scale);
+        XamlCanvas.SetTop(head, 2 * scale);
+        canvas.Children.Add(head);
+
+        return canvas;
+    }
+
+    private static XamlCanvas BuildMiniStarburstIcon(double size, bool isDark)
+    {
+        var canvas = new XamlCanvas { Width = size, Height = size, IsHitTestVisible = false };
+        Color primary = isDark ? Color.FromArgb(0xFF, 0xFD, 0xE0, 0x47) : Color.FromArgb(0xFF, 0xD9, 0x77, 0x06);
+        Color accent = isDark ? Color.FromArgb(0xFF, 0x38, 0xBD, 0xF8) : Color.FromArgb(0xFF, 0x25, 0x63, 0xEB);
+        double c = size / 2.0;
+
+        var star = new Polygon
+        {
+            Fill = new SolidColorBrush(primary),
+            Points = new PointCollection
+            {
+                new Point(c, 0.5),
+                new Point(c + size * 0.14, c - size * 0.14),
+                new Point(size - 0.5, c),
+                new Point(c + size * 0.14, c + size * 0.14),
+                new Point(c, size - 0.5),
+                new Point(c - size * 0.14, c + size * 0.14),
+                new Point(0.5, c),
+                new Point(c - size * 0.14, c - size * 0.14)
+            }
+        };
+        canvas.Children.Add(star);
+
+        var dot = new Ellipse { Width = Math.Max(2.2, size * 0.22), Height = Math.Max(2.2, size * 0.22), Fill = new SolidColorBrush(accent) };
+        XamlCanvas.SetLeft(dot, size - dot.Width - 0.5);
+        XamlCanvas.SetTop(dot, 0.5);
+        canvas.Children.Add(dot);
+
+        return canvas;
+    }
+
+    private static XamlCanvas BuildBokehSurface(
         SeasonalVisualSpec spec,
         bool isDark,
         int particleCount,
-        double verticalExtent,
-        bool verticalFlow,
         bool animate,
-        double initialWidthHint = 960)
+        double initialWidthHint,
+        double initialHeightHint)
     {
-        var canvas = new XamlCanvas
-        {
-            IsHitTestVisible = false
-        };
-        if (!verticalFlow)
-        {
-            canvas.Height = verticalExtent;
-        }
-
+        var canvas = new XamlCanvas { IsHitTestVisible = false };
         try
         {
-            var compositor = ElementCompositionPreview.GetElementVisual(canvas).Compositor;
-            ElementCompositionPreview.GetElementVisual(canvas).Clip = compositor.CreateInsetClip();
+            var v = ElementCompositionPreview.GetElementVisual(canvas);
+            v.Clip = v.Compositor.CreateInsetClip();
         }
         catch
         {
         }
 
         Color[] palette = isDark ? spec.ParticleColorsDark : spec.ParticleColorsLight;
-        var specs = new List<(FrameworkElement Shape, double XFraction, double TopOffset, int Index)>(particleCount);
+        var specs = new List<(FrameworkElement Shape, double XFrac, double YFrac, int DepthTier, int Index)>(particleCount);
 
+        // Deterministic golden-ratio scatter for even full-window distribution without clumping
+        const double phi = 0.61803398875;
         for (int i = 0; i < particleCount; i++)
         {
             Color color = palette[i % palette.Length];
-            FrameworkElement particle = CreateParticleShape(spec.Kind, color, i);
-            double xFrac = (i + 0.5) / particleCount;
-            double topOffset = verticalFlow
-                ? ((i * 73) % Math.Max(120, (int)(verticalExtent * 0.65)))
-                : (i % 3) * 7 + 4;
-            XamlCanvas.SetTop(particle, topOffset);
-            XamlCanvas.SetLeft(particle, xFrac * initialWidthHint);
-            canvas.Children.Add(particle);
-            specs.Add((particle, xFrac, topOffset, i));
-        }
+            int depthTier = i % 3; // 0 = far pinprick, 1 = mid soft bokeh / petal, 2 = foreground large out-of-focus bokeh
+            FrameworkElement shape = CreateBokehParticle(spec.Kind, color, depthTier, i, isDark);
 
-        double dropDistance = verticalFlow ? Math.Min(180, Math.Max(75, verticalExtent * 0.36)) : 46;
+            double xFrac = ((i * phi) + 0.08) % 0.94 + 0.03;
+            double yFrac = (((i * 0.37) + 0.11) % 0.88) + 0.04;
+            XamlCanvas.SetLeft(shape, xFrac * initialWidthHint);
+            XamlCanvas.SetTop(shape, yFrac * initialHeightHint);
+            canvas.Children.Add(shape);
+            specs.Add((shape, xFrac, yFrac, depthTier, i));
+        }
 
         void StartAnimations()
         {
             if (!animate) return;
-            foreach (var (shape, _, _, idx) in specs)
+            foreach (var (shape, _, _, tier, idx) in specs)
             {
-                StartParticleAnimation(shape, spec.Kind, idx, dropDistance, isSurfaceSlow: verticalFlow);
+                StartBokehDrift(shape, spec.Kind, tier, idx);
             }
         }
 
         void StopAnimations()
         {
-            foreach (var (shape, _, _, _) in specs)
+            foreach (var (shape, _, _, _, _) in specs)
             {
                 try
                 {
@@ -1081,18 +830,11 @@ public static class SeasonalAmbientOverlay
         {
             double width = args.NewSize.Width;
             double height = args.NewSize.Height;
-            if (width <= 1) return;
-            foreach (var (shape, xFrac, topOffset, idx) in specs)
+            if (width <= 1 || height <= 1) return;
+            foreach (var (shape, xFrac, yFrac, _, _) in specs)
             {
                 XamlCanvas.SetLeft(shape, xFrac * width);
-                if (verticalFlow && height > 20)
-                {
-                    XamlCanvas.SetTop(shape, ((idx * 97) % Math.Max(40, (int)(height * 0.72))));
-                }
-                else
-                {
-                    XamlCanvas.SetTop(shape, topOffset);
-                }
+                XamlCanvas.SetTop(shape, yFrac * height);
             }
         };
 
@@ -1102,112 +844,172 @@ public static class SeasonalAmbientOverlay
         return canvas;
     }
 
-    private static FrameworkElement CreateParticleShape(SeasonalThemeKind kind, Color color, int index)
+    private static FrameworkElement CreateBokehParticle(
+        SeasonalThemeKind kind,
+        Color color,
+        int depthTier,
+        int index,
+        bool isDark)
     {
-        var brush = new SolidColorBrush(color);
-        if (kind == SeasonalThemeKind.Christmas)
+        if (depthTier == 2)
         {
-            if (index % 2 == 0)
-            {
-                // Crisp 6-pointed snowflake crystal
-                double s = 8 + (index % 3) * 2;
-                var flake = new XamlCanvas { Width = s, Height = s, IsHitTestVisible = false };
-                for (int r = 0; r < 3; r++)
-                {
-                    var bar = new Rectangle
-                    {
-                        Width = s,
-                        Height = 1.6,
-                        RadiusX = 0.8,
-                        RadiusY = 0.8,
-                        Fill = brush,
-                        RenderTransformOrigin = new Point(0.5, 0.5),
-                        RenderTransform = new RotateTransform { Angle = r * 60 }
-                    };
-                    XamlCanvas.SetLeft(bar, 0);
-                    XamlCanvas.SetTop(bar, s / 2 - 0.8);
-                    flake.Children.Add(bar);
-                }
-                return flake;
-            }
-
+            // Large out-of-focus foreground lens bokeh (soft radial falloff -> 0% edge, like Osaurus)
+            double d = 22 + (index % 3) * 6;
             return new Ellipse
             {
-                Width = 5 + (index % 3) * 2,
-                Height = 5 + (index % 3) * 2,
-                Fill = brush,
+                Width = d,
+                Height = d,
+                Fill = CreateSoftRadialBrush(Color.FromArgb(isDark ? (byte)0x42 : (byte)0x30, color.R, color.G, color.B)),
                 IsHitTestVisible = false
             };
         }
 
-        if (kind == SeasonalThemeKind.NewYear)
+        if (depthTier == 1)
         {
-            return new Rectangle
+            if (kind == SeasonalThemeKind.LunarNewYear && index % 2 == 1)
             {
-                Width = 5 + (index % 2) * 2,
-                Height = 5 + (index % 2) * 2,
-                RadiusX = 1.5,
-                RadiusY = 1.5,
-                Fill = brush,
+                // Soft organic teardrop Mai/Đào petal (translucent oval, zero hard corners)
+                return new Ellipse
+                {
+                    Width = 5.5 + (index % 2) * 1.5,
+                    Height = 9.5 + (index % 2) * 2.0,
+                    Fill = new SolidColorBrush(Color.FromArgb(isDark ? (byte)0x84 : (byte)0x78, color.R, color.G, color.B)),
+                    RenderTransformOrigin = new Point(0.5, 0.5),
+                    RenderTransform = new RotateTransform { Angle = (index * 37) % 180 },
+                    IsHitTestVisible = false
+                };
+            }
+
+            // Mid-depth glowing soft bokeh orb
+            double d = 10 + (index % 3) * 2.5;
+            return new Ellipse
+            {
+                Width = d,
+                Height = d,
+                Fill = CreateSoftRadialBrush(Color.FromArgb(isDark ? (byte)0x72 : (byte)0x54, color.R, color.G, color.B)),
                 IsHitTestVisible = false
             };
         }
 
-        return new Rectangle // Lunar New Year blossom petal
+        // Far crisp luminous pinprick stardust
+        double smallD = 4.2 + (index % 2) * 1.4;
+        return new Ellipse
         {
-            Width = 8 + (index % 2) * 2,
-            Height = 4 + (index % 2),
-            RadiusX = 2.5,
-            RadiusY = 2.5,
-            Fill = brush,
+            Width = smallD,
+            Height = smallD,
+            Fill = CreateSoftRadialBrush(Color.FromArgb(isDark ? (byte)0xB8 : (byte)0x84, color.R, color.G, color.B)),
             IsHitTestVisible = false
         };
     }
 
-    private static void StartHorizontalGlide(FrameworkElement element, float travelDistance, double durationSeconds)
+    private static RadialGradientBrush CreateSoftRadialBrush(Color centerColor)
     {
-        element.Loaded += (_, _) =>
+        var brush = new RadialGradientBrush
         {
-            try
-            {
-                var visual = ElementCompositionPreview.GetElementVisual(element);
-                var anim = visual.Compositor.CreateVector3KeyFrameAnimation();
-                anim.InsertKeyFrame(0.0f, new Vector3(0f, 0f, 0f));
-                anim.InsertKeyFrame(0.5f, new Vector3(travelDistance, -2f, 0f));
-                anim.InsertKeyFrame(1.0f, new Vector3(0f, 0f, 0f));
-                anim.Duration = TimeSpan.FromSeconds(durationSeconds);
-                anim.IterationBehavior = AnimationIterationBehavior.Forever;
-                visual.StartAnimation("Offset", anim);
-            }
-            catch
-            {
-            }
+            Center = new Point(0.5, 0.5),
+            GradientOrigin = new Point(0.5, 0.5),
+            RadiusX = 0.5,
+            RadiusY = 0.5,
+            MappingMode = BrushMappingMode.RelativeToBoundingBox
         };
+        brush.GradientStops.Add(new GradientStop { Color = centerColor, Offset = 0.0 });
+        brush.GradientStops.Add(new GradientStop { Color = Color.FromArgb((byte)(centerColor.A * 0.42), centerColor.R, centerColor.G, centerColor.B), Offset = 0.48 });
+        brush.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0x00, centerColor.R, centerColor.G, centerColor.B), Offset = 1.0 });
+        return brush;
     }
 
-    private static void StartGentleSway(FrameworkElement element, float angleAmplitude, double durationSeconds)
+    private static void ApplyAuroraCloud(Border border, SeasonalVisualSpec spec, bool isDark, int cloudIndex)
     {
-        element.Loaded += (_, _) =>
+        (Point center, double rx, double ry, Color color) = (spec.Kind, cloudIndex) switch
         {
-            try
-            {
-                var visual = ElementCompositionPreview.GetElementVisual(element);
-                visual.CenterPoint = new Vector3((float)(element.Width / 2), 0f, 0f);
-                var anim = visual.Compositor.CreateScalarKeyFrameAnimation();
-                anim.InsertKeyFrame(0.0f, -angleAmplitude);
-                anim.InsertKeyFrame(0.5f, angleAmplitude);
-                anim.InsertKeyFrame(1.0f, -angleAmplitude);
-                anim.Duration = TimeSpan.FromSeconds(durationSeconds);
-                anim.IterationBehavior = AnimationIterationBehavior.Forever;
-                visual.StartAnimation("RotationAngleInDegrees", anim);
-            }
-            catch
-            {
-            }
+            (SeasonalThemeKind.LunarNewYear, 0) => (
+                new Point(0.20, 0.0), 0.64, 0.54,
+                isDark ? Color.FromArgb(0x66, 0xC8, 0x10, 0x2E) : Color.FromArgb(0x36, 0xFB, 0x71, 0x85)),
+            (SeasonalThemeKind.LunarNewYear, 1) => (
+                new Point(0.76, 0.04), 0.60, 0.52,
+                isDark ? Color.FromArgb(0x54, 0xF5, 0x9E, 0x0B) : Color.FromArgb(0x3A, 0xFB, 0xBF, 0x24)),
+            (SeasonalThemeKind.LunarNewYear, 2) => (
+                new Point(0.12, 0.94), 0.46, 0.44,
+                isDark ? Color.FromArgb(0x2C, 0xF5, 0x9E, 0x0B) : Color.FromArgb(0x18, 0xF5, 0x9E, 0x0B)),
+            (SeasonalThemeKind.LunarNewYear, _) => (
+                new Point(0.88, 0.94), 0.46, 0.42,
+                isDark ? Color.FromArgb(0x26, 0xDC, 0x26, 0x26) : Color.FromArgb(0x16, 0xFB, 0x71, 0x85)),
+            (_, 0) => (
+                new Point(0.22, 0.0), 0.66, 0.54,
+                isDark ? Color.FromArgb(0x5E, 0x38, 0xBD, 0xF8) : Color.FromArgb(0x34, 0x38, 0xBD, 0xF8)),
+            (_, 1) => (
+                new Point(0.76, 0.04), 0.60, 0.52,
+                isDark ? Color.FromArgb(0x4C, 0xFB, 0xBF, 0x24) : Color.FromArgb(0x34, 0xFA, 0xCC, 0x15)),
+            (_, 2) => (
+                new Point(0.12, 0.94), 0.46, 0.44,
+                isDark ? Color.FromArgb(0x28, 0x25, 0x63, 0xEB) : Color.FromArgb(0x16, 0x38, 0xBD, 0xF8)),
+            _ => (
+                new Point(0.88, 0.94), 0.46, 0.42,
+                isDark ? Color.FromArgb(0x28, 0x8B, 0x5C, 0xF6) : Color.FromArgb(0x16, 0xA7, 0x8B, 0xFA))
         };
+
+        var radial = new RadialGradientBrush
+        {
+            Center = center,
+            GradientOrigin = center,
+            RadiusX = rx,
+            RadiusY = ry,
+            MappingMode = BrushMappingMode.RelativeToBoundingBox
+        };
+        radial.GradientStops.Add(new GradientStop { Color = color, Offset = 0.0 });
+        radial.GradientStops.Add(new GradientStop { Color = Color.FromArgb((byte)(color.A * 0.36), color.R, color.G, color.B), Offset = 0.48 });
+        radial.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0x00, color.R, color.G, color.B), Offset = 1.0 });
+
+        border.Background = radial;
     }
 
-    private static void StartSoftTwinkle(FrameworkElement element, float minOpacity, float maxOpacity, double durationSeconds)
+    private static void ApplySidebarSoftWash(Border border, SeasonalVisualSpec spec, bool isDark)
+    {
+        Color bottomColor = isDark ? spec.SidebarGlowBottomDark : spec.SidebarGlowBottomLight;
+        var radial = new RadialGradientBrush
+        {
+            Center = new Point(0.32, 0.92),
+            GradientOrigin = new Point(0.28, 0.94),
+            RadiusX = 0.85,
+            RadiusY = 0.48,
+            MappingMode = BrushMappingMode.RelativeToBoundingBox
+        };
+        radial.GradientStops.Add(new GradientStop { Color = bottomColor, Offset = 0.0 });
+        radial.GradientStops.Add(new GradientStop { Color = Color.FromArgb((byte)(bottomColor.A / 2), bottomColor.R, bottomColor.G, bottomColor.B), Offset = 0.52 });
+        radial.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0x00, bottomColor.R, bottomColor.G, bottomColor.B), Offset = 1.0 });
+        border.Background = radial;
+    }
+
+    private static Polygon CreateTriangle(
+        double x1, double y1,
+        double x2, double y2,
+        double x3, double y3,
+        Brush fill) =>
+        new()
+        {
+            Points = new PointCollection
+            {
+                new Point(x1, y1),
+                new Point(x2, y2),
+                new Point(x3, y3)
+            },
+            Fill = fill,
+            IsHitTestVisible = false
+        };
+
+    private static bool TryResolveActiveSpec(SeasonalThemeKind kind, bool highContrast, out SeasonalVisualSpec? spec)
+    {
+        if (kind == SeasonalThemeKind.None || highContrast)
+        {
+            spec = null;
+            return false;
+        }
+
+        spec = SeasonalThemePalette.GetSpec(kind);
+        return spec is not null;
+    }
+
+    private static void StartSoftBreathing(FrameworkElement element, float minOpacity, float maxOpacity, double durationSeconds)
     {
         element.Loaded += (_, _) =>
         {
@@ -1226,9 +1028,84 @@ public static class SeasonalAmbientOverlay
             {
             }
         };
+        element.Unloaded += (_, _) =>
+        {
+            try { ElementCompositionPreview.GetElementVisual(element).StopAnimation("Opacity"); } catch { }
+        };
     }
 
-    private static void StartFireworkBloom(FrameworkElement element, int index)
+    private static void StartSlowSpin(FrameworkElement element, double durationSeconds)
+    {
+        element.Loaded += (_, _) =>
+        {
+            try
+            {
+                var visual = ElementCompositionPreview.GetElementVisual(element);
+                visual.CenterPoint = new Vector3((float)(element.Width / 2), (float)(element.Height / 2), 0f);
+                var linear = visual.Compositor.CreateLinearEasingFunction();
+                var anim = visual.Compositor.CreateScalarKeyFrameAnimation();
+                anim.InsertKeyFrame(0.0f, 0f, linear);
+                anim.InsertKeyFrame(1.0f, 360f, linear);
+                anim.Duration = TimeSpan.FromSeconds(durationSeconds);
+                anim.IterationBehavior = AnimationIterationBehavior.Forever;
+                visual.StartAnimation("RotationAngleInDegrees", anim);
+            }
+            catch
+            {
+            }
+        };
+        element.Unloaded += (_, _) =>
+        {
+            try { ElementCompositionPreview.GetElementVisual(element).StopAnimation("RotationAngleInDegrees"); } catch { }
+        };
+    }
+
+    private static void StartShootingStarGlide(FrameworkElement element, float travelDistance, double durationSeconds)
+    {
+        element.Loaded += (_, _) =>
+        {
+            try
+            {
+                var visual = ElementCompositionPreview.GetElementVisual(element);
+                var compositor = visual.Compositor;
+
+                var offsetAnim = compositor.CreateVector3KeyFrameAnimation();
+                offsetAnim.InsertKeyFrame(0.0f, new Vector3(-24f, 5f, 0f));
+                offsetAnim.InsertKeyFrame(0.45f, new Vector3(travelDistance, -6f, 0f));
+                offsetAnim.InsertKeyFrame(1.0f, new Vector3(travelDistance + 18f, -8f, 0f));
+                offsetAnim.Duration = TimeSpan.FromSeconds(durationSeconds);
+                offsetAnim.IterationBehavior = AnimationIterationBehavior.Forever;
+                visual.StartAnimation("Offset", offsetAnim);
+
+                var opAnim = compositor.CreateScalarKeyFrameAnimation();
+                opAnim.InsertKeyFrame(0.0f, 0.0f);
+                opAnim.InsertKeyFrame(0.14f, 0.88f);
+                opAnim.InsertKeyFrame(0.40f, 0.72f);
+                opAnim.InsertKeyFrame(0.54f, 0.0f);
+                opAnim.InsertKeyFrame(1.0f, 0.0f);
+                opAnim.Duration = TimeSpan.FromSeconds(durationSeconds);
+                opAnim.IterationBehavior = AnimationIterationBehavior.Forever;
+                visual.StartAnimation("Opacity", opAnim);
+            }
+            catch
+            {
+            }
+        };
+        element.Unloaded += (_, _) =>
+        {
+            try
+            {
+                var v = ElementCompositionPreview.GetElementVisual(element);
+                v.StopAnimation("Offset");
+                v.StopAnimation("Opacity");
+            }
+            catch
+            {
+            }
+        };
+    }
+
+    private static void StartSoftFireworkPulse(FrameworkElement element, int index)
     {
         element.Loaded += (_, _) =>
         {
@@ -1238,23 +1115,23 @@ public static class SeasonalAmbientOverlay
                 var compositor = visual.Compositor;
                 visual.CenterPoint = new Vector3((float)(element.Width / 2), (float)(element.Height / 2), 0f);
 
-                double duration = 2.6 + (index % 3) * 0.65;
-                TimeSpan delay = TimeSpan.FromMilliseconds(index * 420);
+                double duration = 4.6 + (index % 3) * 1.1;
+                TimeSpan delay = TimeSpan.FromMilliseconds(index * 750);
 
                 var scaleAnim = compositor.CreateVector3KeyFrameAnimation();
-                scaleAnim.InsertKeyFrame(0.0f, new Vector3(0.22f, 0.22f, 1f));
-                scaleAnim.InsertKeyFrame(0.55f, new Vector3(1.12f, 1.12f, 1f));
-                scaleAnim.InsertKeyFrame(1.0f, new Vector3(0.28f, 0.28f, 1f));
+                scaleAnim.InsertKeyFrame(0.0f, new Vector3(0.48f, 0.48f, 1f));
+                scaleAnim.InsertKeyFrame(0.55f, new Vector3(1.06f, 1.06f, 1f));
+                scaleAnim.InsertKeyFrame(1.0f, new Vector3(0.52f, 0.52f, 1f));
                 scaleAnim.Duration = TimeSpan.FromSeconds(duration);
                 scaleAnim.DelayTime = delay;
                 scaleAnim.IterationBehavior = AnimationIterationBehavior.Forever;
                 visual.StartAnimation("Scale", scaleAnim);
 
                 var opAnim = compositor.CreateScalarKeyFrameAnimation();
-                opAnim.InsertKeyFrame(0.0f, 0.15f);
-                opAnim.InsertKeyFrame(0.35f, 1.0f);
-                opAnim.InsertKeyFrame(0.75f, 0.72f);
-                opAnim.InsertKeyFrame(1.0f, 0.10f);
+                opAnim.InsertKeyFrame(0.0f, 0.16f);
+                opAnim.InsertKeyFrame(0.42f, 0.92f);
+                opAnim.InsertKeyFrame(0.76f, 0.64f);
+                opAnim.InsertKeyFrame(1.0f, 0.14f);
                 opAnim.Duration = TimeSpan.FromSeconds(duration);
                 opAnim.DelayTime = delay;
                 opAnim.IterationBehavior = AnimationIterationBehavior.Forever;
@@ -1264,14 +1141,21 @@ public static class SeasonalAmbientOverlay
             {
             }
         };
+        element.Unloaded += (_, _) =>
+        {
+            try
+            {
+                var v = ElementCompositionPreview.GetElementVisual(element);
+                v.StopAnimation("Scale");
+                v.StopAnimation("Opacity");
+            }
+            catch
+            {
+            }
+        };
     }
 
-    private static void StartParticleAnimation(
-        FrameworkElement element,
-        SeasonalThemeKind kind,
-        int index,
-        double dropDistance,
-        bool isSurfaceSlow)
+    private static void StartBokehDrift(FrameworkElement element, SeasonalThemeKind kind, int depthTier, int index)
     {
         try
         {
@@ -1280,60 +1164,46 @@ public static class SeasonalAmbientOverlay
             visual.StopAnimation("Offset");
             visual.StopAnimation("Opacity");
             visual.StopAnimation("RotationAngleInDegrees");
-
             visual.CenterPoint = new Vector3((float)(element.Width / 2), (float)(element.Height / 2), 0f);
 
-            if (kind == SeasonalThemeKind.NewYear)
-            {
-                double cycleSeconds = (isSurfaceSlow ? 3.8 : 2.8) + (index % 4) * 0.75;
-                var opacityAnim = compositor.CreateScalarKeyFrameAnimation();
-                opacityAnim.InsertKeyFrame(0.0f, 0.14f);
-                opacityAnim.InsertKeyFrame(0.45f, isSurfaceSlow ? 0.72f : 0.95f);
-                opacityAnim.InsertKeyFrame(1.0f, 0.14f);
-                opacityAnim.Duration = TimeSpan.FromSeconds(cycleSeconds);
-                opacityAnim.DelayTime = TimeSpan.FromMilliseconds(index * 240);
-                opacityAnim.IterationBehavior = AnimationIterationBehavior.Forever;
-                visual.StartAnimation("Opacity", opacityAnim);
-
-                var rotAnim = compositor.CreateScalarKeyFrameAnimation();
-                rotAnim.InsertKeyFrame(0.0f, 45f);
-                rotAnim.InsertKeyFrame(1.0f, 225f);
-                rotAnim.Duration = TimeSpan.FromSeconds(cycleSeconds * 2);
-                rotAnim.IterationBehavior = AnimationIterationBehavior.Forever;
-                visual.StartAnimation("RotationAngleInDegrees", rotAnim);
-                return;
-            }
-
-            double driftSeconds = (isSurfaceSlow ? 6.2 : 4.4) + (index % 4) * 0.85;
-            float swayX = (index % 2 == 0 ? 1f : -1f) * (kind == SeasonalThemeKind.Christmas ? 12f : 16f);
-            float midY = (float)(dropDistance * 0.45);
-            float endY = (float)dropDistance;
+            // Slower, dreamier cinematic float (like Osaurus)
+            double duration = (depthTier switch { 2 => 11.5, 1 => 9.0, _ => 7.2 }) + (index % 4) * 1.1;
+            TimeSpan delay = TimeSpan.FromMilliseconds(index * 260);
+            float swayX = (index % 2 == 0 ? 1f : -1f) * (depthTier == 2 ? 22f : 15f);
+            float deltaY = kind == SeasonalThemeKind.NewYear
+                ? -(depthTier == 2 ? 62f : 94f)   // Gentle rising champagne bokeh
+                : (depthTier == 2 ? 68f : 108f);  // Gentle spring breeze drift
 
             var offsetAnim = compositor.CreateVector3KeyFrameAnimation();
-            offsetAnim.InsertKeyFrame(0.0f, new Vector3(0f, -12f, 0f));
-            offsetAnim.InsertKeyFrame(0.5f, new Vector3(swayX, midY, 0f));
-            offsetAnim.InsertKeyFrame(1.0f, new Vector3(-swayX * 0.6f, endY, 0f));
-            offsetAnim.Duration = TimeSpan.FromSeconds(driftSeconds);
-            offsetAnim.DelayTime = TimeSpan.FromMilliseconds(index * 300);
+            offsetAnim.InsertKeyFrame(0.0f, new Vector3(0f, 0f, 0f));
+            offsetAnim.InsertKeyFrame(0.5f, new Vector3(swayX, deltaY * 0.5f, 0f));
+            offsetAnim.InsertKeyFrame(1.0f, new Vector3(swayX * 0.35f, deltaY, 0f));
+            offsetAnim.Duration = TimeSpan.FromSeconds(duration);
+            offsetAnim.DelayTime = delay;
             offsetAnim.IterationBehavior = AnimationIterationBehavior.Forever;
             visual.StartAnimation("Offset", offsetAnim);
 
+            float peakOpacity = depthTier switch { 2 => 0.85f, 1 => 0.90f, _ => 0.95f };
             var fadeAnim = compositor.CreateScalarKeyFrameAnimation();
             fadeAnim.InsertKeyFrame(0.0f, 0.0f);
-            fadeAnim.InsertKeyFrame(0.25f, isSurfaceSlow ? 0.68f : 0.88f);
-            fadeAnim.InsertKeyFrame(0.8f, isSurfaceSlow ? 0.56f : 0.78f);
+            fadeAnim.InsertKeyFrame(0.24f, peakOpacity);
+            fadeAnim.InsertKeyFrame(0.76f, peakOpacity * 0.82f);
             fadeAnim.InsertKeyFrame(1.0f, 0.0f);
-            fadeAnim.Duration = TimeSpan.FromSeconds(driftSeconds);
-            fadeAnim.DelayTime = TimeSpan.FromMilliseconds(index * 300);
+            fadeAnim.Duration = TimeSpan.FromSeconds(duration);
+            fadeAnim.DelayTime = delay;
             fadeAnim.IterationBehavior = AnimationIterationBehavior.Forever;
             visual.StartAnimation("Opacity", fadeAnim);
 
-            var spinAnim = compositor.CreateScalarKeyFrameAnimation();
-            spinAnim.InsertKeyFrame(0.0f, (index * 30) % 360);
-            spinAnim.InsertKeyFrame(1.0f, ((index * 30) % 360) + 180f);
-            spinAnim.Duration = TimeSpan.FromSeconds(driftSeconds);
-            spinAnim.IterationBehavior = AnimationIterationBehavior.Forever;
-            visual.StartAnimation("RotationAngleInDegrees", spinAnim);
+            if (kind == SeasonalThemeKind.LunarNewYear && depthTier == 1 && index % 2 == 1)
+            {
+                var spinAnim = compositor.CreateScalarKeyFrameAnimation();
+                spinAnim.InsertKeyFrame(0.0f, (index * 30) % 360);
+                spinAnim.InsertKeyFrame(1.0f, ((index * 30) % 360) + 150f);
+                spinAnim.Duration = TimeSpan.FromSeconds(duration);
+                spinAnim.DelayTime = delay;
+                spinAnim.IterationBehavior = AnimationIterationBehavior.Forever;
+                visual.StartAnimation("RotationAngleInDegrees", spinAnim);
+            }
         }
         catch
         {

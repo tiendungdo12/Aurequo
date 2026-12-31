@@ -1,1 +1,3 @@
-@call "%~dp0run.cmd" --debug %*
+@echo off
+call "%~dp0run.cmd" --debug %*
+exit /b %ERRORLEVEL%

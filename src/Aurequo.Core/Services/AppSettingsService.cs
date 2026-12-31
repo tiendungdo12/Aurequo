@@ -17,6 +17,14 @@ public class AppSettingsService
     private readonly object _lock = new();
     private AppSettings _current;
 
+    /// <summary>
+    /// <see langword="true"/> when no <c>settings.json</c> existed on disk at startup (brand-new install).
+    /// </summary>
+    public bool IsFreshInstall { get; }
+
+    /// <summary>Full path to the active <c>settings.json</c> file.</summary>
+    public string SettingsFilePath => _settingsPath;
+
     public event EventHandler<AppSettings>? SettingsChanged;
 
     public AppSettingsService(string? customPath = null)
@@ -33,6 +41,7 @@ public class AppSettingsService
             _settingsPath = Path.Combine(appDir, "settings.json");
         }
 
+        IsFreshInstall = !File.Exists(_settingsPath);
         _current = LoadFromDisk();
     }
 
@@ -100,9 +109,17 @@ public class AppSettingsService
                         .Where(w => w is not null && !string.IsNullOrWhiteSpace(w.Path))
                         .ToArray();
 
+                    // Existing settings.json files created before HasCompletedInitialSetup was introduced
+                    // belong to upgrading users; mark initial setup complete so they are not interrupted.
+                    bool hasSetupFlagInJson = json.Contains("\"HasCompletedInitialSetup\"", StringComparison.OrdinalIgnoreCase);
+                    bool effectiveInitialSetupDone = hasSetupFlagInJson
+                        ? loaded.HasCompletedInitialSetup
+                        : true;
+
                     return NormalizeForSave(loaded with
                     {
-                        WorkspaceFolders = workspaceFolders
+                        WorkspaceFolders = workspaceFolders,
+                        HasCompletedInitialSetup = effectiveInitialSetupDone
                     });
                 }
             }

@@ -57,3 +57,9 @@ internal sealed partial class GitHubApiJsonContext : JsonSerializerContext;
 [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]
 [JsonSerializable(typeof(GitLabSkillSourceProvider.GitLabTreeNode[]))]
 internal sealed partial class GitLabApiJsonContext : JsonSerializerContext;
+
+[JsonSourceGenerationOptions(
+    PropertyNameCaseInsensitive = true,
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(InventorySnapshotStore.SnapshotDocument))]
+internal sealed partial class InventorySnapshotJsonContext : JsonSerializerContext;

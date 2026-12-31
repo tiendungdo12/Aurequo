@@ -120,7 +120,7 @@ public sealed class McpPageUiTests
             // 6. Dynamic Target filter (OpenAI Codex)
             var targetFilter = FindByAutomationId<ComboBox>("Mcp_TargetFilter");
             int codexIndex = targetFilter.Items
-                .Select((item, idx) => (Label: item?.ToString() ?? string.Empty, Index: idx))
+                .Select((item, idx) => (Label: GetComboItemLabel(item), Index: idx))
                 .First(x => x.Label.Contains("Codex", StringComparison.OrdinalIgnoreCase)).Index;
             await SelectComboAsync(targetFilter, codexIndex, 220);
             Assert.IsNotNull(TryFindByAutomationId<FrameworkElement>("Mcp_Card_docs-http"));
@@ -131,7 +131,10 @@ public sealed class McpPageUiTests
             Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Mcp_ViewSelector"),
                 "MCP Servers must render unified single view without By Server / By Agent tabs.");
             await InvokeAsync(FindByAutomationId<Button>("Mcp_CheckUpdates"), 240);
-            Assert.IsTrue(FindByAutomationId<InfoBar>("Mcp_Feedback").IsOpen);
+            Assert.IsTrue(
+                TryFindByAutomationId<InfoBar>("Mcp_Feedback")?.IsOpen == true
+                || (scope.Store.GetSnapshot().Toasts?.Any(t => t.AutomationId == "Mcp_FeedbackToast") == true),
+                "Check updates must emit either an inline warning/error InfoBar or a Success toast.");
 
             await InvokeAsync(FindByAutomationId<Button>("Mcp_ServerRow_context7"), 180);
             await InvokeAsync(FindByAutomationId<Button>("Mcp_OpenCfgBtn_context7_global_antigravity"), 160);
@@ -418,15 +421,16 @@ public sealed class McpPageUiTests
 
             // 5. Test health check (HTTP 200 via stub handler + STDIO cmd.exe)
             await InvokeAsync(FindByAutomationId<Button>("Mcp_Test_remote-docs"), 300);
-            var feedbackBar = FindByAutomationId<InfoBar>("Mcp_Feedback");
-            Assert.IsTrue(feedbackBar.IsOpen);
-            Assert.IsTrue(feedbackBar.Title.Contains("Health check passed", StringComparison.OrdinalIgnoreCase));
-            Assert.IsTrue(feedbackBar.Message.Contains("200", StringComparison.Ordinal));
+            var healthToast = scope.Store.GetSnapshot().Toasts?.LastOrDefault(t => t.AutomationId == "Mcp_FeedbackToast");
+            Assert.IsNotNull(healthToast, "Passing health check must publish a Success toast.");
+            Assert.IsTrue(healthToast.ResolveTitle("en-US").Contains("Health check passed", StringComparison.OrdinalIgnoreCase));
+            Assert.IsTrue((healthToast.ResolveMessage?.Invoke("en-US") ?? string.Empty).Contains("200", StringComparison.Ordinal));
 
             await InvokeAsync(FindByAutomationId<Button>("Mcp_ServerRow_local-demo"), 160);
             await InvokeAsync(FindByAutomationId<Button>("Mcp_Test_local-demo"), 260);
-            feedbackBar = FindByAutomationId<InfoBar>("Mcp_Feedback");
-            Assert.IsTrue(feedbackBar.Title.Contains("Health check passed", StringComparison.OrdinalIgnoreCase));
+            healthToast = scope.Store.GetSnapshot().Toasts?.LastOrDefault(t => t.AutomationId == "Mcp_FeedbackToast");
+            Assert.IsNotNull(healthToast);
+            Assert.IsTrue(healthToast.ResolveTitle("en-US").Contains("Health check passed", StringComparison.OrdinalIgnoreCase));
 
             // 6. ToggleSwitch disable/restore: JSON stash round-trip + Codex native enabled = false
             await InvokeAsync(FindByAutomationId<Button>("Mcp_ServerRow_remote-docs"), 160);
@@ -880,8 +884,9 @@ public sealed class McpPageUiTests
                   "command": "npx",
                   "args": ["-y", "@demo/floating"]
                 },
-                "broken-remote": {
-                  "url": "https://offline.local/mcp"
+                "broken-pkg": {
+                  "command": "npx",
+                  "args": ["-y", "@demo/missing-pkg@1.0.0"]
                 }
               }
             }
@@ -901,13 +906,13 @@ public sealed class McpPageUiTests
                     DateTimeOffset.UtcNow)
                 : new McpUpdateCheckResult(
                     item.CanonicalId,
-                    McpUpdateStatus.RemoteUnreachable,
-                    McpPackageEcosystem.None,
-                    null,
-                    null,
-                    null,
-                    "Remote · Unreachable",
-                    "Connection refused by https://offline.local/mcp",
+                    McpUpdateStatus.Error,
+                    McpPackageEcosystem.Npm,
+                    "@demo/missing-pkg",
+                    PinnedVersion: "1.0.0",
+                    LatestVersion: null,
+                    "Package not found",
+                    "npm package '@demo/missing-pkg' could not be resolved from registry.",
                     DateTimeOffset.UtcNow));
 
         using var scope = new IsolatedStoreScope();
@@ -922,16 +927,16 @@ public sealed class McpPageUiTests
             // 1. Summary bar & per-row check badges
             Assert.IsNotNull(await WaitForElementAsync<FrameworkElement>("Mcp_UpdateSummaryBar"));
             Assert.IsNotNull(await WaitForElementAsync<FrameworkElement>("Mcp_ServerRow_floating-pkg_CheckBadge"));
-            Assert.IsNotNull(await WaitForElementAsync<FrameworkElement>("Mcp_ServerRow_broken-remote_CheckBadge"));
+            Assert.IsNotNull(await WaitForElementAsync<FrameworkElement>("Mcp_ServerRow_broken-pkg_CheckBadge"));
 
-            // 2. View issues filters and selects broken-remote, showing full diagnostics card + Edit config button
+            // 2. View issues filters and selects broken-pkg, showing full diagnostics card + Edit config + Recheck button
             var viewIssuesBtn = await WaitForElementAsync<Button>("Mcp_ViewIssues");
             await InvokeAsync(viewIssuesBtn, 260);
-            Assert.IsNotNull(await WaitForElementAsync<FrameworkElement>("Mcp_CheckCard_broken-remote"));
-            var issueDetail = FindByAutomationId<TextBlock>("Mcp_CheckDetail_broken-remote");
-            Assert.IsTrue(issueDetail.Text.Contains("Connection refused", StringComparison.Ordinal));
-            Assert.IsNotNull(TryFindByAutomationId<Button>("Mcp_FixEdit_broken-remote"));
-            Assert.IsNotNull(TryFindByAutomationId<Button>("Mcp_Recheck_broken-remote"));
+            Assert.IsNotNull(await WaitForElementAsync<FrameworkElement>("Mcp_CheckCard_broken-pkg"));
+            var issueDetail = FindByAutomationId<TextBlock>("Mcp_CheckDetail_broken-pkg");
+            Assert.IsTrue(issueDetail.Text.Contains("@demo/missing-pkg", StringComparison.Ordinal));
+            Assert.IsNotNull(TryFindByAutomationId<Button>("Mcp_FixEdit_broken-pkg"));
+            Assert.IsNotNull(TryFindByAutomationId<Button>("Mcp_Recheck_broken-pkg"));
 
             // 3. Toggle back to show all, select floating-pkg, and Pin v3.2.0
             await InvokeAsync(FindByAutomationId<Button>("Mcp_ViewIssues"), 220);
@@ -1138,6 +1143,63 @@ public sealed class McpPageUiTests
             {
                 await SelectComboAsync(combo, 0, 120);
             }
+        }
+    }
+
+    [UITestMethod]
+    public async Task QuickSetupDialog_FreshInstall_ReplacesBanner_ConfiguresAgentsAndPersists()
+    {
+        using var paths = new TestPathsScope();
+        using var scope = new IsolatedStoreScope(configureSettings: s => s with { HasCompletedInitialSetup = false });
+        Assert.IsTrue(scope.Store.IsFreshInstall, "Fresh temp settings path must be detected as a fresh install.");
+        Assert.IsFalse(scope.Store.GetSnapshot().Settings.HasCompletedInitialSetup);
+
+        try
+        {
+            await MountAsync(CreateHermeticShell(scope.Store, paths), settleMs: 360);
+
+            // Old MCP onboarding InfoBar is removed; 1-step QuickSetupDialog opens automatically on fresh install
+            Assert.IsNull(TryFindByAutomationId<InfoBar>("Mcp_OnboardingBanner"),
+                "Old Mcp_OnboardingBanner must be removed in favor of QuickSetupDialog.");
+
+            var dialog = await WaitForElementAsync<ContentDialog>("QuickSetup_Dialog", includePopups: true);
+            Assert.IsNotNull(dialog);
+
+            // Change Zed visibility to Hidden right inside QuickSetupDialog and click Done
+            var zedCombo = await WaitForElementAsync<ComboBox>("QuickSetup_AgentMode_zed", includePopups: true);
+            zedCombo.SelectedIndex = 2; // Hidden
+            await WaitForUiAsync(150);
+
+            var doneBtn = await WaitForElementAsync<Button>("QuickSetup_DoneButton", includePopups: true);
+            await InvokeAsync(doneBtn, 320);
+
+            Assert.IsTrue(scope.Store.GetSnapshot().Settings.HasCompletedInitialSetup,
+                "Completing Quick Setup must persist HasCompletedInitialSetup = true.");
+            Assert.AreEqual(Aurequo.Core.Models.AgentVisibilityMode.Hidden,
+                scope.Store.GetSnapshot().Settings.GetAgentVisibility(Aurequo.Core.Models.AgentCatalog.KeyZed),
+                "Agent visibility selected in Quick Setup Dialog must persist.");
+            Assert.IsNull(TryFindByAutomationId<ContentDialog>("QuickSetup_Dialog", includePopups: true));
+
+            // Existing v1.0.2 settings.json upgrade must NOT auto-open QuickSetupDialog
+            string upgradePath = Path.Combine(scope.TempDir, "upgrade-settings.json");
+            File.WriteAllText(upgradePath, """{ "Theme": "Dark" }""");
+            var upgradedSvc = new Aurequo.Core.Services.AppSettingsService(upgradePath);
+            Assert.IsFalse(upgradedSvc.IsFreshInstall);
+            Assert.IsTrue(upgradedSvc.Current.HasCompletedInitialSetup,
+                "Existing settings.json files without HasCompletedInitialSetup must default to completed.");
+
+            // Settings -> Run initial setup button reopens QuickSetupDialog on demand
+            scope.Store.RequestNavigate(AppRoute.Settings);
+            await WaitForElementAsync<FrameworkElement>("SettingsPage");
+            await WaitForUiAsync(260);
+            var runSetupBtn = await WaitForElementAsync<Button>("Setting_Agents_RunSetupButton");
+            await InvokeAsync(runSetupBtn, 300);
+            Assert.IsNotNull(await WaitForElementAsync<ContentDialog>("QuickSetup_Dialog", includePopups: true),
+                "Clicking Run initial setup in Settings must reopen QuickSetupDialog.");
+        }
+        finally
+        {
+            await DismissAllOpenDialogsAsync();
         }
     }
 

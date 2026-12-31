@@ -142,18 +142,11 @@ public sealed class ShellAndTrayE2ETests
         bool hasLiveRegion = Elements().Any(e => AutomationProperties.GetLiveSetting(e) != AutomationLiveSetting.Off);
         Assert.IsTrue(hasLiveRegion, "UseAnnounce live region should be mounted in AppShellComponent.");
 
-        // Verify the build capability and the session-gated DevtoolsMenu state.
-        var devtools = TryFindByAutomationId<FrameworkElement>("Shell_DevtoolsMenu");
+        // Verify Reactor.DevtoolsSupport host switch in Debug (Reactor preview.19 removed DevtoolsMenu in favor of winapp WinUI DevTools).
 #if DEBUG
         Assert.IsTrue(
             AppContext.TryGetSwitch("Reactor.DevtoolsSupport", out bool devtoolsSupport) && devtoolsSupport,
             "Debug builds must enable the Reactor.DevtoolsSupport host configuration switch.");
-        Assert.AreEqual(
-            Microsoft.UI.Reactor.ReactorApp.DevtoolsEnabled,
-            devtools is not null,
-            "Shell_DevtoolsMenu must be mounted exactly when Reactor devtools are enabled for this session.");
-#else
-        Assert.IsNull(devtools, "Shell_DevtoolsMenu must be omitted in Release builds.");
 #endif
     }
 

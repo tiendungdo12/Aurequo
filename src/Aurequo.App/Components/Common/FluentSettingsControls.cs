@@ -181,7 +181,8 @@ public static class FluentSettingsControls
         Action<bool>? onExpandedChanged = null,
         Element?[]? items = null,
         string? toolTip = null,
-        string? automationId = null)
+        string? automationId = null,
+        bool isContentInteractive = false)
     {
         Element[] activeItems = items?.Where(static x => x is not null).Select(static x => x!).ToArray() ?? [];
         void Toggle() => onExpandedChanged?.Invoke(!isExpanded);
@@ -206,61 +207,58 @@ public static class FluentSettingsControls
                 titleStack.Grid(0, 1))
             : titleStack;
 
-        var headerButton = Button(headerAndIcon, Toggle)
+        bool hasBody = isExpanded && activeItems.Length > 0;
+
+        // Single full-width subtle Button owns hover, pressed, focus, and click across the
+        // entire header so feedback never splits at the badge/chevron column boundary.
+        var toggleButton = Button(Border().IsHitTestVisible(false), Toggle)
             .SubtleButton()
             .Set(ApplyNeutralExpanderFeedback)
-            .BorderThickness(0)
-            .CornerRadius(0)
-            .Padding(16, 14)
+            .BorderThickness(1)
+            .CornerRadius(hasBody ? new CornerRadius(3, 3, 0, 0) : new CornerRadius(3))
+            .Padding(0)
             .MinHeight(66)
             .HAlign(HorizontalAlignment.Stretch)
-            .HorizontalContentAlignment(HorizontalAlignment.Stretch)
+            .VAlign(VerticalAlignment.Stretch)
             .AutomationName(header);
 
         if (!string.IsNullOrWhiteSpace(automationId))
         {
-            headerButton = headerButton.AutomationId($"{automationId}_HeaderButton");
+            toggleButton = toggleButton.AutomationId($"{automationId}_Toggle");
         }
 
-        var chevronButton = Button(
-                FluentGlyph(isExpanded ? FluentIcons.ChevronUp : FluentIcons.ChevronDown, 12, Theme.SecondaryText)
-                    .HAlign(HorizontalAlignment.Center)
-                    .VAlign(VerticalAlignment.Center),
-                Toggle)
-            .SubtleButton()
-            .Set(ApplyNeutralExpanderFeedback)
-            .BorderThickness(0)
-            .CornerRadius(4)
-            .Padding(10, 8)
-            .Margin(0, 0, 8, 0)
-            .VAlign(VerticalAlignment.Center)
-            .AutomationName(header);
-
-        if (!string.IsNullOrWhiteSpace(automationId))
-        {
-            chevronButton = chevronButton.AutomationId($"{automationId}_Toggle");
-        }
-
-        // One hit-test surface across the whole header, including gaps and independent actions.
-        // The first layer paints behind all children and never participates in hit testing.
-        var headerRow = Grid([GridSize.Star()], [GridSize.Star()],
-                Border().IsHitTestVisible(false).Grid(0, 0),
-                Grid(
-            [GridSize.Star(), GridSize.Auto, GridSize.Auto],
-            [GridSize.Auto],
-            headerButton.Grid(0, 0),
-            content is not null
-                ? Border(content)
+        // Visual header content sits above the unified toggle button; passive labels,
+        // badges, and the chevron stay click-through while interactive actions stay clickable.
+        var headerRow = Grid([GridSize.Star()], [GridSize.Auto],
+            toggleButton.Grid(0, 0),
+            Grid(
+                [GridSize.Star(), GridSize.Auto, GridSize.Auto],
+                [GridSize.Auto],
+                Border(headerAndIcon)
+                    .Padding(16, 14)
+                    .MinHeight(66)
+                    .IsHitTestVisible(false)
+                    .Grid(0, 0),
+                content is not null
+                    ? Border(content)
+                        .VAlign(VerticalAlignment.Center)
+                        .Margin(8, 0, 4, 0)
+                        .IsHitTestVisible(isContentInteractive)
+                        .Grid(0, 1)
+                    : null,
+                Border(
+                    FluentGlyph(isExpanded ? FluentIcons.ChevronUp : FluentIcons.ChevronDown, 12, Theme.SecondaryText)
+                        .HAlign(HorizontalAlignment.Center)
+                        .VAlign(VerticalAlignment.Center))
+                    .Padding(10, 8)
+                    .Margin(0, 0, 8, 0)
                     .VAlign(VerticalAlignment.Center)
-                    .Margin(8, 0, 4, 0)
-                    .Grid(0, 1)
-                : null,
-            chevronButton.Grid(0, 2)).Grid(0, 0))
-            .Background(Theme.Ref("SystemControlTransparentBrush"))
-            .OnMount(static element => AttachHeaderHover((Grid)element));
+                    .IsHitTestVisible(false)
+                    .Grid(0, 2))
+                .Grid(0, 0));
 
         Element? body = null;
-        if (isExpanded && activeItems.Length > 0)
+        if (hasBody)
         {
             var bodyChildren = new List<Element>(activeItems.Length * 2);
             foreach (var item in activeItems)
@@ -304,75 +302,38 @@ public static class FluentSettingsControls
         return container;
     }
 
-    private static readonly AccessibilitySettings Accessibility = new();
     private static readonly UISettings SystemColors = new();
-
-    private static void AttachHeaderHover(Grid header)
-    {
-        bool hovered = false;
-        void Paint()
-        {
-            if (header.Children.Count == 0 || header.Children[0] is not Border surface)
-                return;
-
-            bool highContrast = Accessibility.HighContrast;
-            bool dark = header.ActualTheme == ElementTheme.Dark;
-            surface.CornerRadius = new CornerRadius(3, 3, 0, 0);
-            // Use a system foreground outline in High Contrast rather than putting
-            // a selection fill behind controls whose foregrounds have not changed.
-            surface.Background = hovered && !highContrast
-                ? new SolidColorBrush(dark ? Color.FromArgb(0x0F, 255, 255, 255) : Color.FromArgb(0x09, 0, 0, 0))
-                : null;
-            surface.BorderBrush = hovered && highContrast
-                ? new SolidColorBrush(SystemColors.GetColorValue(UIColorType.Foreground))
-                : null;
-        }
-
-        // Keep the stroke geometry fixed so moving the pointer never triggers layout.
-        header.Loaded += (_, _) =>
-        {
-            if (header.Children[0] is Border surface)
-                surface.BorderThickness = new Thickness(1);
-            Paint();
-        };
-        header.Unloaded += (_, _) => { hovered = false; Paint(); };
-        header.ActualThemeChanged += (_, _) => Paint();
-        header.PointerEntered += (_, args) =>
-        {
-            if (args.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch)
-                return;
-            hovered = true;
-            Paint();
-        };
-        header.PointerExited += (_, args) =>
-        {
-            if (args.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch)
-                return;
-            hovered = false;
-            Paint();
-        };
-    }
 
     private static void ApplyNeutralExpanderFeedback(Button button)
     {
-        // The row owns hover; the native buttons still own pressed and keyboard focus feedback.
+        // Keep full-row hover and pressed feedback neutral gray even under seasonal themes
+        // (which tint SubtleFillColorSecondary/TertiaryBrush for navigation items).
         var themes = button.Resources.ThemeDictionaries;
         if (themes.ContainsKey("Light"))
         {
             return;
         }
 
-        themes["Light"] = CreateFeedback(0x00, 0x06);
-        themes["Dark"] = CreateFeedback(0xFF, 0x0A);
+        themes["Light"] = CreateFeedback(0x00, 0x09, 0x06);
+        themes["Dark"] = CreateFeedback(0xFF, 0x0F, 0x0A);
         themes["HighContrast"] = new ResourceDictionary
         {
-            ["SubtleButtonBackgroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent)
+            // Use a system foreground outline in High Contrast rather than putting
+            // a selection fill behind sibling controls whose foregrounds do not invert.
+            ["SubtleButtonBackgroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            ["SubtleButtonBackgroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            ["SubtleButtonBorderBrush"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            ["SubtleButtonBorderBrushPointerOver"] = new SolidColorBrush(SystemColors.GetColorValue(UIColorType.Foreground)),
+            ["SubtleButtonBorderBrushPressed"] = new SolidColorBrush(SystemColors.GetColorValue(UIColorType.Foreground))
         };
 
-        static ResourceDictionary CreateFeedback(byte gray, byte pressAlpha) => new()
+        static ResourceDictionary CreateFeedback(byte gray, byte hoverAlpha, byte pressAlpha) => new()
         {
-            ["SubtleButtonBackgroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
-            ["SubtleButtonBackgroundPressed"] = new SolidColorBrush(Color.FromArgb(pressAlpha, gray, gray, gray))
+            ["SubtleButtonBackgroundPointerOver"] = new SolidColorBrush(Color.FromArgb(hoverAlpha, gray, gray, gray)),
+            ["SubtleButtonBackgroundPressed"] = new SolidColorBrush(Color.FromArgb(pressAlpha, gray, gray, gray)),
+            ["SubtleButtonBorderBrush"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            ["SubtleButtonBorderBrushPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            ["SubtleButtonBorderBrushPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent)
         };
     }
 }

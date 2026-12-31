@@ -79,13 +79,14 @@ public sealed class ListDetailLayout<T> : Component<ListDetailLayoutProps<T>> wh
             .HAlign(HorizontalAlignment.Stretch)
             .OnMount(static el => el.UseLayoutRounding = true);
 
-            // Match Settings: let WinUI handle wheel, touchpad and inertia without a wheel override.
+            // Match PowerToys Settings: let WinUI handle wheel, touchpad and inertia without a wheel override or rounded clip.
             Element itemListView = ScrollViewer(repeater)
                 .VAlign(props.FitTableToContent ? VerticalAlignment.Top : VerticalAlignment.Stretch)
                 .Set(static sv =>
                 {
-                    sv.UseLayoutRounding = true;
                     sv.IsScrollInertiaEnabled = true;
+                    sv.IsVerticalRailEnabled = true;
+                    sv.VerticalScrollMode = ScrollMode.Auto;
                     sv.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
                     sv.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
                     sv.HorizontalScrollMode = ScrollMode.Disabled;
@@ -95,23 +96,32 @@ public sealed class ListDetailLayout<T> : Component<ListDetailLayoutProps<T>> wh
 
             if (props.UnifiedTableCard)
             {
-                itemListCore = Border(
-                    props.ListHeader is null
-                        ? itemListView
-                        : Grid(
-                            [GridSize.Star()],
-                            [GridSize.Auto, GridSize.Auto, GridSize.Star()],
-                            props.ListHeader.Grid(0, 0),
-                            Border().Height(1).Background(Theme.DividerStroke).HAlign(HorizontalAlignment.Stretch).Grid(1, 0),
-                            itemListView.Grid(2, 0)))
-                    .Background(Theme.CardBackground)
-                    .BorderBrush(Theme.CardStroke)
-                    .BorderThickness(1)
-                    .CornerRadius(8)
+                Element tableBody = props.ListHeader is null
+                    ? itemListView
+                    : Grid(
+                        [GridSize.Star()],
+                        [GridSize.Auto, GridSize.Auto, GridSize.Star()],
+                        props.ListHeader.Grid(0, 0),
+                        Border().Height(1).Background(Theme.DividerStroke).HAlign(HorizontalAlignment.Stretch).Grid(1, 0),
+                        itemListView.Grid(2, 0));
+
+                // Decouple rounded card chrome as a sibling BEHIND the ScrollViewer so DWM skips CompositionGeometricClip.
+                itemListCore = Grid([GridSize.Star()], [GridSize.Star()],
+                    Border(Empty())
+                        .Background(Theme.CardBackground)
+                        .BorderBrush(Theme.CardStroke)
+                        .BorderThickness(1)
+                        .CornerRadius(8)
+                        .IsHitTestVisible(false)
+                        .AccessibilityHidden()
+                        .Set(static b => b.UseLayoutRounding = true)
+                        .Grid(0, 0),
+                    tableBody
+                        .Margin(1)
+                        .Grid(0, 0))
                     .Margin(0, 0, 8, 0)
                     .HAlign(HorizontalAlignment.Stretch)
-                    .VAlign(props.FitTableToContent ? VerticalAlignment.Top : VerticalAlignment.Stretch)
-                    .Set(static b => b.UseLayoutRounding = true);
+                    .VAlign(props.FitTableToContent ? VerticalAlignment.Top : VerticalAlignment.Stretch);
             }
             else
             {

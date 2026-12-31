@@ -19,6 +19,15 @@ public interface IMcpScannerService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Resolves visible agent and workspace MCP configuration targets filtered by <see cref="AppSettings.AgentVisibility"/>
+    /// and local installation/config detection.
+    /// </summary>
+    Task<IReadOnlyList<McpTargetInstance>> ResolveTargetsAsync(
+        AppSettings settings,
+        bool includeBuiltInPlugins = true,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Scans all resolved targets and stash entries, returning a grouped cross-agent inventory.
     /// </summary>
     Task<McpScanResult> ScanAsync(
@@ -32,6 +41,15 @@ public interface IMcpScannerService
     Task<McpScanResult> ScanAsync(
         AppSettings settings,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Scans using <paramref name="settings"/> while emitting live <see cref="ScanProgress"/> milestones.
+    /// </summary>
+    Task<McpScanResult> ScanAsync(
+        AppSettings settings,
+        IProgress<ScanProgress>? progress,
+        CancellationToken cancellationToken = default) =>
+        ScanAsync(settings, cancellationToken);
 }
 
 /// <summary>
@@ -61,6 +79,7 @@ public sealed class McpScannerService : IMcpScannerService
     private readonly IReadOnlyList<IMcpConfigAdapter> _adapters;
     private readonly string? _userProfileOverride;
     private readonly string? _appDataOverride;
+    private readonly string? _localAppDataOverride;
 
     /// <summary>
     /// Initializes a new instance of <see cref="McpScannerService"/>.
@@ -70,16 +89,36 @@ public sealed class McpScannerService : IMcpScannerService
         IEnumerable<IMcpConfigAdapter>? adapters = null,
         string? userProfileOverride = null,
         string? appDataOverride = null,
-        string? stashPathOverride = null)
+        string? stashPathOverride = null,
+        string? localAppDataOverride = null)
     {
         _userProfileOverride = string.IsNullOrWhiteSpace(userProfileOverride) ? null : userProfileOverride;
         _appDataOverride = string.IsNullOrWhiteSpace(appDataOverride) ? null : appDataOverride;
+        _localAppDataOverride = string.IsNullOrWhiteSpace(localAppDataOverride) ? null : localAppDataOverride;
         _stashStore = stashStore ?? new McpStashStore(stashPathOverride);
         _adapters = adapters?.ToList() ??
         [
             new JsonMcpConfigAdapter(_userProfileOverride),
-            new CodexTomlMcpConfigAdapter(_userProfileOverride)
+            new CodexTomlMcpConfigAdapter(_userProfileOverride),
+            new ZedMcpConfigAdapter(_userProfileOverride),
+            new OpenCodeMcpConfigAdapter(_userProfileOverride)
         ];
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<McpTargetInstance>> ResolveTargetsAsync(
+        AppSettings settings,
+        bool includeBuiltInPlugins = true,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        IReadOnlyList<McpTargetInstance> allTargets = await ResolveTargetsAsync(
+            settings.WorkspaceFolders,
+            includeBuiltInPlugins,
+            cancellationToken).ConfigureAwait(false);
+
+        return FilterVisibleTargets(allTargets, settings);
     }
 
     /// <inheritdoc />
@@ -90,16 +129,36 @@ public sealed class McpScannerService : IMcpScannerService
     {
         ArgumentNullException.ThrowIfNull(workspaceFolders);
 
-        string userProfile = McpSafetyGuard.ResolveUserProfile(_userProfileOverride);
-        string appData = McpSafetyGuard.ResolveAppDataDir(_appDataOverride);
+        var (userProfile, appData, localAppData) = AgentCatalog.ResolveEffectiveEnvironment(
+            _userProfileOverride,
+            _appDataOverride,
+            _localAppDataOverride);
 
         string antigravityConfigPath = ResolveAntigravityConfigPath(userProfile);
         string codexConfigPath = Path.Combine(userProfile, ".codex", "config.toml");
         string copilotConfigPath = Path.Combine(userProfile, ".copilot", "mcp-config.json");
         string claudeCodeConfigPath = Path.Combine(userProfile, ".claude.json");
         string vsCodeConfigPath = Path.Combine(appData, "Code", "User", "mcp.json");
+        string vsCodeInsidersConfigPath = Path.Combine(appData, "Code - Insiders", "User", "mcp.json");
         string cursorConfigPath = Path.Combine(userProfile, ".cursor", "mcp.json");
         string claudeDesktopConfigPath = Path.Combine(appData, "Claude", "claude_desktop_config.json");
+        string jetBrainsConfigPath = Path.Combine(userProfile, ".jetbrains", "mcp", "mcp.json");
+        string openCodeConfigPath = AgentCatalog.ResolveOpenCodeConfigPath(userProfile);
+        string zedConfigPath = Path.Combine(appData, "Zed", "settings.json");
+        string visualStudioConfigPath = Path.Combine(userProfile, ".mcp.json");
+
+        bool agyDetected = AgentCatalog.IsAgentDetected(AgentCatalog.KeyAntigravity, userProfile, appData, localAppData);
+        bool codexDetected = AgentCatalog.IsAgentDetected(AgentCatalog.KeyCodex, userProfile, appData, localAppData);
+        bool copilotDetected = AgentCatalog.IsAgentDetected(AgentCatalog.KeyCopilot, userProfile, appData, localAppData);
+        bool claudeCodeDetected = AgentCatalog.IsAgentDetected(AgentCatalog.KeyClaudeCode, userProfile, appData, localAppData);
+        bool vsCodeDetected = AgentCatalog.IsAgentDetected(AgentCatalog.KeyVsCode, userProfile, appData, localAppData);
+        bool vsCodeInsidersDetected = AgentCatalog.IsAgentDetected(AgentCatalog.KeyVsCodeInsiders, userProfile, appData, localAppData);
+        bool cursorDetected = AgentCatalog.IsAgentDetected(AgentCatalog.KeyCursor, userProfile, appData, localAppData);
+        bool claudeDesktopDetected = AgentCatalog.IsAgentDetected(AgentCatalog.KeyClaudeDesktop, userProfile, appData, localAppData);
+        bool jetBrainsDetected = AgentCatalog.IsAgentDetected(AgentCatalog.KeyJetBrains, userProfile, appData, localAppData);
+        bool openCodeDetected = AgentCatalog.IsAgentDetected(AgentCatalog.KeyOpenCode, userProfile, appData, localAppData);
+        bool zedDetected = AgentCatalog.IsAgentDetected(AgentCatalog.KeyZed, userProfile, appData, localAppData);
+        bool visualStudioDetected = AgentCatalog.IsAgentDetected(AgentCatalog.KeyVisualStudio, userProfile, appData, localAppData);
 
         var targets = new List<McpTargetInstance>
         {
@@ -107,71 +166,145 @@ public sealed class McpScannerService : IMcpScannerService
             {
                 TargetId = "global:antigravity",
                 AgentTarget = McpAgentTarget.Antigravity,
+                AgentKey = AgentCatalog.KeyAntigravity,
                 DisplayName = "Antigravity",
                 ConfigPath = antigravityConfigPath,
                 IsReadOnly = false,
                 ExistsOnDisk = File.Exists(McpSafetyGuard.ResolveFinalTargetPath(antigravityConfigPath)),
+                IsInstalledOrDetected = agyDetected,
                 NativeRootKey = "mcpServers"
             },
             new()
             {
                 TargetId = "global:codex",
                 AgentTarget = McpAgentTarget.OpenAiCodex,
+                AgentKey = AgentCatalog.KeyCodex,
                 DisplayName = "OpenAI Codex",
                 ConfigPath = codexConfigPath,
                 IsReadOnly = false,
                 ExistsOnDisk = File.Exists(McpSafetyGuard.ResolveFinalTargetPath(codexConfigPath)),
+                IsInstalledOrDetected = codexDetected,
                 NativeRootKey = "mcp_servers"
             },
             new()
             {
                 TargetId = "global:copilot",
                 AgentTarget = McpAgentTarget.GitHubCopilot,
+                AgentKey = AgentCatalog.KeyCopilot,
                 DisplayName = "GitHub Copilot",
                 ConfigPath = copilotConfigPath,
                 IsReadOnly = false,
                 ExistsOnDisk = File.Exists(McpSafetyGuard.ResolveFinalTargetPath(copilotConfigPath)),
+                IsInstalledOrDetected = copilotDetected,
                 NativeRootKey = "mcpServers"
             },
             new()
             {
                 TargetId = "global:claude-code",
                 AgentTarget = McpAgentTarget.ClaudeCode,
+                AgentKey = AgentCatalog.KeyClaudeCode,
                 DisplayName = "Claude Code",
                 ConfigPath = claudeCodeConfigPath,
                 IsReadOnly = false,
                 ExistsOnDisk = File.Exists(McpSafetyGuard.ResolveFinalTargetPath(claudeCodeConfigPath)),
+                IsInstalledOrDetected = claudeCodeDetected,
                 NativeRootKey = "mcpServers"
             },
             new()
             {
                 TargetId = "global:vscode",
                 AgentTarget = McpAgentTarget.VsCode,
+                AgentKey = AgentCatalog.KeyVsCode,
                 DisplayName = "VS Code",
                 ConfigPath = vsCodeConfigPath,
                 IsReadOnly = false,
                 ExistsOnDisk = File.Exists(McpSafetyGuard.ResolveFinalTargetPath(vsCodeConfigPath)),
+                IsInstalledOrDetected = vsCodeDetected,
+                NativeRootKey = "servers"
+            },
+            new()
+            {
+                TargetId = "global:vscode-insiders",
+                AgentTarget = McpAgentTarget.VsCodeInsiders,
+                AgentKey = AgentCatalog.KeyVsCodeInsiders,
+                DisplayName = "VS Code Insiders",
+                ConfigPath = vsCodeInsidersConfigPath,
+                IsReadOnly = false,
+                ExistsOnDisk = File.Exists(McpSafetyGuard.ResolveFinalTargetPath(vsCodeInsidersConfigPath)),
+                IsInstalledOrDetected = vsCodeInsidersDetected,
                 NativeRootKey = "servers"
             },
             new()
             {
                 TargetId = "global:cursor",
                 AgentTarget = McpAgentTarget.Cursor,
+                AgentKey = AgentCatalog.KeyCursor,
                 DisplayName = "Grok Build",
                 ConfigPath = cursorConfigPath,
                 IsReadOnly = false,
                 ExistsOnDisk = File.Exists(McpSafetyGuard.ResolveFinalTargetPath(cursorConfigPath)),
+                IsInstalledOrDetected = cursorDetected,
                 NativeRootKey = "mcpServers"
             },
             new()
             {
                 TargetId = "global:claude-desktop",
                 AgentTarget = McpAgentTarget.ClaudeDesktop,
+                AgentKey = AgentCatalog.KeyClaudeDesktop,
                 DisplayName = "Claude Desktop",
                 ConfigPath = claudeDesktopConfigPath,
                 IsReadOnly = false,
                 ExistsOnDisk = File.Exists(McpSafetyGuard.ResolveFinalTargetPath(claudeDesktopConfigPath)),
+                IsInstalledOrDetected = claudeDesktopDetected,
                 NativeRootKey = "mcpServers"
+            },
+            new()
+            {
+                TargetId = "global:jetbrains",
+                AgentTarget = McpAgentTarget.JetBrains,
+                AgentKey = AgentCatalog.KeyJetBrains,
+                DisplayName = "JetBrains",
+                ConfigPath = jetBrainsConfigPath,
+                IsReadOnly = false,
+                ExistsOnDisk = File.Exists(McpSafetyGuard.ResolveFinalTargetPath(jetBrainsConfigPath)),
+                IsInstalledOrDetected = jetBrainsDetected,
+                NativeRootKey = "mcpServers"
+            },
+            new()
+            {
+                TargetId = "global:opencode",
+                AgentTarget = McpAgentTarget.OpenCode,
+                AgentKey = AgentCatalog.KeyOpenCode,
+                DisplayName = "OpenCode",
+                ConfigPath = openCodeConfigPath,
+                IsReadOnly = false,
+                ExistsOnDisk = File.Exists(McpSafetyGuard.ResolveFinalTargetPath(openCodeConfigPath)),
+                IsInstalledOrDetected = openCodeDetected,
+                NativeRootKey = "mcp"
+            },
+            new()
+            {
+                TargetId = "global:zed",
+                AgentTarget = McpAgentTarget.Zed,
+                AgentKey = AgentCatalog.KeyZed,
+                DisplayName = "Zed",
+                ConfigPath = zedConfigPath,
+                IsReadOnly = false,
+                ExistsOnDisk = File.Exists(McpSafetyGuard.ResolveFinalTargetPath(zedConfigPath)),
+                IsInstalledOrDetected = zedDetected,
+                NativeRootKey = "context_servers"
+            },
+            new()
+            {
+                TargetId = "global:visual-studio",
+                AgentTarget = McpAgentTarget.VisualStudio,
+                AgentKey = AgentCatalog.KeyVisualStudio,
+                DisplayName = "Visual Studio",
+                ConfigPath = visualStudioConfigPath,
+                IsReadOnly = false,
+                ExistsOnDisk = File.Exists(McpSafetyGuard.ResolveFinalTargetPath(visualStudioConfigPath)),
+                IsInstalledOrDetected = visualStudioDetected,
+                NativeRootKey = "servers"
             }
         };
 
@@ -205,12 +338,14 @@ public sealed class McpScannerService : IMcpScannerService
                     {
                         TargetId = targetId,
                         AgentTarget = McpAgentTarget.ClaudeCode,
+                        AgentKey = AgentCatalog.KeyClaudeCode,
                         DisplayName = $"Claude Code ({shortName})",
                         ConfigPath = claudeCodeConfigPath,
                         WorkspacePath = normalizedProject,
                         ClaudeProjectKey = projectKey,
                         IsReadOnly = false,
                         ExistsOnDisk = true,
+                        IsInstalledOrDetected = true,
                         NativeRootKey = "mcpServers"
                     });
                 }
@@ -254,12 +389,14 @@ public sealed class McpScannerService : IMcpScannerService
             {
                 TargetId = targetId,
                 AgentTarget = McpAgentTarget.ClaudeCode,
+                AgentKey = AgentCatalog.KeyClaudeCode,
                 DisplayName = $"Claude Code ({shortName})",
                 ConfigPath = claudeCodeConfigPath,
                 WorkspacePath = normalizedProject,
                 ClaudeProjectKey = normalizedProject,
                 IsReadOnly = false,
                 ExistsOnDisk = claudeJsonExists,
+                IsInstalledOrDetected = claudeCodeDetected,
                 NativeRootKey = "mcpServers"
             });
         }
@@ -294,10 +431,12 @@ public sealed class McpScannerService : IMcpScannerService
                     {
                         TargetId = $"readonly:antigravity-plugin:{pluginName}",
                         AgentTarget = McpAgentTarget.AntigravityPlugin,
+                        AgentKey = AgentCatalog.KeyAntigravity,
                         DisplayName = $"Antigravity Plugin ({pluginName})",
                         ConfigPath = pluginConfig,
                         IsReadOnly = true,
                         ExistsOnDisk = true,
+                        IsInstalledOrDetected = true,
                         NativeRootKey = "mcpServers"
                     });
                 }
@@ -333,10 +472,24 @@ public sealed class McpScannerService : IMcpScannerService
     /// <inheritdoc />
     public Task<McpScanResult> ScanAsync(
         AppSettings settings,
+        CancellationToken cancellationToken = default) =>
+        ScanAsync(settings, progress: null, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<McpScanResult> ScanAsync(
+        AppSettings settings,
+        IProgress<ScanProgress>? progress,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        return ScanAsync(settings.WorkspaceFolders, settings.ShowBuiltInMcps, cancellationToken);
+        progress?.Report(new ScanProgress(5, ScanStage.ResolvingTargets, 0, 0, 0));
+
+        IReadOnlyList<McpTargetInstance> visibleTargets = await ResolveTargetsAsync(
+            settings,
+            includeBuiltInPlugins: true,
+            cancellationToken).ConfigureAwait(false);
+
+        return await ScanResolvedTargetsAsync(visibleTargets, settings.ShowBuiltInMcps, progress, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -352,17 +505,61 @@ public sealed class McpScannerService : IMcpScannerService
             includeBuiltInPlugins: true,
             cancellationToken).ConfigureAwait(false);
 
+        return await ScanResolvedTargetsAsync(targets, showBuiltInMcps, progress: null, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static IReadOnlyList<McpTargetInstance> FilterVisibleTargets(
+        IReadOnlyList<McpTargetInstance> allTargets,
+        AppSettings settings)
+    {
+        var visible = new List<McpTargetInstance>(allTargets.Count);
+        foreach (McpTargetInstance target in allTargets)
+        {
+            if (string.IsNullOrWhiteSpace(target.AgentKey))
+            {
+                visible.Add(target);
+                continue;
+            }
+
+            if (AgentCatalog.IsAgentVisible(settings, target.AgentKey, target.IsInstalledOrDetected))
+            {
+                visible.Add(target);
+            }
+        }
+
+        return visible;
+    }
+
+    private async Task<McpScanResult> ScanResolvedTargetsAsync(
+        IReadOnlyList<McpTargetInstance> targets,
+        bool showBuiltInMcps,
+        IProgress<ScanProgress>? progress,
+        CancellationToken cancellationToken)
+    {
         var warnings = new List<string>();
         var groups = new List<InventoryGroupBuilder>();
+        int totalTargets = targets.Count;
+
+        progress?.Report(new ScanProgress(12, ScanStage.ScanningLocal, 0, totalTargets, 0));
 
         IReadOnlyList<McpStashEntry> stashedEntries = await _stashStore.GetAllAsync(cancellationToken).ConfigureAwait(false);
         var stashedByTarget = stashedEntries
             .GroupBy(e => e.TargetId, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
 
+        int scannedTargets = 0;
         foreach (McpTargetInstance target in targets)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            scannedTargets++;
+            int pct = totalTargets > 0 ? 15 + (int)Math.Round(70.0 * scannedTargets / totalTargets) : 85;
+            progress?.Report(new ScanProgress(
+                Math.Clamp(pct, 15, 85),
+                ScanStage.ScanningLocal,
+                scannedTargets,
+                totalTargets,
+                groups.Count,
+                target.DisplayName));
 
             IMcpConfigAdapter? adapter = _adapters.FirstOrDefault(a => a.CanHandle(target));
             if (adapter is null)
@@ -418,6 +615,7 @@ public sealed class McpScannerService : IMcpScannerService
             }
         }
 
+        progress?.Report(new ScanProgress(90, ScanStage.Indexing, totalTargets, totalTargets, groups.Count));
         var writableTargets = targets.Where(t => !t.IsReadOnly).ToList();
         var items = new List<McpInventoryItem>(groups.Count);
 
@@ -457,6 +655,8 @@ public sealed class McpScannerService : IMcpScannerService
             .ThenBy(i => i.DisplayName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(i => i.CanonicalId, StringComparer.OrdinalIgnoreCase)
             .ToList();
+
+        progress?.Report(new ScanProgress(100, ScanStage.Completed, totalTargets, totalTargets, orderedItems.Count));
 
         return new McpScanResult
         {

@@ -24,8 +24,4 @@
     <ProjectReference Include="..\..\src\Aurequo.Core\Aurequo.Core.csproj" />
     <ProjectReference Include="..\..\src\Aurequo.App\Aurequo.App.csproj" />
   </ItemGroup>
-
-  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
-    <RuntimeHostConfigurationOption Include="Reactor.DevtoolsSupport" Value="true" Trim="true" />
-  </ItemGroup>
 </Project>

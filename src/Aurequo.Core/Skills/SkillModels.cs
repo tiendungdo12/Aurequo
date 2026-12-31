@@ -40,7 +40,12 @@ public enum SkillAgentTarget
     /// <summary>
     /// Universal Agents global skills (%USERPROFILE%\.agents\skills).
     /// </summary>
-    UniversalAgentsGlobal = 6
+    UniversalAgentsGlobal = 6,
+
+    /// <summary>
+    /// OpenCode global user skills (%USERPROFILE%\.config\opencode\skills).
+    /// </summary>
+    OpenCode = 7
 }
 
 /// <summary>
@@ -128,6 +133,16 @@ public sealed record SkillTargetInstance
     /// Relative skill subdirectory inside a workspace (e.g. <c>.agents/skills</c>, <c>.github/skills</c>).
     /// </summary>
     public string? RelativeSubpath { get; init; }
+
+    /// <summary>
+    /// Canonical agent family key used for visibility/auto-detection settings (e.g. <c>antigravity</c>, <c>opencode</c>).
+    /// </summary>
+    public string AgentKey { get; init; } = string.Empty;
+
+    /// <summary>
+    /// Whether this agent's application directory or skills folder was detected on disk.
+    /// </summary>
+    public bool IsInstalledOrDetected { get; init; } = true;
 }
 
 /// <summary>

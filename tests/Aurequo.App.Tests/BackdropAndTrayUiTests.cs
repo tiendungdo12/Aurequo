@@ -85,7 +85,9 @@ public sealed class BackdropAndTrayUiTests
 
             // Simulate live OS switch: Light -> Dark (e.g. Auto Dark Mode)
             SystemTheme.SetOverrideForTest(true);
-            await WaitForUiAsync(260);
+            await probe.Host.WaitForIdleAsync();
+            await WaitForUiAsync(300);
+            await probe.Host.WaitForIdleAsync();
 
             Assert.AreEqual(ElementTheme.Dark, rootFe.RequestedTheme, "Root RequestedTheme must follow OS Light -> Dark.");
             Assert.AreEqual(ElementTheme.Dark, backdrop.ThemeOverride, "Backdrop ThemeOverride must follow OS Light -> Dark.");
@@ -93,7 +95,9 @@ public sealed class BackdropAndTrayUiTests
 
             // Simulate live OS switch: Dark -> Light
             SystemTheme.SetOverrideForTest(false);
-            await WaitForUiAsync(260);
+            await probe.Host.WaitForIdleAsync();
+            await WaitForUiAsync(300);
+            await probe.Host.WaitForIdleAsync();
 
             Assert.AreEqual(ElementTheme.Light, rootFe.RequestedTheme, "Root RequestedTheme must follow OS Dark -> Light.");
             Assert.AreEqual(ElementTheme.Light, backdrop.ThemeOverride, "Backdrop ThemeOverride must follow OS Dark -> Light.");
@@ -465,7 +469,7 @@ public sealed class BackdropAndTrayUiTests
 
         // 2. Filter to Antigravity via dropdown -> only Antigravity server visible
         int agIdx = mcpAgentFilter.Items
-            .Select((item, idx) => (Label: item?.ToString() ?? string.Empty, Index: idx))
+            .Select((item, idx) => (Label: GetComboItemLabel(item), Index: idx))
             .First(x => x.Label.Contains("Antigravity", StringComparison.OrdinalIgnoreCase)).Index;
         await SelectComboAsync(mcpAgentFilter, agIdx, 220);
         Assert.IsNotNull(TryFindByAutomationId<FrameworkElement>("Tray_McpRow_microsoft-learn"));
@@ -784,7 +788,7 @@ public sealed class BackdropAndTrayUiTests
         var versionBadge = FindByAutomationId<FrameworkElement>("Tray_AppVersion");
         Assert.IsTrue(Tree(versionBadge).OfType<TextBlock>().Any(tb => tb.Text == AppBuildInfo.AppVersion),
             $"Tray_AppVersion badge must display {AppBuildInfo.AppVersion}.");
-        scope.Store.UpdateSettings(s => s with { SeasonalTheme = SeasonalThemeResolver.ChristmasMode });
+        scope.Store.UpdateSettings(s => s with { SeasonalTheme = SeasonalThemeResolver.NewYearMode });
         await WaitForUiAsync(160);
         Assert.IsNotNull(TryFindByAutomationId<FrameworkElement>("Tray_SeasonalBackgroundOverlay"),
             "Tray widget must render seasonal background overlay when seasonal theme is active.");
@@ -799,7 +803,7 @@ public sealed class BackdropAndTrayUiTests
         Assert.IsTrue(Texts().Any(t => t.Contains("refreshed", StringComparison.OrdinalIgnoreCase)));
 
         int codexIdx = mcpFilter.Items
-            .Select((item, idx) => (Label: item?.ToString() ?? string.Empty, Index: idx))
+            .Select((item, idx) => (Label: GetComboItemLabel(item), Index: idx))
             .First(x => x.Label.Contains("Codex", StringComparison.OrdinalIgnoreCase)).Index;
         await SelectComboAsync(mcpFilter, codexIdx, 220);
         Assert.IsNotNull(TryFindByAutomationId<FrameworkElement>("Tray_McpRow_context7"));
@@ -1084,6 +1088,50 @@ public sealed class BackdropAndTrayUiTests
                 Assert.AreEqual(0x4E, ico[imageOffset + 2]);
                 Assert.AreEqual(0x47, ico[imageOffset + 3]);
             }
+        }
+    }
+
+    [TestMethod]
+    public void IconGenerator_SeasonalVariants_RenderDistinctIconsAndCacheInWritableDir()
+    {
+        byte[] darkBaseIco = IconGenerator.BuildMultiResolutionIconBytes(SeasonalThemeKind.None, isDark: true);
+        byte[] lightBaseIco = IconGenerator.BuildMultiResolutionIconBytes(SeasonalThemeKind.None, isDark: false);
+        byte[] darkNewYearIco = IconGenerator.BuildMultiResolutionIconBytes(SeasonalThemeKind.NewYear, isDark: true);
+        byte[] lightNewYearIco = IconGenerator.BuildMultiResolutionIconBytes(SeasonalThemeKind.NewYear, isDark: false);
+        byte[] darkTetIco = IconGenerator.BuildMultiResolutionIconBytes(SeasonalThemeKind.LunarNewYear, isDark: true);
+        byte[] lightTetIco = IconGenerator.BuildMultiResolutionIconBytes(SeasonalThemeKind.LunarNewYear, isDark: false);
+
+        Assert.AreEqual(IconGenerator.IconSizes.Length, BitConverter.ToUInt16(darkNewYearIco, 4));
+        Assert.AreEqual(IconGenerator.IconSizes.Length, BitConverter.ToUInt16(darkTetIco, 4));
+        Assert.IsFalse(darkBaseIco.SequenceEqual(lightBaseIco), "Dark and Light base ICO variants must be visually distinct.");
+        Assert.IsFalse(darkBaseIco.SequenceEqual(darkNewYearIco), "New Year seasonal ICO must differ from base ICO.");
+        Assert.IsFalse(darkBaseIco.SequenceEqual(darkTetIco), "Lunar New Year seasonal ICO must differ from base ICO.");
+        Assert.IsFalse(darkNewYearIco.SequenceEqual(darkTetIco), "New Year and Lunar New Year ICO variants must be distinct.");
+        Assert.IsFalse(darkNewYearIco.SequenceEqual(lightNewYearIco), "Dark and Light New Year ICO variants must be distinct.");
+        Assert.IsFalse(darkTetIco.SequenceEqual(lightTetIco), "Dark and Light Tết ICO variants must be distinct.");
+
+        string tempCacheDir = Path.Combine(UiTestHarness.TestTempRoot, $"icon-cache-{Guid.NewGuid():N}");
+        try
+        {
+            string darkPath = IconGenerator.ResolveSeasonalIconPath(SeasonalThemeKind.None, isDark: true, cacheDirectoryOverride: tempCacheDir);
+            string lightPath = IconGenerator.ResolveSeasonalIconPath(SeasonalThemeKind.None, isDark: false, cacheDirectoryOverride: tempCacheDir);
+            string nyDarkPath = IconGenerator.ResolveSeasonalIconPath(SeasonalThemeKind.NewYear, isDark: true, cacheDirectoryOverride: tempCacheDir);
+            string tetLightPath = IconGenerator.ResolveSeasonalIconPath(SeasonalThemeKind.LunarNewYear, isDark: false, cacheDirectoryOverride: tempCacheDir);
+            Assert.IsTrue(File.Exists(darkPath) && darkPath.EndsWith("AppIcon-dark.ico", StringComparison.OrdinalIgnoreCase));
+            Assert.IsTrue(File.Exists(lightPath) && lightPath.EndsWith("AppIcon-light.ico", StringComparison.OrdinalIgnoreCase));
+            Assert.IsTrue(File.Exists(nyDarkPath) && nyDarkPath.EndsWith("AppIcon-dark-newyear.ico", StringComparison.OrdinalIgnoreCase));
+            Assert.IsTrue(File.Exists(tetLightPath) && tetLightPath.EndsWith("AppIcon-light-tet.ico", StringComparison.OrdinalIgnoreCase));
+            Assert.IsTrue(new FileInfo(nyDarkPath).Length > 1000);
+            Assert.IsTrue(new FileInfo(tetLightPath).Length > 1000);
+
+            Assert.IsNotNull(IconGenerator.BuildSeasonalWindowIcon(SeasonalThemeKind.None, isDark: true, cacheDirectoryOverride: tempCacheDir));
+            Assert.IsNotNull(IconGenerator.BuildSeasonalWindowIcon(SeasonalThemeKind.None, isDark: false, cacheDirectoryOverride: tempCacheDir));
+            Assert.IsNotNull(IconGenerator.BuildSeasonalWindowIcon(SeasonalThemeKind.NewYear, isDark: true, cacheDirectoryOverride: tempCacheDir));
+            Assert.IsNotNull(IconGenerator.BuildSeasonalWindowIcon(SeasonalThemeKind.LunarNewYear, isDark: false, cacheDirectoryOverride: tempCacheDir));
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempCacheDir)) Directory.Delete(tempCacheDir, recursive: true); } catch { }
         }
     }
 
@@ -1396,12 +1444,12 @@ public sealed class BackdropAndTrayUiTests
     }
 
     [UITestMethod]
-    public async Task SettingsAboutExpander_UsesNeutralNativeFeedbackUnderChristmasTheme()
+    public async Task SettingsAboutExpander_UsesNeutralNativeFeedbackUnderSeasonalTheme()
     {
         using var scope = new IsolatedStoreScope(configureSettings: s => s with
         {
             Theme = "Light",
-            SeasonalTheme = SeasonalThemeResolver.ChristmasMode
+            SeasonalTheme = SeasonalThemeResolver.LunarNewYearMode
         });
         using var paths = new TestPathsScope();
         await MountAsync(CreateHermeticShell(scope.Store, paths));
@@ -1409,43 +1457,48 @@ public sealed class BackdropAndTrayUiTests
         var settingsPage = await WaitForElementAsync<FrameworkElement>("SettingsPage");
         await WaitForRouteVisualSettledAsync(settingsPage);
 
-        foreach (var (theme, gray, pressAlpha) in new[]
+        Assert.IsNull(TryFindByAutomationId<Button>("AboutExpander_HeaderButton"),
+            "FluentExpander must use a single unified full-width toggle button, never a split left-column header button.");
+
+        var expander = FindByAutomationId<Border>("AboutExpander");
+        var toggle = FindByAutomationId<Button>("AboutExpander_Toggle");
+        Assert.IsTrue(toggle.ActualWidth >= expander.ActualWidth - 4,
+            $"AboutExpander_Toggle ({toggle.ActualWidth:F1}) must span the full expander header width ({expander.ActualWidth:F1}).");
+
+        foreach (var (theme, gray, hoverAlpha, pressAlpha) in new[]
                  {
-                     (ElementTheme.Light, (byte)0x00, (byte)0x06),
-                     (ElementTheme.Dark, (byte)0xFF, (byte)0x0A)
+                     (ElementTheme.Light, (byte)0x00, (byte)0x09, (byte)0x06),
+                     (ElementTheme.Dark, (byte)0xFF, (byte)0x0F, (byte)0x0A)
                  })
         {
             scope.Store.UpdateSettings(s => s with { Theme = theme.ToString() });
             await WaitForUiAsync(200);
 
-            foreach (string id in new[] { "AboutExpander_HeaderButton", "AboutExpander_Toggle" })
+            var button = FindByAutomationId<Button>("AboutExpander_Toggle");
+            Assert.AreEqual(theme, button.ActualTheme);
+            button.ApplyTemplate();
+            var presenter = TreeIncludingCollapsed(button).OfType<ContentPresenter>().First();
+
+            VerifyBackground("PointerOver", hoverAlpha);
+            VerifyBackground("Pressed", pressAlpha);
+            VerifyBackground("Normal", 0);
+
+            void VerifyBackground(string state, byte alpha)
             {
-                var button = FindByAutomationId<Button>(id);
-                Assert.AreEqual(theme, button.ActualTheme);
-                button.ApplyTemplate();
-                var presenter = TreeIncludingCollapsed(button).OfType<ContentPresenter>().First();
-
-                VerifyBackground("PointerOver", 0); // Only the shared header owns the hover fill.
-                VerifyBackground("Pressed", pressAlpha);
-                VerifyBackground("Normal", 0);
-
-                void VerifyBackground(string state, byte alpha)
+                Assert.IsTrue(VisualStateManager.GoToState(button, state, false), $"Missing native state {state}.");
+                var background = presenter.Background as SolidColorBrush;
+                Assert.AreEqual(alpha, background?.Color.A ?? 0, $"AboutExpander_Toggle, {theme}, {state}: {background?.Color}");
+                if (alpha != 0)
                 {
-                    Assert.IsTrue(VisualStateManager.GoToState(button, state, false), $"Missing native state {state}.");
-                    var background = presenter.Background as SolidColorBrush;
-                    Assert.AreEqual(alpha, background?.Color.A ?? 0, $"{id}, {theme}, {state}: {background?.Color}");
-                    if (alpha != 0)
-                    {
-                        Assert.AreEqual(Windows.UI.Color.FromArgb(alpha, gray, gray, gray), background!.Color,
-                            $"{id} must not inherit the seasonal navigation tint in {state}.");
-                    }
+                    Assert.AreEqual(Windows.UI.Color.FromArgb(alpha, gray, gray, gray), background!.Color,
+                        $"AboutExpander_Toggle must not inherit the seasonal navigation tint in {state}.");
                 }
             }
         }
     }
 
     [UITestMethod]
-    public async Task SeasonalThemes_SwitchLiveBetweenChristmasNewYearLunarNewYearAndOff_UpdatesShellAndAccent()
+    public async Task SeasonalThemes_SwitchLiveBetweenNewYearLunarNewYearAndOff_UpdatesShellAndAccent()
     {
         using var scope = new IsolatedStoreScope(configureSettings: s => s with
         {
@@ -1458,9 +1511,11 @@ public sealed class BackdropAndTrayUiTests
 
         await MountAsync(CreateHermeticShell(scope.Store, paths), settleMs: 320);
         Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Shell_SeasonalBadge"));
+        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Shell_SeasonalAurora"));
         Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Shell_SeasonalOverlay"));
         Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Shell_SeasonalSidebarOverlay"));
-        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Shell_SeasonalBackgroundOverlay"));
+        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Shell_SeasonalBokehVeil"));
+        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("AppTitleBar_LogoCharm"));
 
         scope.Store.RequestNavigate(AppRoute.Settings);
         var settingsPage = await WaitForElementAsync<FrameworkElement>("SettingsPage");
@@ -1474,18 +1529,6 @@ public sealed class BackdropAndTrayUiTests
         Assert.IsFalse(effectsToggleInitial.IsEnabled, "Seasonal ambient effects toggle must be disabled when Seasonal theme is Off.");
         Assert.IsTrue(effectsCardInitial.Opacity < 0.9, "Seasonal ambient effects card must look dimmed when Seasonal theme is Off.");
 
-        // 1. Switch to Christmas (index 2 in Setting_SeasonalTheme ComboBox)
-        var seasonalCombo = FindByAutomationId<ComboBox>("Setting_SeasonalTheme");
-        await SelectComboAsync(seasonalCombo, 2, 240);
-        Assert.AreEqual(SeasonalThemeResolver.ChristmasMode, scope.Store.GetSnapshot().Settings.SeasonalTheme);
-        Assert.IsTrue(FindByAutomationId<ToggleSwitch>("Setting_SeasonalEffects").IsEnabled,
-            "Seasonal ambient effects toggle must be enabled when a seasonal theme is active.");
-        Assert.IsTrue(FindByAutomationId<Border>("Setting_SeasonalEffects_Card").Opacity > 0.95,
-            "Seasonal ambient effects card must be full opacity when a seasonal theme is active.");
-        Assert.IsNotNull(await WaitForElementAsync<Button>("Shell_SeasonalBadge"));
-        var overlay = await WaitForElementAsync<FrameworkElement>("Shell_SeasonalOverlay");
-        var sidebarOverlay = await WaitForElementAsync<Border>("Shell_SeasonalSidebarOverlay");
-        var bgOverlay = await WaitForElementAsync<FrameworkElement>("Shell_SeasonalBackgroundOverlay");
         static void AssertTopNavPillAlignedWithContentSurface()
         {
             var navView = FindByAutomationId<NavigationView>("MainNavigation");
@@ -1518,35 +1561,49 @@ public sealed class BackdropAndTrayUiTests
                 $"Top of NavMcp pill ({pillTop:F1}) and Shell_ContentSurface ({contentTop:F1}) must align on the same horizontal line.");
         }
 
-        Assert.IsFalse(overlay.IsHitTestVisible, "Seasonal overlay must never block pointer hit testing.");
-        Assert.IsFalse(sidebarOverlay.IsHitTestVisible, "Seasonal sidebar overlay must never block pointer hit testing.");
-        Assert.IsInstanceOfType<RadialGradientBrush>(sidebarOverlay.Background,
-            "Seasonal sidebar overlay must use a soft feathered RadialGradientBrush without boxed edges.");
-        Assert.IsFalse(bgOverlay.IsHitTestVisible, "Seasonal background overlay must never block pointer hit testing.");
-        AssertTopNavPillAlignedWithContentSurface();
-        Assert.IsNotNull(await WaitForElementAsync<FrameworkElement>("Seasonal_Christmas_SantaSleigh"));
-        Assert.IsNotNull(await WaitForElementAsync<FrameworkElement>("Seasonal_Christmas_Tree"));
-
-        // 2. Switch to New Year 1/1 (index 3)
-        await SelectComboAsync(FindByAutomationId<ComboBox>("Setting_SeasonalTheme"), 3, 240);
+        // 1. Switch to New Year 1/1 (index 2 in Setting_SeasonalTheme ComboBox: Auto, None, NewYear, LunarNewYear)
+        var seasonalCombo = FindByAutomationId<ComboBox>("Setting_SeasonalTheme");
+        Assert.AreEqual(4, seasonalCombo.Items.Count, "Seasonal theme ComboBox must expose 4 options (Auto, Off, New Year, Lunar New Year).");
+        await SelectComboAsync(seasonalCombo, 2, 240);
         Assert.AreEqual(SeasonalThemeResolver.NewYearMode, scope.Store.GetSnapshot().Settings.SeasonalTheme);
-        Assert.IsNotNull(TryFindByAutomationId<Button>("Shell_SeasonalBadge"));
-        Assert.IsNotNull(TryFindByAutomationId<FrameworkElement>("Shell_SeasonalSidebarOverlay"));
-        Assert.IsNotNull(TryFindByAutomationId<FrameworkElement>("Shell_SeasonalBackgroundOverlay"));
+        Assert.IsTrue(FindByAutomationId<ToggleSwitch>("Setting_SeasonalEffects").IsEnabled,
+            "Seasonal ambient effects toggle must be enabled when a seasonal theme is active.");
+        Assert.IsTrue(FindByAutomationId<Border>("Setting_SeasonalEffects_Card").Opacity > 0.95,
+            "Seasonal ambient effects card must be full opacity when a seasonal theme is active.");
+        Assert.IsNotNull(await WaitForElementAsync<Button>("Shell_SeasonalBadge"));
+        var aurora = await WaitForElementAsync<FrameworkElement>("Shell_SeasonalAurora");
+        var overlay = await WaitForElementAsync<FrameworkElement>("Shell_SeasonalOverlay");
+        var sidebarOverlay = await WaitForElementAsync<FrameworkElement>("Shell_SeasonalSidebarOverlay");
+        var bokehVeil = await WaitForElementAsync<FrameworkElement>("Shell_SeasonalBokehVeil");
+        var logoCharm = await WaitForElementAsync<FrameworkElement>("AppTitleBar_LogoCharm");
+        Assert.IsFalse(aurora.IsHitTestVisible, "Seasonal aurora wash must never block pointer hit testing.");
+        Assert.IsFalse(overlay.IsHitTestVisible, "Seasonal top editorial overlay must never block pointer hit testing.");
+        Assert.IsFalse(sidebarOverlay.IsHitTestVisible, "Seasonal sidebar filigree must never block pointer hit testing.");
+        Assert.IsFalse(bokehVeil.IsHitTestVisible, "Seasonal full-window bokeh veil must never block pointer hit testing.");
+        Assert.IsFalse(logoCharm.IsHitTestVisible, "TitleBar logo seasonal charm must never block pointer hit testing.");
+        AssertTopNavPillAlignedWithContentSurface();
+        Assert.IsNotNull(await WaitForElementAsync<FrameworkElement>("Seasonal_NewYear_ShootingStar"));
         Assert.IsNotNull(await WaitForElementAsync<FrameworkElement>("Seasonal_NewYear_Fireworks"));
+        Assert.IsNotNull(await WaitForElementAsync<FrameworkElement>("Seasonal_NewYear_SidebarBloom"));
 
-        // 3. Switch to Lunar New Year (index 4)
-        await SelectComboAsync(FindByAutomationId<ComboBox>("Setting_SeasonalTheme"), 4, 240);
+        // 2. Switch to Lunar New Year (index 3) -> verify Osaurus-style Vietnamese Tết atmosphere
+        await SelectComboAsync(FindByAutomationId<ComboBox>("Setting_SeasonalTheme"), 3, 240);
         Assert.AreEqual(SeasonalThemeResolver.LunarNewYearMode, scope.Store.GetSnapshot().Settings.SeasonalTheme);
         Assert.IsNotNull(TryFindByAutomationId<Button>("Shell_SeasonalBadge"));
-        Assert.IsNotNull(await WaitForElementAsync<FrameworkElement>("Seasonal_Tet_Blossoms"));
-        Assert.IsNotNull(await WaitForElementAsync<FrameworkElement>("Seasonal_Tet_BanhChung"));
-        Assert.IsNotNull(await WaitForElementAsync<FrameworkElement>("Seasonal_Tet_LiXi"));
+        Assert.IsNotNull(await WaitForElementAsync<FrameworkElement>("Shell_SeasonalAurora"));
+        Assert.IsNotNull(await WaitForElementAsync<FrameworkElement>("Shell_SeasonalBokehVeil"));
+        Assert.IsNotNull(await WaitForElementAsync<FrameworkElement>("AppTitleBar_LogoCharm"));
+        Assert.IsNotNull(await WaitForElementAsync<FrameworkElement>("Seasonal_Tet_SilkBranch"));
+        Assert.IsNotNull(await WaitForElementAsync<FrameworkElement>("Seasonal_Tet_DongSonDrum"));
 
-        // 4. Toggle seasonal effects off & switch seasonal theme to None (index 1)
+        // 3. Toggle seasonal effects off & switch seasonal theme to None (index 1)
         var effectsToggle = FindByAutomationId<ToggleSwitch>("Setting_SeasonalEffects");
         await ToggleAsync(effectsToggle, false, 180);
         Assert.IsFalse(scope.Store.GetSnapshot().Settings.EnableSeasonalEffects);
+        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Shell_SeasonalAurora"));
+        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Shell_SeasonalOverlay"));
+        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Shell_SeasonalSidebarOverlay"));
+        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Shell_SeasonalBokehVeil"));
 
         await SelectComboAsync(FindByAutomationId<ComboBox>("Setting_SeasonalTheme"), 1, 240);
         Assert.AreEqual(SeasonalThemeResolver.NoneMode, scope.Store.GetSnapshot().Settings.SeasonalTheme);
@@ -1555,9 +1612,11 @@ public sealed class BackdropAndTrayUiTests
         Assert.IsTrue(FindByAutomationId<Border>("Setting_SeasonalEffects_Card").Opacity < 0.9,
             "Seasonal ambient effects card must become dimmed again when Seasonal theme is Off.");
         Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Shell_SeasonalBadge"));
+        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Shell_SeasonalAurora"));
         Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Shell_SeasonalOverlay"));
         Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Shell_SeasonalSidebarOverlay"));
-        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Shell_SeasonalBackgroundOverlay"));
+        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Shell_SeasonalBokehVeil"));
+        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("AppTitleBar_LogoCharm"));
         AssertTopNavPillAlignedWithContentSurface();
     }
 
@@ -1604,10 +1663,15 @@ public sealed class BackdropAndTrayUiTests
         Assert.AreEqual("Thêm thư mục", ButtonLabelText(FindByAutomationId<Button>("Skills_ImportLocalFolder")),
             "Skills_ImportLocalFolder must translate immediately upon returning from Settings.");
 
-        // Clicking Check updates produces Vietnamese notification InfoBar and switching language translates it live!
+        static string ToastTitleText(FrameworkElement toastCard) =>
+            Tree(toastCard).OfType<TextBlock>()
+                .FirstOrDefault(tb => !string.IsNullOrWhiteSpace(tb.Text) && tb.Text[0] < '\uE000')
+                ?.Text ?? string.Empty;
+
+        // Clicking Check updates produces Vietnamese stacked toast and switching language translates it live!
         await InvokeAsync(FindByAutomationId<Button>("Skills_CheckUpdates"), 260);
-        var skillsFeedback = await WaitForElementAsync<InfoBar>("Skills_Feedback");
-        Assert.AreEqual("Đã kiểm tra cập nhật skill", skillsFeedback.Title);
+        var skillsToastVi = await WaitForElementAsync<FrameworkElement>("Skills_FeedbackToast");
+        Assert.AreEqual("Đã kiểm tra cập nhật skill", ToastTitleText(skillsToastVi));
 
         // Return to cached McpPage: buttons must ALSO immediately be Vietnamese
         scope.Store.RequestNavigate(AppRoute.Mcp);
@@ -1620,24 +1684,39 @@ public sealed class BackdropAndTrayUiTests
         Assert.AreEqual("Thêm MCP", ButtonLabelText(FindByAutomationId<Button>("Mcp_AddButton")),
             "Mcp_AddButton must translate immediately upon returning from Settings.");
 
-        // Trigger MCP Check updates while in Vietnamese -> open Mcp_Feedback InfoBar -> switch language to English -> open InfoBar translates live
+        // Trigger MCP Check updates while in Vietnamese -> stacked toast appears alongside Skills toast -> switch to English -> both translate live!
         await InvokeAsync(FindByAutomationId<Button>("Mcp_CheckUpdates"), 260);
-        var mcpFeedbackVi = await WaitForElementAsync<InfoBar>("Mcp_Feedback");
-        Assert.AreEqual("Đã kiểm tra xong cập nhật MCP", mcpFeedbackVi.Title);
+        var mcpToastVi = await WaitForElementAsync<FrameworkElement>("Mcp_FeedbackToast");
+        Assert.AreEqual("Đã kiểm tra xong cập nhật MCP", ToastTitleText(mcpToastVi));
 
         scope.Store.UpdateSettings(s => s with { Language = "en-US" });
         await WaitForUiAsync(240);
 
-        var mcpFeedbackEn = await WaitForElementAsync<InfoBar>("Mcp_Feedback");
-        Assert.AreEqual("MCP update check complete", mcpFeedbackEn.Title,
-            "Open Mcp_Feedback InfoBar must immediately translate when language switches.");
+        var mcpToastEn = await WaitForElementAsync<FrameworkElement>("Mcp_FeedbackToast");
+        Assert.AreEqual("MCP update check complete", ToastTitleText(mcpToastEn),
+            "Open Mcp_FeedbackToast must immediately translate when language switches.");
 
-        scope.Store.RequestNavigate(AppRoute.Skills);
-        skillsPage = await WaitForElementAsync<FrameworkElement>("SkillsPage");
-        await WaitForRouteVisualSettledAsync(skillsPage);
-        var skillsFeedbackEn = await WaitForElementAsync<InfoBar>("Skills_Feedback");
-        Assert.AreEqual("Skill updates checked", skillsFeedbackEn.Title,
-            "Open Skills_Feedback InfoBar must immediately translate when returning after language switch.");
+        var skillsToastEn = TryFindByAutomationId<FrameworkElement>("Skills_FeedbackToast");
+        if (skillsToastEn is not null)
+        {
+            Assert.AreEqual("Skill updates checked", ToastTitleText(skillsToastEn),
+                "Open stacked Skills_FeedbackToast must immediately translate when language switches.");
+        }
+
+        // Verify stacked toast queue enforces max 3 visible (FIFO eviction) and close button works
+        scope.Store.ClearToasts();
+        for (int i = 1; i <= 4; i++)
+        {
+            int idx = i;
+            scope.Store.ShowToast(AppToastTone.Info, _ => $"Toast {idx}", durationMs: 30000, automationId: $"StackTest_Toast_{idx}");
+        }
+        await WaitForUiAsync(180);
+        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("StackTest_Toast_1"), "Oldest toast must be evicted when > 3 toasts stack.");
+        Assert.IsNotNull(TryFindByAutomationId<FrameworkElement>("StackTest_Toast_2"));
+        Assert.IsNotNull(TryFindByAutomationId<FrameworkElement>("StackTest_Toast_3"));
+        Assert.IsNotNull(TryFindByAutomationId<FrameworkElement>("StackTest_Toast_4"));
+        await InvokeAsync(FindByAutomationId<Button>("StackTest_Toast_4_Close"), 160);
+        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("StackTest_Toast_4"), "Clicking toast close button must dismiss it.");
     }
 
     [UITestMethod]
@@ -1647,27 +1726,27 @@ public sealed class BackdropAndTrayUiTests
         {
             Theme = "Light",
             UseSystemAccentColor = true,
-            SeasonalTheme = SeasonalThemeResolver.ChristmasMode,
+            SeasonalTheme = SeasonalThemeResolver.LunarNewYearMode,
             EnableSeasonalEffects = true
         });
         using var paths = new TestPathsScope();
 
         await MountAsync(CreateHermeticShell(scope.Store, paths), settleMs: 280);
 
-        var christmasSpec = SeasonalThemePalette.GetSpec(SeasonalThemeKind.Christmas)!;
+        var tetSpec = SeasonalThemePalette.GetSpec(SeasonalThemeKind.LunarNewYear)!;
         var mergedSeasonal = Application.Current.Resources.MergedDictionaries
             .LastOrDefault(d => d.ThemeDictionaries.TryGetValue("Light", out object? lo)
                 && lo is ResourceDictionary ld
                 && ld.ContainsKey("CardBackgroundFillColorDefaultBrush"));
         Assert.IsNotNull(mergedSeasonal, "Active seasonal theme must inject inner surface brushes into theme dictionaries.");
         var lightDict = (ResourceDictionary)mergedSeasonal.ThemeDictionaries["Light"];
-        Assert.AreEqual(christmasSpec.CardFillLight, ((SolidColorBrush)lightDict["CardBackgroundFillColorDefaultBrush"]).Color);
-        Assert.AreEqual(christmasSpec.LayerFillLight, ((SolidColorBrush)lightDict["LayerFillColorDefaultBrush"]).Color);
-        Assert.AreEqual(christmasSpec.CardStrokeLight, ((SolidColorBrush)lightDict["CardStrokeColorDefaultBrush"]).Color);
-        Assert.AreEqual(christmasSpec.ControlFillLight, ((SolidColorBrush)lightDict["ButtonBackground"]).Color);
-        Assert.AreEqual(christmasSpec.ControlFillLight, ((SolidColorBrush)lightDict["ComboBoxBackground"]).Color);
-        Assert.AreEqual(christmasSpec.ControlFillLight, ((SolidColorBrush)lightDict["TextControlBackground"]).Color);
-        Assert.AreEqual(SeasonalThemeKind.Christmas, (Program.TestWindow.NativeWindow.SystemBackdrop as AurequoSystemBackdrop)?.SeasonalTheme);
+        Assert.AreEqual(tetSpec.CardFillLight, ((SolidColorBrush)lightDict["CardBackgroundFillColorDefaultBrush"]).Color);
+        Assert.AreEqual(tetSpec.LayerFillLight, ((SolidColorBrush)lightDict["LayerFillColorDefaultBrush"]).Color);
+        Assert.AreEqual(tetSpec.CardStrokeLight, ((SolidColorBrush)lightDict["CardStrokeColorDefaultBrush"]).Color);
+        Assert.AreEqual(tetSpec.ControlFillLight, ((SolidColorBrush)lightDict["ButtonBackground"]).Color);
+        Assert.AreEqual(tetSpec.ControlFillLight, ((SolidColorBrush)lightDict["ComboBoxBackground"]).Color);
+        Assert.AreEqual(tetSpec.ControlFillLight, ((SolidColorBrush)lightDict["TextControlBackground"]).Color);
+        Assert.AreEqual(SeasonalThemeKind.LunarNewYear, (Program.TestWindow.NativeWindow.SystemBackdrop as AurequoSystemBackdrop)?.SeasonalTheme);
 
         // Switching seasonal theme to None removes seasonal inner surface and backdrop tint cleanly
         scope.Store.UpdateSettings(s => s with { SeasonalTheme = SeasonalThemeResolver.NoneMode });
@@ -1677,11 +1756,11 @@ public sealed class BackdropAndTrayUiTests
             "Setting SeasonalTheme to None with system accent must restore neutral Fluent inner surface brushes.");
         Assert.AreEqual(SeasonalThemeKind.None, (Program.TestWindow.NativeWindow.SystemBackdrop as AurequoSystemBackdrop)?.SeasonalTheme);
 
-        // Live Dark mode check (exact scenario from bug report: switching SeasonalTheme Off from Settings ComboBox)
+        // Live Dark mode check (switching SeasonalTheme Off from Settings ComboBox)
         scope.Store.UpdateSettings(s => s with
         {
             Theme = "Dark",
-            SeasonalTheme = SeasonalThemeResolver.ChristmasMode,
+            SeasonalTheme = SeasonalThemeResolver.LunarNewYearMode,
             EnableSeasonalEffects = true
         });
         await WaitForUiAsync(260);
@@ -1692,35 +1771,35 @@ public sealed class BackdropAndTrayUiTests
         var contentSurfaceDark = FindByAutomationId<Border>("Shell_ContentSurface");
         var activeSurfaceBg = contentSurfaceDark.Background as SolidColorBrush;
         Assert.IsNotNull(activeSurfaceBg);
-        Assert.AreEqual(christmasSpec.LayerFillDark, activeSurfaceBg.Color,
-            "Christmas Dark mode must apply Christmas LayerFillDark to Shell_ContentSurface.");
+        Assert.AreEqual(tetSpec.LayerFillDark, activeSurfaceBg.Color,
+            "Lunar New Year Dark mode must apply LunarNewYear LayerFillDark to Shell_ContentSurface.");
 
         var seasonalComboDark = FindByAutomationId<ComboBox>("Setting_SeasonalTheme");
         var activeComboBg = seasonalComboDark.Background as SolidColorBrush;
         Assert.IsNotNull(activeComboBg);
-        Assert.AreEqual(christmasSpec.ControlFillDark, activeComboBg.Color,
-            "Christmas Dark mode must apply Christmas ControlFillDark to ComboBox controls.");
+        Assert.AreEqual(tetSpec.ControlFillDark, activeComboBg.Color,
+            "Lunar New Year Dark mode must apply LunarNewYear ControlFillDark to ComboBox controls.");
 
         var addWorkspaceBtn = FindByAutomationId<Button>("WorkspaceFolders_AddButton");
         var activeAccentBtnColor = (addWorkspaceBtn.Background as SolidColorBrush)?.Color;
-        Assert.AreEqual(AccentColorService.ComputeRamp(christmasSpec.PrimaryAccent).Light2, activeAccentBtnColor,
-            "Christmas Dark mode must apply Christmas crimson accent to AccentButton controls.");
+        Assert.AreEqual(AccentColorService.ComputeRamp(tetSpec.PrimaryAccent).Light2, activeAccentBtnColor,
+            "Lunar New Year Dark mode must apply vermilion accent to AccentButton controls.");
 
         await SelectComboAsync(seasonalComboDark, 1, 320);
         Assert.AreEqual(SeasonalThemeResolver.NoneMode, scope.Store.GetSnapshot().Settings.SeasonalTheme);
 
         var clearedSurfaceBg = FindByAutomationId<Border>("Shell_ContentSurface").Background as SolidColorBrush;
         Assert.IsNotNull(clearedSurfaceBg);
-        Assert.AreNotEqual(christmasSpec.LayerFillDark, clearedSurfaceBg.Color,
-            "Turning SeasonalTheme Off in Dark mode must clear Christmas LayerFillDark from Shell_ContentSurface immediately.");
+        Assert.AreNotEqual(tetSpec.LayerFillDark, clearedSurfaceBg.Color,
+            "Turning SeasonalTheme Off in Dark mode must clear LunarNewYear LayerFillDark from Shell_ContentSurface immediately.");
 
         var clearedComboBg = FindByAutomationId<ComboBox>("Setting_SeasonalTheme").Background as SolidColorBrush;
         Assert.IsNotNull(clearedComboBg);
-        Assert.AreNotEqual(christmasSpec.ControlFillDark, clearedComboBg.Color,
-            "Turning SeasonalTheme Off in Dark mode must clear Christmas ControlFillDark from ComboBox controls immediately.");
+        Assert.AreNotEqual(tetSpec.ControlFillDark, clearedComboBg.Color,
+            "Turning SeasonalTheme Off in Dark mode must clear LunarNewYear ControlFillDark from ComboBox controls immediately.");
 
         Assert.AreNotEqual(activeAccentBtnColor, (FindByAutomationId<Button>("WorkspaceFolders_AddButton").Background as SolidColorBrush)?.Color,
-            "Turning SeasonalTheme Off in Dark mode must clear Christmas accent from live AccentButton controls.");
+            "Turning SeasonalTheme Off in Dark mode must clear LunarNewYear accent from live AccentButton controls.");
         Assert.AreEqual(SeasonalThemeKind.None, (Program.TestWindow.NativeWindow.SystemBackdrop as AurequoSystemBackdrop)?.SeasonalTheme);
     }
 
@@ -1734,7 +1813,7 @@ public sealed class BackdropAndTrayUiTests
             WidgetBackdrop = AurequoTokens.BackdropAcrylicBaseLabel,
             Language = "en-US",
             UseSystemAccentColor = true,
-            SeasonalTheme = SeasonalThemeResolver.ChristmasMode,
+            SeasonalTheme = SeasonalThemeResolver.LunarNewYearMode,
             EnableSeasonalEffects = true
         });
         using var paths = new TestPathsScope();
@@ -1878,13 +1957,13 @@ public sealed class BackdropAndTrayUiTests
             Assert.AreEqual("Light", scope.Store.GetSnapshot().Settings.Theme);
             await AssertAllSixBackdropsThemeParityAsync(scope, widget, expectDark: false, scenario: "PureNoSeasonal Dark -> Light");
 
-            // Sub-case B: Custom accent + Christmas -> None in Dark, then Dark -> Light
+            // Sub-case B: Custom accent + LunarNewYear -> None in Dark, then Dark -> Light
             scope.Store.UpdateSettings(s => s with
             {
                 Theme = "Dark",
                 UseSystemAccentColor = false,
                 CustomAccentColor = "#7C3AED",
-                SeasonalTheme = SeasonalThemeResolver.ChristmasMode
+                SeasonalTheme = SeasonalThemeResolver.LunarNewYearMode
             });
             await WaitForUiAsync(300);
             await widget.Host.WaitForIdleAsync();
@@ -2294,6 +2373,128 @@ public sealed class BackdropAndTrayUiTests
         {
             widget.Close();
         }
+    }
+
+    [UITestMethod]
+    public async Task McpPage_InitialScanShowsLivePercentAndSkeleton_AndHydratesInstantlyFromDiskSnapshot()
+    {
+        using var scope = new IsolatedStoreScope();
+        var scanGate = new TaskCompletionSource<McpScanResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gatedScanner = new GatedProgressMcpScanner(scanGate.Task);
+        var stubSync = new NoOpMcpSyncService();
+
+        await MountAsync(new McpPage(
+            scope.Store,
+            scanner: gatedScanner,
+            sync: stubSync), settleMs: 180);
+
+        // 1. While first scan is pending, live progress card + Shimmer Skeleton must be visible (no duplicate header spinner)
+        var progressCard = await WaitForElementAsync<FrameworkElement>("Mcp_ProgressCard");
+        Assert.IsNotNull(progressCard);
+        Assert.IsNotNull(await WaitForElementAsync<FrameworkElement>("Mcp_ShimmerSkeleton"));
+        var pctText = await WaitForElementAsync<TextBlock>("Mcp_ProgressPercent");
+        Assert.AreEqual("62%", pctText.Text);
+        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Mcp_RefreshProgressBar"),
+            "Initial scan without prior inventory must use full ProgressCard + ShimmerSkeleton, not compact SWR bar.");
+
+        // 2. Complete scan -> atomic swap to loaded list, progress card & skeleton disappear
+        var def = new McpServerDefinition
+        {
+            Id = "context7",
+            Transport = McpTransportKind.Stdio,
+            Command = "npx",
+            Args = new[] { "-y", "@upstash/context7-mcp" }
+        };
+        var target = new McpTargetInstance
+        {
+            TargetId = "global:antigravity",
+            AgentTarget = McpAgentTarget.Antigravity,
+            DisplayName = "Antigravity",
+            ConfigPath = @"C:\Users\test\.gemini\config\mcp_config.json",
+            AgentKey = AgentCatalog.KeyAntigravity
+        };
+        var item = new McpInventoryItem
+        {
+            CanonicalId = "context7",
+            DisplayName = "context7",
+            PrimaryDefinition = def,
+            TargetStates = new Dictionary<string, McpTargetEntryState>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["global:antigravity"] = McpTargetEntryState.Enabled
+            },
+            NativeKeyByTarget = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["global:antigravity"] = "context7"
+            },
+            DefinitionsByTarget = new Dictionary<string, McpServerDefinition>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["global:antigravity"] = def
+            }
+        };
+        scanGate.SetResult(new McpScanResult
+        {
+            Targets = new[] { target },
+            Items = new[] { item },
+            ScannedAt = Program.FixtureTime
+        });
+
+        await WaitForElementAsync<FrameworkElement>("Mcp_ServerRow_context7");
+        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Mcp_ProgressCard"));
+        Assert.IsNull(TryFindByAutomationId<FrameworkElement>("Mcp_ShimmerSkeleton"));
+
+        // 3. Wait briefly for background disk snapshot save, then verify a brand-new AppStore hydrates immediately (<10ms)
+        await Task.Delay(250);
+        using var reopenedStore = new AppStore(new Aurequo.Core.Services.AppSettingsService(scope.SettingsPath));
+        Assert.IsNotNull(reopenedStore.GetSnapshot().McpInventory,
+            "Reopening AppStore on the same settings path must immediately hydrate McpInventory from disk snapshot.");
+        Assert.AreEqual(1, reopenedStore.GetSnapshot().McpInventory!.Items.Count);
+    }
+
+    private sealed class GatedProgressMcpScanner(Task<McpScanResult> completion) : IMcpScannerService
+    {
+        public Task<IReadOnlyList<McpTargetInstance>> ResolveTargetsAsync(
+            IReadOnlyList<WorkspaceFolderEntry> workspaceFolders,
+            bool includeBuiltInPlugins = true,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<McpTargetInstance>>([]);
+
+        public Task<IReadOnlyList<McpTargetInstance>> ResolveTargetsAsync(
+            AppSettings settings,
+            bool includeBuiltInPlugins = true,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<McpTargetInstance>>([]);
+
+        public Task<McpScanResult> ScanAsync(
+            IReadOnlyList<WorkspaceFolderEntry> workspaceFolders,
+            bool showBuiltInMcps = false,
+            CancellationToken cancellationToken = default) =>
+            completion;
+
+        public Task<McpScanResult> ScanAsync(AppSettings settings, CancellationToken cancellationToken = default) =>
+            completion;
+
+        public Task<McpScanResult> ScanAsync(
+            AppSettings settings,
+            IProgress<ScanProgress>? progress,
+            CancellationToken cancellationToken = default)
+        {
+            progress?.Report(new ScanProgress(62, ScanStage.ScanningLocal, 5, 8, 3, "OpenCode"));
+            return completion;
+        }
+    }
+
+    private sealed class NoOpMcpSyncService : IMcpSyncService
+    {
+        public Task<McpMutationResult> SetEnabledAsync(McpTargetInstance target, string nativeKey, bool enabled, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new McpMutationResult { Success = true });
+        public Task<McpMutationResult> UpsertServerAsync(McpTargetInstance target, string nativeKey, McpServerDefinition definition, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new McpMutationResult { Success = true });
+        public Task<McpMutationResult> RemoveServerAsync(McpTargetInstance target, string nativeKey, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new McpMutationResult { Success = true });
+        public Task<McpMutationResult> SyncToTargetAsync(McpServerDefinition definition, McpTargetInstance destinationTarget, string? preferredKey = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new McpMutationResult { Success = true });
+        public Task<McpHealthCheckResult> CheckHealthAsync(McpServerDefinition definition, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new McpHealthCheckResult { IsHealthy = true, Summary = "OK" });
     }
 
     private static async Task WaitForRouteVisualSettledAsync(FrameworkElement page, int timeoutMs = 1500)

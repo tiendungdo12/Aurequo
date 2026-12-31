@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Aurequo.App;
 using Aurequo.App.Components.Common;
@@ -12,7 +13,9 @@ using Microsoft.UI.Reactor.Hooks;
 using Microsoft.UI.Reactor.Layout;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using static Microsoft.UI.Reactor.Factories;
@@ -48,13 +51,29 @@ public sealed record SkillDetailProps(
 /// Renders the selected skill across 3 independent Fluent 2 Cards:
 /// 1) Horizontal overview, provenance &amp; actions,
 /// 2) Uniform 3-column Agents &amp; sync grid with 1-click Sync all and target open/remove actions,
-/// 3) Native 3-tab SelectorBar viewer (Preview | Raw | Files &amp; Info) using safe TextBlock Inlines, never RichTextBlock.
+/// 3) Native 3-tab SelectorBar viewer (Preview | Raw | Files &amp; Info) using a single continuous
+///    selectable <see cref="RichTextBlock"/> for full-document selection &amp; Select All, paired with
+///    a native Windows 11 <see cref="MenuFlyout"/> context menu.
 /// </summary>
 public static class SkillDetail
 {
     private const int MaxPreviewBlocks = 250;
     private const int MaxBundledFiles = 60;
     private const int MaxFilePreviewBytes = 64 * 1024;
+
+    private sealed class MarkdownRichTextState
+    {
+        public bool Hooked;
+        public string? AppliedMarkdown;
+        public string? AppliedCodeCopiedKey;
+        public string? AppliedLanguage;
+        public ElementTheme AppliedTheme;
+        public Action<string?>? OnCopied;
+        public Action? OnCopyFull;
+        public List<FrameworkElement> ResponsiveContainers { get; } = [];
+    }
+
+    private static readonly ConditionalWeakTable<RichTextBlock, MarkdownRichTextState> RichTextStates = new();
 
     /// <summary>Creates a modular 3-card detail view without fetching upstream preview content.</summary>
     public static Element Render(SkillDetailProps props)
@@ -109,14 +128,19 @@ public static class SkillDetail
                 : null;
 
             string? previewKey = detailTab == 0 ? props.Skill.CatalogKey : null;
+            Action copyFullMarkdown = () =>
+            {
+                TryCopyToClipboard(rawBody);
+                setCopiedKey($"skill:{props.Skill.CatalogKey}");
+            };
             Element? previewElement = UseMemo(
                 () => previewKey is not null
-                    ? RenderMarkdownPreview(rawBody, codeCopiedKey, key => setCopiedKey(key))
+                    ? RenderMarkdownPreview(rawBody, codeCopiedKey, lang, key => setCopiedKey(key), copyFullMarkdown)
                         .AutomationName("SKILL.md formatted preview")
                         .AutomationId("Skills_DetailMarkdownPreview")
                         .WithKey("tab:preview")
                     : null,
-                previewKey, rawBody, codeCopiedKey);
+                previewKey ?? string.Empty, rawBody, codeCopiedKey ?? string.Empty, lang ?? string.Empty);
 
             string? activeDir = !string.IsNullOrWhiteSpace(props.PrimaryDirectory) && Directory.Exists(props.PrimaryDirectory)
                 ? props.PrimaryDirectory
@@ -267,6 +291,11 @@ public static class SkillDetail
                     .FontFamily("Cascadia Code, Consolas")
                     .TextWrapping(TextWrapping.Wrap)
                     .IsTextSelectionEnabled(true)
+                    .Set(tb => TextContextMenuHelper.Attach(
+                        tb,
+                        lang,
+                        AppStrings.Get(lang, "Skills.Detail.CopyFullMarkdown"),
+                        copyFullMarkdown))
                     .AutomationName("SKILL.md Markdown source")
                     .AutomationId("Skills_DetailMarkdownText")
                     .WithKey("tab:raw"),
@@ -476,8 +505,7 @@ public static class SkillDetail
                             .SubtleButton()
                             .BorderThickness(0)
                             .Padding(0)
-                            .Width(24)
-                            .Height(24)
+                            .Size(24, 24)
                             .ToolTip($"{AppStrings.Get(lang, "Skills.Detail.OpenFolderTip")} ({entry.Target.DisplayName})")
                             .AutomationId($"Skill_MatrixOpen_{safeSkillKey}_{safeTargetId}")
                             .AutomationName($"Open folder for {props.Skill.Name} on {entry.Target.DisplayName}"));
@@ -493,8 +521,7 @@ public static class SkillDetail
                             .SubtleButton()
                             .BorderThickness(0)
                             .Padding(0)
-                            .Width(24)
-                            .Height(24)
+                            .Size(24, 24)
                             .IsEnabled(!props.IsMutating)
                             .ToolTip($"{AppStrings.Get(lang, "Skills.Detail.RemoveTip")} ({entry.Target.DisplayName})")
                             .AutomationId($"Skill_TargetRemove_{safeSkillKey}_{safeTargetId}")
@@ -727,8 +754,7 @@ public static class SkillDetail
                         .AutomationName($"Copy path for {pathEntry.Key}")
                         .BorderThickness(0)
                         .Padding(0)
-                        .Width(24)
-                        .Height(24)
+                        .Size(24, 24)
                         .ToolTip(AppStrings.Get(lang, "Skills.Detail.CopyPath"))
                         .Grid(0, 2)) with
                 {
@@ -807,7 +833,16 @@ public static class SkillDetail
                                     .FontFamily("Cascadia Code, Consolas")
                                     .FontSize(12)
                                     .TextWrapping(TextWrapping.Wrap)
-                                    .IsTextSelectionEnabled(true))
+                                    .IsTextSelectionEnabled(true)
+                                    .Set(tb => TextContextMenuHelper.Attach(
+                                        tb,
+                                        lang,
+                                        AppStrings.Get(lang, "Common.Copy"),
+                                        () =>
+                                        {
+                                            TryCopyToClipboard(previewText);
+                                            onCopied($"file:{currentFile}");
+                                        })))
                         .HAlign(HorizontalAlignment.Stretch))
                     .Padding(10, 8)
                     .CornerRadius(6)
@@ -903,14 +938,122 @@ public static class SkillDetail
         }
     }
 
-    private static Element RenderMarkdownPreview(string markdown, string? copiedKey, Action<string?> onCopied)
+    private static Element RenderMarkdownPreview(
+        string markdown,
+        string? copiedKey,
+        string? language,
+        Action<string?> onCopied,
+        Action onCopyFull)
     {
-        var blocks = new List<Element>();
+        return Border()
+            .HAlign(HorizontalAlignment.Stretch)
+            .Set(host =>
+            {
+                if (host.Child is not RichTextBlock rtb)
+                {
+                    rtb = new RichTextBlock
+                    {
+                        IsTextSelectionEnabled = true,
+                        TextWrapping = TextWrapping.Wrap,
+                        IsTabStop = true,
+                        HorizontalAlignment = HorizontalAlignment.Stretch
+                    };
+                    AutomationProperties.SetAutomationId(rtb, "Skills_DetailMarkdownRichText");
+                    AutomationProperties.SetName(rtb, "SKILL.md formatted preview");
+                    host.Child = rtb;
+                }
+
+                MarkdownRichTextState state = RichTextStates.GetOrCreateValue(rtb);
+                state.OnCopied = onCopied;
+                state.OnCopyFull = onCopyFull;
+
+                if (!state.Hooked)
+                {
+                    state.Hooked = true;
+                    rtb.SizeChanged += static (sender, _) =>
+                    {
+                        if (sender is RichTextBlock target && RichTextStates.TryGetValue(target, out MarkdownRichTextState? s))
+                        {
+                            SyncResponsiveContainerWidths(target, s);
+                        }
+                    };
+                    rtb.ActualThemeChanged += static (sender, _) =>
+                    {
+                        if (sender is RichTextBlock target && RichTextStates.TryGetValue(target, out MarkdownRichTextState? s)
+                            && s.AppliedMarkdown is not null)
+                        {
+                            ApplyMarkdownRichText(target, s, s.AppliedMarkdown, s.AppliedCodeCopiedKey, s.AppliedLanguage, force: true);
+                        }
+                    };
+                }
+
+                TextContextMenuHelper.Attach(
+                    rtb,
+                    language,
+                    AppStrings.Get(language, "Skills.Detail.CopyFullMarkdown"),
+                    () => state.OnCopyFull?.Invoke());
+
+                ApplyMarkdownRichText(rtb, state, markdown, copiedKey, language, force: false);
+            });
+    }
+
+    private static void SyncResponsiveContainerWidths(RichTextBlock rtb, MarkdownRichTextState state)
+    {
+        if (rtb.ActualWidth <= 0 || state.ResponsiveContainers.Count == 0)
+        {
+            return;
+        }
+
+        double targetWidth = Math.Max(140, Math.Floor(rtb.ActualWidth - 4));
+        foreach (FrameworkElement container in state.ResponsiveContainers)
+        {
+            if (Math.Abs(container.Width - targetWidth) > 0.5)
+            {
+                container.Width = targetWidth;
+            }
+        }
+    }
+
+    private static void ApplyMarkdownRichText(
+        RichTextBlock rtb,
+        MarkdownRichTextState state,
+        string markdown,
+        string? copiedKey,
+        string? language,
+        bool force)
+    {
+        ElementTheme effectiveTheme = rtb.ActualTheme;
+        if (!force
+            && string.Equals(state.AppliedMarkdown, markdown, StringComparison.Ordinal)
+            && string.Equals(state.AppliedCodeCopiedKey, copiedKey, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(state.AppliedLanguage, language, StringComparison.OrdinalIgnoreCase)
+            && state.AppliedTheme == effectiveTheme)
+        {
+            return;
+        }
+
+        state.AppliedMarkdown = markdown;
+        state.AppliedCodeCopiedKey = copiedKey;
+        state.AppliedLanguage = language;
+        state.AppliedTheme = effectiveTheme;
+        state.ResponsiveContainers.Clear();
+
+        rtb.Blocks.Clear();
+
+        Brush? secondaryBrush = ResolveThemeBrush(rtb, "TextFillColorSecondaryBrush");
+        Brush? accentBrush = ResolveThemeBrush(rtb, "AccentTextFillColorPrimaryBrush");
+        Brush? subtleFill = ResolveThemeBrush(rtb, "SubtleFillColorSecondaryBrush");
+        Brush? layerFill = ResolveThemeBrush(rtb, "LayerFillColorDefaultBrush");
+        Brush? cardStroke = ResolveThemeBrush(rtb, "CardStrokeColorDefaultBrush");
+        Brush? dividerStroke = ResolveThemeBrush(rtb, "DividerStrokeColorDefaultBrush");
+        var monoFont = new FontFamily("Cascadia Code, Consolas");
+
         string[] lines = markdown.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         int i = 0;
         int codeBlockIndex = 0;
+        int blockCount = 0;
 
-        while (i < lines.Length && blocks.Count < MaxPreviewBlocks)
+        while (i < lines.Length && blockCount < MaxPreviewBlocks)
         {
             string line = lines[i];
             string trimmed = line.Trim();
@@ -921,11 +1064,11 @@ public static class SkillDetail
                 continue;
             }
 
-            // Fenced code block (``` or ~~~)
+            // Fenced code block (``` or ~~~): header bar + native selectable monospaced Paragraph so Select All includes code!
             if (trimmed.StartsWith("```", StringComparison.Ordinal) || trimmed.StartsWith("~~~", StringComparison.Ordinal))
             {
                 string fence = trimmed.StartsWith("```", StringComparison.Ordinal) ? "```" : "~~~";
-                string lang = trimmed[3..].Trim();
+                string codeLang = trimmed[3..].Trim();
                 i++;
                 var codeLines = new List<string>();
                 while (i < lines.Length && !lines[i].TrimStart().StartsWith(fence, StringComparison.Ordinal))
@@ -942,43 +1085,82 @@ public static class SkillDetail
                 string codeCopyId = $"code:{codeBlockIndex++}";
                 bool isCodeCopied = string.Equals(copiedKey, codeCopyId, StringComparison.OrdinalIgnoreCase);
 
-                blocks.Add(Border(
-                        VStack(0,
-                            Border(
-                                Grid([GridSize.Star(), GridSize.Auto], [GridSize.Auto],
-                                    Caption(string.IsNullOrWhiteSpace(lang) ? "code" : lang)
-                                        .Foreground(Theme.SecondaryText)
-                                        .VAlign(VerticalAlignment.Center)
-                                        .Grid(0, 0),
-                                    Button(
-                                            HStack(4,
-                                                Icon(FontIcon(isCodeCopied ? FluentIcons.CheckMark : FluentIcons.Copy, 11)),
-                                                Caption(isCodeCopied ? "Copied" : "Copy")),
-                                            () =>
-                                            {
-                                                TryCopyToClipboard(codeText);
-                                                onCopied(codeCopyId);
-                                            })
-                                        .SubtleButton()
-                                        .BorderThickness(0)
-                                        .Padding(6, 2)
-                                        .AutomationName("Copy code block")
-                                        .Grid(0, 1)))
-                                .Padding(10, 4)
-                                .Background(Theme.SubtleFill)
-                                .BorderBrush(Theme.DividerStroke)
-                                .BorderThickness(0, 0, 0, 1),
-                            TextBlock(codeText)
-                                .FontFamily("Cascadia Code, Consolas")
-                                .FontSize(12)
-                                .TextWrapping(TextWrapping.Wrap)
-                                .IsTextSelectionEnabled(true)
-                                .Margin(12, 8)))
-                    .CornerRadius(6)
-                    .Background(Theme.LayerFill)
-                    .BorderBrush(Theme.CardStroke)
-                    .BorderThickness(1)
-                    .HAlign(HorizontalAlignment.Stretch));
+                var headerGrid = new Microsoft.UI.Xaml.Controls.Grid();
+                headerGrid.ColumnDefinitions.Add(new Microsoft.UI.Xaml.Controls.ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                headerGrid.ColumnDefinitions.Add(new Microsoft.UI.Xaml.Controls.ColumnDefinition { Width = GridLength.Auto });
+
+                var langLabel = new Microsoft.UI.Xaml.Controls.TextBlock
+                {
+                    Text = string.IsNullOrWhiteSpace(codeLang) ? "code" : codeLang,
+                    FontSize = 12,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                if (secondaryBrush is not null)
+                {
+                    langLabel.Foreground = secondaryBrush;
+                }
+                Microsoft.UI.Xaml.Controls.Grid.SetColumn(langLabel, 0);
+                headerGrid.Children.Add(langLabel);
+
+                var copyStack = new Microsoft.UI.Xaml.Controls.StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 4,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                copyStack.Children.Add(new FontIcon
+                {
+                    Glyph = isCodeCopied ? FluentIcons.CheckMark : FluentIcons.Copy,
+                    FontSize = 11
+                });
+                copyStack.Children.Add(new Microsoft.UI.Xaml.Controls.TextBlock
+                {
+                    Text = isCodeCopied ? AppStrings.Get(language, "Common.Copied") : AppStrings.Get(language, "Common.Copy"),
+                    FontSize = 12
+                });
+
+                var codeCopyBtn = new Microsoft.UI.Xaml.Controls.Button
+                {
+                    Content = copyStack,
+                    Padding = new Thickness(6, 2, 6, 2),
+                    BorderThickness = new Thickness(0),
+                    Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent)
+                };
+                AutomationProperties.SetName(codeCopyBtn, "Copy code block");
+                string capturedCode = codeText;
+                string capturedCopyId = codeCopyId;
+                codeCopyBtn.Click += (_, _) =>
+                {
+                    TryCopyToClipboard(capturedCode);
+                    state.OnCopied?.Invoke(capturedCopyId);
+                };
+                Microsoft.UI.Xaml.Controls.Grid.SetColumn(codeCopyBtn, 1);
+                headerGrid.Children.Add(codeCopyBtn);
+
+                var headerBorder = new Microsoft.UI.Xaml.Controls.Border
+                {
+                    Child = headerGrid,
+                    Padding = new Thickness(10, 4, 10, 4),
+                    CornerRadius = new CornerRadius(6, 6, 0, 0),
+                    BorderThickness = new Thickness(1),
+                    Background = subtleFill,
+                    BorderBrush = cardStroke
+                };
+                state.ResponsiveContainers.Add(headerBorder);
+
+                var headerPara = new Paragraph { Margin = new Thickness(0, 8, 0, 0) };
+                headerPara.Inlines.Add(new InlineUIContainer { Child = headerBorder });
+                rtb.Blocks.Add(headerPara);
+
+                var codePara = new Paragraph
+                {
+                    FontFamily = monoFont,
+                    FontSize = 12,
+                    Margin = new Thickness(12, 4, 12, 10)
+                };
+                codePara.Inlines.Add(new Run { Text = codeText });
+                rtb.Blocks.Add(codePara);
+                blockCount++;
                 continue;
             }
 
@@ -995,7 +1177,22 @@ public static class SkillDetail
                         dataRows.Add(ParseTableRow(lines[i].Trim()));
                         i++;
                     }
-                    blocks.Add(BuildMarkdownTable(headerCells, dataRows));
+
+                    FrameworkElement tableVisual = BuildNativeMarkdownTable(
+                        headerCells,
+                        dataRows,
+                        language,
+                        subtleFill,
+                        layerFill,
+                        cardStroke,
+                        dividerStroke,
+                        monoFont);
+                    state.ResponsiveContainers.Add(tableVisual);
+
+                    var tablePara = new Paragraph { Margin = new Thickness(0, 6, 0, 8) };
+                    tablePara.Inlines.Add(new InlineUIContainer { Child = tableVisual });
+                    rtb.Blocks.Add(tablePara);
+                    blockCount++;
                     continue;
                 }
             }
@@ -1003,11 +1200,17 @@ public static class SkillDetail
             // Horizontal rule
             if (IsHorizontalRule(trimmed))
             {
-                blocks.Add(Border(Empty())
-                    .Height(1)
-                    .Background(Theme.DividerStroke)
-                    .Margin(0, 4, 0, 4)
-                    .HAlign(HorizontalAlignment.Stretch));
+                var ruleBorder = new Microsoft.UI.Xaml.Controls.Border
+                {
+                    Height = 1,
+                    Background = dividerStroke
+                };
+                state.ResponsiveContainers.Add(ruleBorder);
+
+                var rulePara = new Paragraph { Margin = new Thickness(0, 6, 0, 6) };
+                rulePara.Inlines.Add(new InlineUIContainer { Child = ruleBorder });
+                rtb.Blocks.Add(rulePara);
+                blockCount++;
                 i++;
                 continue;
             }
@@ -1015,38 +1218,29 @@ public static class SkillDetail
             // Headings
             if (trimmed.StartsWith("#### ", StringComparison.Ordinal))
             {
-                blocks.Add(BodyStrong(StripInlineMarkdown(trimmed[5..].Trim()))
-                    .TextWrapping(TextWrapping.Wrap)
-                    .IsTextSelectionEnabled(true)
-                    .Margin(0, 4, 0, 0));
+                rtb.Blocks.Add(CreateHeadingParagraph(trimmed[5..].Trim(), fontSize: 14, topMargin: 6, monoFont));
+                blockCount++;
                 i++;
                 continue;
             }
             if (trimmed.StartsWith("### ", StringComparison.Ordinal))
             {
-                blocks.Add(BodyStrong(StripInlineMarkdown(trimmed[4..].Trim()))
-                    .TextWrapping(TextWrapping.Wrap)
-                    .IsTextSelectionEnabled(true)
-                    .Margin(0, 4, 0, 0));
+                rtb.Blocks.Add(CreateHeadingParagraph(trimmed[4..].Trim(), fontSize: 14, topMargin: 8, monoFont));
+                blockCount++;
                 i++;
                 continue;
             }
             if (trimmed.StartsWith("## ", StringComparison.Ordinal))
             {
-                blocks.Add(BodyStrong(StripInlineMarkdown(trimmed[3..].Trim()))
-                    .FontSize(16)
-                    .TextWrapping(TextWrapping.Wrap)
-                    .IsTextSelectionEnabled(true)
-                    .Margin(0, 8, 0, 0));
+                rtb.Blocks.Add(CreateHeadingParagraph(trimmed[3..].Trim(), fontSize: 16, topMargin: 12, monoFont));
+                blockCount++;
                 i++;
                 continue;
             }
             if (trimmed.StartsWith("# ", StringComparison.Ordinal))
             {
-                blocks.Add(Subtitle(StripInlineMarkdown(trimmed[2..].Trim()))
-                    .TextWrapping(TextWrapping.Wrap)
-                    .IsTextSelectionEnabled(true)
-                    .Margin(0, 4, 0, 0));
+                rtb.Blocks.Add(CreateHeadingParagraph(trimmed[2..].Trim(), fontSize: 20, topMargin: 4, monoFont));
+                blockCount++;
                 i++;
                 continue;
             }
@@ -1063,27 +1257,40 @@ public static class SkillDetail
                     i++;
                 }
 
-                blocks.Add(Border(BuildFormattedParagraph(string.Join(" ", quoteLines)))
-                    .Padding(12, 8)
-                    .CornerRadius(0, 4, 4, 0)
-                    .Background(Theme.LayerFill)
-                    .BorderBrush(Theme.Accent)
-                    .BorderThickness(2, 0, 0, 0)
-                    .HAlign(HorizontalAlignment.Stretch));
+                var quotePara = new Paragraph
+                {
+                    Margin = new Thickness(12, 4, 0, 6),
+                    TextIndent = -10
+                };
+                var barRun = new Run { Text = "│ ", FontWeight = FontWeights.SemiBold };
+                if (accentBrush is not null)
+                {
+                    barRun.Foreground = accentBrush;
+                }
+                quotePara.Inlines.Add(barRun);
+                AppendMarkdownInlines(quotePara.Inlines, string.Join(" ", quoteLines), isItalic: true, monoFont);
+                rtb.Blocks.Add(quotePara);
+                blockCount++;
                 continue;
             }
 
             // Bullet or ordered list item
             if (TryParseListItem(trimmed, out string marker, out string itemBody))
             {
-                blocks.Add((Grid(
-                    [GridSize.Auto, GridSize.Star()],
-                    [GridSize.Auto],
-                    Body(marker).Foreground(Theme.SecondaryText).Grid(0, 0),
-                    BuildFormattedParagraph(itemBody).Grid(0, 1)) with
+                var listPara = new Paragraph
                 {
-                    ColumnSpacing = 8
-                }).HAlign(HorizontalAlignment.Stretch));
+                    Margin = new Thickness(20, 2, 0, 4),
+                    TextIndent = -16
+                };
+                var markerRun = new Run { Text = $"{marker} " };
+                if (secondaryBrush is not null)
+                {
+                    markerRun.Foreground = secondaryBrush;
+                }
+                listPara.Inlines.Add(markerRun);
+                AppendMarkdownInlines(listPara.Inlines, itemBody, isItalic: false, monoFont);
+                rtb.Blocks.Add(listPara);
+                blockCount++;
                 i++;
                 continue;
             }
@@ -1109,7 +1316,10 @@ public static class SkillDetail
                 i++;
             }
 
-            blocks.Add(BuildFormattedParagraph(string.Join(" ", paraLines)));
+            var para = new Paragraph { Margin = new Thickness(0, 2, 0, 6) };
+            AppendMarkdownInlines(para.Inlines, string.Join(" ", paraLines), isItalic: false, monoFont);
+            rtb.Blocks.Add(para);
+            blockCount++;
         }
 
         if (i < lines.Length)
@@ -1117,67 +1327,141 @@ public static class SkillDetail
             string remaining = string.Join('\n', lines[i..]).Trim();
             if (!string.IsNullOrEmpty(remaining))
             {
-                blocks.Add(TextBlock(remaining)
-                    .TextWrapping(TextWrapping.Wrap)
-                    .IsTextSelectionEnabled(true));
+                var tailPara = new Paragraph { Margin = new Thickness(0, 4, 0, 6) };
+                tailPara.Inlines.Add(new Run { Text = remaining });
+                rtb.Blocks.Add(tailPara);
             }
         }
 
-        return VStack(8, blocks.ToArray())
-            .HAlign(HorizontalAlignment.Stretch);
+        SyncResponsiveContainerWidths(rtb, state);
     }
 
-    private static Element BuildMarkdownTable(string[] headerCells, List<string[]> dataRows)
+    private static Paragraph CreateHeadingParagraph(string text, double fontSize, double topMargin, FontFamily monoFont)
     {
-        int colCount = headerCells.Length;
-        var tableChildren = new List<Element>();
-
-        var headerElements = new Element[colCount];
-        for (int c = 0; c < colCount; c++)
+        var para = new Paragraph
         {
-            headerElements[c] = Caption(StripInlineMarkdown(headerCells[c]))
-                .SemiBold()
-                .TextWrapping(TextWrapping.Wrap)
-                .Grid(0, c);
+            FontSize = fontSize,
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, topMargin, 0, 4)
+        };
+        AppendMarkdownInlines(para.Inlines, StripInlineMarkdown(text), isItalic: false, monoFont);
+        return para;
+    }
+
+    private static void AppendMarkdownInlines(InlineCollection target, string text, bool isItalic, FontFamily monoFont)
+    {
+        var inlines = ParseInlines(text, isBold: false, isItalic: isItalic, allowLinks: true, monoFont: monoFont);
+        if (inlines.Count == 0)
+        {
+            target.Add(new Run { Text = text });
+            return;
         }
 
-        tableChildren.Add(Border(
-                (Grid(Enumerable.Repeat(GridSize.Star(), colCount).ToArray(), [GridSize.Auto], headerElements) with
-                {
-                    ColumnSpacing = 12
-                }))
-            .Padding(10, 7)
-            .Background(Theme.SubtleFill)
-            .BorderBrush(Theme.DividerStroke)
-            .BorderThickness(0, 0, 0, 1));
+        foreach (Inline inline in inlines)
+        {
+            target.Add(inline);
+        }
+    }
+
+    private static Brush? ResolveThemeBrush(FrameworkElement host, string resourceKey)
+    {
+        string themeKey = host.ActualTheme == ElementTheme.Light ? "Light" : "Dark";
+        if (Application.Current.Resources.ThemeDictionaries.TryGetValue(themeKey, out object? dictObj)
+            && dictObj is ResourceDictionary themeDict
+            && themeDict.TryGetValue(resourceKey, out object? themedValue)
+            && themedValue is Brush themedBrush)
+        {
+            return themedBrush;
+        }
+
+        return Application.Current.Resources.TryGetValue(resourceKey, out object? value) && value is Brush brush
+            ? brush
+            : null;
+    }
+
+    private static FrameworkElement BuildNativeMarkdownTable(
+        string[] headerCells,
+        List<string[]> dataRows,
+        string? language,
+        Brush? subtleFill,
+        Brush? layerFill,
+        Brush? cardStroke,
+        Brush? dividerStroke,
+        FontFamily monoFont)
+    {
+        int colCount = headerCells.Length;
+        var tableStack = new Microsoft.UI.Xaml.Controls.StackPanel
+        {
+            Orientation = Orientation.Vertical,
+            Spacing = 0,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+
+        var headerGrid = new Microsoft.UI.Xaml.Controls.Grid { ColumnSpacing = 12 };
+        for (int c = 0; c < colCount; c++)
+        {
+            headerGrid.ColumnDefinitions.Add(new Microsoft.UI.Xaml.Controls.ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var cellText = new Microsoft.UI.Xaml.Controls.TextBlock
+            {
+                Text = StripInlineMarkdown(headerCells[c]),
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap,
+                IsTextSelectionEnabled = true
+            };
+            TextContextMenuHelper.Attach(cellText, language);
+            Microsoft.UI.Xaml.Controls.Grid.SetColumn(cellText, c);
+            headerGrid.Children.Add(cellText);
+        }
+
+        tableStack.Children.Add(new Microsoft.UI.Xaml.Controls.Border
+        {
+            Child = headerGrid,
+            Padding = new Thickness(10, 7, 10, 7),
+            Background = subtleFill,
+            BorderBrush = dividerStroke,
+            BorderThickness = new Thickness(0, 0, 0, 1)
+        });
 
         for (int r = 0; r < dataRows.Count; r++)
         {
             string[] row = dataRows[r];
-            var cellElements = new Element[colCount];
+            var rowGrid = new Microsoft.UI.Xaml.Controls.Grid { ColumnSpacing = 12 };
             for (int c = 0; c < colCount; c++)
             {
-                string cellText = c < row.Length ? row[c] : string.Empty;
-                cellElements[c] = BuildFormattedParagraph(cellText).Grid(0, c);
+                rowGrid.ColumnDefinitions.Add(new Microsoft.UI.Xaml.Controls.ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                string cellValue = c < row.Length ? row[c] : string.Empty;
+                var cellText = new Microsoft.UI.Xaml.Controls.TextBlock
+                {
+                    TextWrapping = TextWrapping.Wrap,
+                    IsTextSelectionEnabled = true
+                };
+                AppendMarkdownInlines(cellText.Inlines, cellValue, isItalic: false, monoFont);
+                TextContextMenuHelper.Attach(cellText, language);
+                Microsoft.UI.Xaml.Controls.Grid.SetColumn(cellText, c);
+                rowGrid.Children.Add(cellText);
             }
 
-            tableChildren.Add(Border(
-                    (Grid(Enumerable.Repeat(GridSize.Star(), colCount).ToArray(), [GridSize.Auto], cellElements) with
-                    {
-                        ColumnSpacing = 12
-                    }))
-                .Padding(10, 6)
-                .BorderBrush(Theme.DividerStroke)
-                .BorderThickness(0, 0, 0, r < dataRows.Count - 1 ? 1 : 0));
+            tableStack.Children.Add(new Microsoft.UI.Xaml.Controls.Border
+            {
+                Child = rowGrid,
+                Padding = new Thickness(10, 6, 10, 6),
+                BorderBrush = dividerStroke,
+                BorderThickness = new Thickness(0, 0, 0, r < dataRows.Count - 1 ? 1 : 0)
+            });
         }
 
-        return Border(VStack(0, tableChildren.ToArray()).HAlign(HorizontalAlignment.Stretch))
-            .CornerRadius(6)
-            .Background(Theme.LayerFill)
-            .BorderBrush(Theme.CardStroke)
-            .BorderThickness(1)
-            .HAlign(HorizontalAlignment.Stretch)
-            .AutomationId("Skills_MarkdownTable");
+        var outerBorder = new Microsoft.UI.Xaml.Controls.Border
+        {
+            Child = tableStack,
+            CornerRadius = new CornerRadius(6),
+            Background = layerFill,
+            BorderBrush = cardStroke,
+            BorderThickness = new Thickness(1),
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        AutomationProperties.SetAutomationId(outerBorder, "Skills_MarkdownTable");
+        return outerBorder;
     }
 
     private static bool IsTableSeparator(string line)
@@ -1217,37 +1501,6 @@ public static class SkillDetail
         if (working.StartsWith('|')) working = working[1..];
         if (working.EndsWith('|')) working = working[..^1];
         return working.Split('|').Select(c => c.Trim()).ToArray();
-    }
-
-    private static Element BuildFormattedParagraph(string text)
-    {
-        return TextBlock(string.Empty)
-            .TextWrapping(TextWrapping.Wrap)
-            .IsTextSelectionEnabled(true)
-            .Set(tb => ApplyMarkdownInlines(tb, text));
-    }
-
-    private static void ApplyMarkdownInlines(Microsoft.UI.Xaml.Controls.TextBlock tb, string text)
-    {
-        if (tb.Tag is string prev && string.Equals(prev, text, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        tb.Tag = text;
-        tb.Inlines.Clear();
-
-        var inlines = ParseInlines(text, isBold: false, isItalic: false, allowLinks: true);
-        if (inlines.Count == 0)
-        {
-            tb.Inlines.Add(new Run { Text = text });
-            return;
-        }
-
-        foreach (var inline in inlines)
-        {
-            tb.Inlines.Add(inline);
-        }
     }
 
     private static List<Inline> ParseInlines(
@@ -1430,6 +1683,7 @@ public static class SkillDetail
         SkillAgentTarget.ClaudeCode => "Claude Code",
         SkillAgentTarget.GitHubCopilot => "Copilot",
         SkillAgentTarget.Cursor => "Grok Build",
+        SkillAgentTarget.OpenCode => "OpenCode",
         SkillAgentTarget.UniversalAgentsGlobal => "Universal (.agents)",
         _ => target.DisplayName
     };

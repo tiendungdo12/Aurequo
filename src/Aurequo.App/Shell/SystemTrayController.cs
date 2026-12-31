@@ -1,20 +1,29 @@
 using Aurequo.App.Localization;
 using Aurequo.App.State;
+using Aurequo.App.Styling;
 using Aurequo.Core.Mcp;
+using Aurequo.Core.Models;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Reactor;
+using Microsoft.UI.Xaml;
 
 namespace Aurequo.App.Shell;
 
 /// <summary>
 /// Controls the Windows System Tray icon and taskbar flyout interactions.
-/// Uses multi-res <c>AppIcon.ico</c> and a live localized tooltip summarizing active MCP servers and updates.
+/// Uses multi-res <c>AppIcon.ico</c> (dynamically synced with Dark/Light theme and the active Seasonal Theme)
+/// and a live localized tooltip summarizing active MCP servers and updates.
 /// </summary>
 public partial class SystemTrayController : IDisposable
 {
     private readonly AppStore _store;
     private readonly TrayPopupWindowManager _popupManager;
     private ReactorTrayIcon? _trayIcon;
+    private DispatcherQueue? _dispatcher;
     private Action? _unsubscribeStore;
+    private Action? _unsubscribeSystemTheme;
+    private SeasonalThemeKind _appliedSeasonalKind = (SeasonalThemeKind)(-1);
+    private bool? _appliedIsDark;
 
     public SystemTrayController(AppStore store, TrayPopupWindowManager popupManager)
     {
@@ -27,16 +36,25 @@ public partial class SystemTrayController : IDisposable
     /// </summary>
     public void Initialize()
     {
-        var icon = WindowIcon.FromPath(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
-        var spec = new TrayIconSpec(icon, BuildTooltip(_store.GetSnapshot()));
+        _dispatcher = DispatcherQueue.GetForCurrentThread();
+        AppState initialState = _store.GetSnapshot();
+        SeasonalThemeKind initialKind = SeasonalThemeResolver.Resolve(initialState.Settings.SeasonalTheme);
+        bool initialDark = SystemTheme.ResolveTheme(initialState.Settings) == ElementTheme.Dark;
+        string defaultIconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
+
+        var icon = IconGenerator.BuildSeasonalWindowIcon(initialKind, initialDark, defaultIconPath);
+        var spec = new TrayIconSpec(icon, BuildTooltip(initialState));
 
         _trayIcon = ReactorApp.OpenTrayIcon(spec);
+        _appliedSeasonalKind = initialKind;
+        _appliedIsDark = initialDark;
 
         _trayIcon.Click += (_, _) => _popupManager.ToggleFlyout();
         _trayIcon.DoubleClick += (_, _) => _popupManager.NotifyDoubleClick();
         _trayIcon.RightClick += (_, _) => _popupManager.ShowContextMenu();
 
         _unsubscribeStore = _store.Subscribe(OnStoreChanged);
+        _unsubscribeSystemTheme = SystemTheme.Subscribe(OnStoreChanged);
         OnStoreChanged();
     }
 
@@ -106,15 +124,50 @@ public partial class SystemTrayController : IDisposable
             return;
         }
 
-        string tooltip = BuildTooltip(_store.GetSnapshot());
+        if (_dispatcher is { } dispatcher && !dispatcher.HasThreadAccess)
+        {
+            dispatcher.TryEnqueue(ApplySnapshotToTrayIcon);
+            return;
+        }
+
+        ApplySnapshotToTrayIcon();
+    }
+
+    private void ApplySnapshotToTrayIcon()
+    {
+        if (_trayIcon is null)
+        {
+            return;
+        }
+
+        AppState snapshot = _store.GetSnapshot();
+        string tooltip = BuildTooltip(snapshot);
         if (!string.Equals(_trayIcon.Tooltip, tooltip, StringComparison.Ordinal))
         {
             _trayIcon.Tooltip = tooltip;
+        }
+
+        SeasonalThemeKind activeKind = SeasonalThemeResolver.Resolve(snapshot.Settings.SeasonalTheme);
+        bool activeDark = SystemTheme.ResolveTheme(snapshot.Settings) == ElementTheme.Dark;
+        if (activeKind != _appliedSeasonalKind || _appliedIsDark != activeDark)
+        {
+            _appliedSeasonalKind = activeKind;
+            _appliedIsDark = activeDark;
+            string defaultIconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
+            try
+            {
+                _trayIcon.Icon = IconGenerator.BuildSeasonalWindowIcon(activeKind, activeDark, defaultIconPath);
+            }
+            catch
+            {
+                // Best-effort live tray icon refresh
+            }
         }
     }
 
     public void Dispose()
     {
+        _unsubscribeSystemTheme?.Invoke();
         _unsubscribeStore?.Invoke();
         _trayIcon?.Close();
         _trayIcon?.Dispose();

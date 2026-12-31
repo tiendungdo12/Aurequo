@@ -41,9 +41,13 @@ internal sealed class DevDependenciesCard : Component
     private static string SafeId(string value) =>
         new(value.Select(static c => char.IsLetterOrDigit(c) ? c : '_').ToArray());
 
+    private string ReadCurrentLanguage() =>
+        _languageOverride ?? AppStore.Current.GetSnapshot().Settings.Language;
+
     public override Element Render()
     {
-        string lang = _languageOverride ?? AppStore.Current.GetSnapshot().Settings.Language;
+        string storeLang = UseExternalStore(AppStore.Current.Subscribe, ReadCurrentLanguage);
+        string lang = _languageOverride ?? storeLang;
         string L(string key) => AppStrings.Get(lang, key);
         string Lf(string key, params object?[] args) => AppStrings.Format(lang, key, args);
 
@@ -53,7 +57,22 @@ internal sealed class DevDependenciesCard : Component
         var (isExpanded, setIsExpanded) = UseState(false);
         var (includePrerelease, setIncludePrerelease) = UseState(false);
         var (verifyBuildAndTests, setVerifyBuildAndTests) = UseState(true);
-        var (feedback, setFeedback) = UseState<OpFeedback?>(null);
+        var (feedback, setInlineFeedback) = UseState<OpFeedback?>(null);
+        void setFeedback(OpFeedback? next)
+        {
+            if (next is { IsSuccess: true })
+            {
+                setInlineFeedback(null);
+                AppStore.Current.ShowToast(
+                    AppToastTone.Success,
+                    next.Title,
+                    next.Message,
+                    automationId: "DevDeps_FeedbackToast");
+                return;
+            }
+
+            setInlineFeedback(next);
+        }
         var ctsRef = UseRef<CancellationTokenSource?>(null);
 
         UseEffect(() => () =>
@@ -422,7 +441,8 @@ internal sealed class DevDependenciesCard : Component
             isExpanded: isExpanded,
             onExpandedChanged: setIsExpanded,
             items: items.ToArray(),
-            automationId: "Setting_DevDeps_Card");
+            automationId: "Setting_DevDeps_Card",
+            isContentInteractive: true);
     }
 }
 #endif

@@ -83,7 +83,9 @@ public sealed class McpSyncService : IMcpSyncService
         _adapters = adapters?.ToList() ??
         [
             new JsonMcpConfigAdapter(_userProfileOverride),
-            new CodexTomlMcpConfigAdapter(_userProfileOverride)
+            new CodexTomlMcpConfigAdapter(_userProfileOverride),
+            new ZedMcpConfigAdapter(_userProfileOverride),
+            new OpenCodeMcpConfigAdapter(_userProfileOverride)
         ];
     }
 

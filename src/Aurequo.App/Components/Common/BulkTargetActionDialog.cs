@@ -51,31 +51,20 @@ public sealed class BulkTargetActionDialog : Component<BulkTargetActionDialogPro
 
     public override Element Render()
     {
-        var (selectedTargetIds, setSelectedTargetIds) = UseState(EmptyIds);
+        var (selectionState, setSelectionState) = UseState<(string SyncKey, IReadOnlySet<string> Ids)>(("closed", EmptyIds));
 
         BulkTargetActionDialogState? state = Props.State;
         string syncKey = state is { } st
             ? $"open:{st.Sequence}:{st.Operation}:{st.TargetOptions.Count}"
             : "closed";
 
-        UseEffect(() =>
-        {
-            if (Props.State is not { } openState)
-            {
-                return;
-            }
-
-            if (openState.Operation == BulkTargetOperation.Delete)
-            {
-                setSelectedTargetIds(openState.TargetOptions
+        IReadOnlySet<string> selectedTargetIds = string.Equals(selectionState.SyncKey, syncKey, StringComparison.Ordinal)
+            ? selectionState.Ids
+            : (state is { Operation: BulkTargetOperation.Delete } deleteState
+                ? deleteState.TargetOptions
                     .Select(t => t.TargetId)
-                    .ToHashSet(StringComparer.OrdinalIgnoreCase));
-            }
-            else
-            {
-                setSelectedTargetIds(EmptyIds);
-            }
-        }, syncKey);
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase)
+                : EmptyIds);
 
         IReadOnlyList<BulkTargetOption> options = state?.TargetOptions ?? [];
         string[] chosenIds = options
@@ -94,11 +83,11 @@ public sealed class BulkTargetActionDialog : Component<BulkTargetActionDialogPro
             {
                 next.Remove(targetId);
             }
-            setSelectedTargetIds(next);
+            setSelectionState((syncKey, next));
         }
 
-        void SelectAll() => setSelectedTargetIds(options.Select(o => o.TargetId).ToHashSet(StringComparer.OrdinalIgnoreCase));
-        void ClearAll() => setSelectedTargetIds(EmptyIds);
+        void SelectAll() => setSelectionState((syncKey, options.Select(o => o.TargetId).ToHashSet(StringComparer.OrdinalIgnoreCase)));
+        void ClearAll() => setSelectionState((syncKey, EmptyIds));
 
         void HandlePrimaryClick(ContentDialogButtonClickEventArgs args)
         {

@@ -222,8 +222,25 @@ public class McpPage : Component
         var (scanNonce, bumpScanNonce) = UseReducer(0);
         var latest = UseRef<CheckUpdatesOutcome?>(null);
         var (snapshot, setSnapshot) = UseState<CheckUpdatesOutcome?>(null, threadSafe: true);
+        var (scanProgress, setScanProgress) = UseState<ScanProgress?>(null, threadSafe: true);
+        var (showDelayedRefreshBar, setShowDelayedRefreshBar) = UseState(false, threadSafe: true);
         var (busyText, setBusyText) = UseState<string?>(null, threadSafe: true);
-        var (feedback, setFeedback) = UseState<McpFeedback?>(null, threadSafe: true);
+        var (feedback, setInlineFeedback) = UseState<McpFeedback?>(null, threadSafe: true);
+        void setFeedback(McpFeedback? next)
+        {
+            if (next is { IsSuccess: true, IsWarning: false })
+            {
+                setInlineFeedback(null);
+                _store.ShowToast(
+                    AppToastTone.Success,
+                    next.ResolveTitle,
+                    next.ResolveMessage,
+                    automationId: "Mcp_FeedbackToast");
+                return;
+            }
+
+            setInlineFeedback(next);
+        }
         var (revealedSecretIds, setRevealedSecretIds) = UseState(EmptyIdSet, threadSafe: true);
         var (healthResults, setHealthResults) = UseState(EmptyHealthMap, threadSafe: true);
         var updateResults = snapshot?.Updates ?? EmptyUpdateMap;
@@ -276,7 +293,21 @@ public class McpPage : Component
                 await operationGate.WaitAsync(ct).ConfigureAwait(false);
                 try
                 {
-                    var res = await Task.Run(() => _scanner.ScanAsync(settings, ct), ct).ConfigureAwait(false);
+                    long lastReportTick = 0;
+                    ScanStage lastStage = (ScanStage)(-1);
+                    var progress = new Progress<ScanProgress>(p =>
+                    {
+                        long now = Environment.TickCount64;
+                        if (p.Stage != lastStage || p.Percent >= 100 || now - lastReportTick >= 45)
+                        {
+                            lastReportTick = now;
+                            lastStage = p.Stage;
+                            setScanProgress(p);
+                            _store.SetMcpScanProgress(p);
+                        }
+                    });
+
+                    var res = await Task.Run(() => _scanner.ScanAsync(settings, progress, ct), ct).ConfigureAwait(false);
                     ct.ThrowIfCancellationRequested();
                     await RefreshVersionsAsync(res.Items, ct).ConfigureAwait(false);
                     var retained = new Dictionary<string, McpUpdateCheckResult>(StringComparer.OrdinalIgnoreCase);
@@ -293,6 +324,8 @@ public class McpPage : Component
                 }
                 finally
                 {
+                    setScanProgress(null);
+                    _store.SetMcpScanProgress(null);
                     operationGate.Release();
                 }
             },
@@ -309,6 +342,32 @@ public class McpPage : Component
 
         bool isScanning = scanResource is AsyncValue<McpScanResult>.Loading
             or AsyncValue<McpScanResult>.Reloading;
+        bool hasScanResult = scanResult is not null;
+
+        // Delay SWR refresh bar by 250ms so sub-250ms background cache revalidations never flicker.
+        UseEffect(() =>
+        {
+            if (!isScanning || !hasScanResult)
+            {
+                setShowDelayedRefreshBar(false);
+                return static () => { };
+            }
+
+            var cts = new CancellationTokenSource();
+            _ = Task.Delay(250, cts.Token).ContinueWith(t =>
+            {
+                if (!t.IsCanceled)
+                {
+                    setShowDelayedRefreshBar(true);
+                }
+            }, TaskScheduler.Default);
+
+            return () =>
+            {
+                cts.Cancel();
+                cts.Dispose();
+            };
+        }, isScanning, hasScanResult);
 
         // Share live MCP inventory and scanning state across AppShell and TrayQuickFlyout
         UseEffect(() =>
@@ -696,9 +755,8 @@ public class McpPage : Component
 
                     int pkgCount = outcome.Updates.Values.Count(u => u.Ecosystem != McpPackageEcosystem.None);
                     int updatesAvailable = outcome.Updates.Values.Count(u => u.Status == McpUpdateStatus.UpdateAvailable);
-                    int remoteTotal = outcome.Updates.Values.Count(u => u.Status is McpUpdateStatus.RemoteOnline or McpUpdateStatus.RemoteUnreachable);
-                    int remoteOnline = outcome.Updates.Values.Count(u => u.Status == McpUpdateStatus.RemoteOnline);
-                    int issueCount = outcome.Updates.Values.Count(u => u.Status is McpUpdateStatus.RemoteUnreachable or McpUpdateStatus.LocalMissing or McpUpdateStatus.Error);
+                    int issueCount = outcome.Updates.Values.Count(u => u.Status == McpUpdateStatus.Error);
+                    int skippedCount = Math.Max(0, outcome.Scan.TotalServers - pkgCount);
 
                     setFeedback(new McpFeedback(
                         true,
@@ -707,22 +765,24 @@ public class McpPage : Component
                             : AppStrings.Get(l, "Mcp.CheckSummary.CompleteTitle"),
                         l =>
                         {
-                            var parts = new List<string>();
-                            if (pkgCount > 0)
+                            if (pkgCount == 0)
                             {
-                                parts.Add(AppStrings.Format(l, "Mcp.CheckSummary.RegistryPart", pkgCount, updatesAvailable));
+                                return AppStrings.Get(l, "Mcp.CheckSummary.NoManagedPackages");
                             }
-                            if (remoteTotal > 0)
+
+                            var parts = new List<string>
                             {
-                                parts.Add(AppStrings.Format(l, "Mcp.CheckSummary.RemotePart", remoteOnline, remoteTotal));
+                                AppStrings.Format(l, "Mcp.CheckSummary.RegistryPart", pkgCount, updatesAvailable)
+                            };
+                            if (skippedCount > 0)
+                            {
+                                parts.Add(AppStrings.Format(l, "Mcp.CheckSummary.SkippedPart", skippedCount));
                             }
                             if (issueCount > 0)
                             {
                                 parts.Add(AppStrings.Format(l, "Mcp.CheckSummary.IssuePart", issueCount));
                             }
-                            return parts.Count > 0
-                                ? string.Join(" · ", parts) + "."
-                                : AppStrings.Format(l, "Mcp.CheckSummary.ScannedFallback", outcome.Scan.TotalServers);
+                            return string.Join(" · ", parts) + ".";
                         },
                         IsWarning: updatesAvailable > 0 || issueCount > 0));
                 },
@@ -920,7 +980,7 @@ public class McpPage : Component
                 {
                     setBusyText(null);
                     if (latest.Current?.Updates.GetValueOrDefault(item.CanonicalId) != res) return;
-                    bool isIssue = res.Status is McpUpdateStatus.RemoteUnreachable or McpUpdateStatus.LocalMissing or McpUpdateStatus.Error;
+                    bool isIssue = res.Status == McpUpdateStatus.Error;
                     setFeedback(new McpFeedback(
                         !isIssue,
                         _ => $"{item.DisplayName}: {res.Summary}",
@@ -1355,7 +1415,7 @@ public class McpPage : Component
 
                 if (string.Equals(activeStatusKey, "Issues", StringComparison.OrdinalIgnoreCase)
                     && !(updateResults.TryGetValue(item.CanonicalId, out var ucis)
-                         && ucis.Status is McpUpdateStatus.RemoteUnreachable or McpUpdateStatus.LocalMissing or McpUpdateStatus.Error))
+                         && ucis.Status == McpUpdateStatus.Error))
                 {
                     return false;
                 }
@@ -1369,7 +1429,7 @@ public class McpPage : Component
                     "Built-in" => item.IsBuiltIn || item.TargetStates.Values.Any(s => s == McpTargetEntryState.ReadOnlyBuiltIn),
                     "UpdatesAvailable" => updateResults.TryGetValue(item.CanonicalId, out var uc) && uc.Status == McpUpdateStatus.UpdateAvailable,
                     "Issues" => updateResults.TryGetValue(item.CanonicalId, out var uci)
-                        && uci.Status is McpUpdateStatus.RemoteUnreachable or McpUpdateStatus.LocalMissing or McpUpdateStatus.Error,
+                        && uci.Status == McpUpdateStatus.Error,
                     _ => true
                 };
                 if (!anyMatch)
@@ -1838,6 +1898,7 @@ public class McpPage : Component
                             Caption(checkDetailText)
                                 .TextWrapping(TextWrapping.Wrap)
                                 .IsTextSelectionEnabled(true)
+                                .Set(tb => TextContextMenuHelper.Attach(tb, lang))
                                 .Foreground(isCheckIssue ? Theme.SystemCritical : Theme.SecondaryText)
                                 .AutomationId($"Mcp_CheckDetail_{safeId}"))
                         .Padding(10, 8)
@@ -1868,12 +1929,14 @@ public class McpPage : Component
                         .AutomationName($"Edit configuration for {item.DisplayName}")
                     : null;
 
-                Element recheckBtn = Button(
-                        HStack(6, Icon(FontIcon(FluentIcons.Refresh, 12)), Caption(L("Mcp.CheckCard.Recheck"))),
-                        () => TriggerRecheckSingle(item))
-                    .IsEnabled(!isBusy)
-                    .AutomationId($"Mcp_Recheck_{safeId}")
-                    .AutomationName($"Recheck {item.DisplayName}");
+                Element? recheckBtn = McpUpdateService.IsVersionManaged(item.PrimaryDefinition)
+                    ? Button(
+                            HStack(6, Icon(FontIcon(FluentIcons.Refresh, 12)), Caption(L("Mcp.CheckCard.Recheck"))),
+                            () => TriggerRecheckSingle(item))
+                        .IsEnabled(!isBusy)
+                        .AutomationId($"Mcp_Recheck_{safeId}")
+                        .AutomationName($"Recheck {item.DisplayName}")
+                    : null;
 
                 checkBody.Add(FlexRow(recheckBtn, pinBtn, fixEditBtn) with
                 {
@@ -2099,7 +2162,9 @@ public class McpPage : Component
             .AutomationName("Search MCP servers");
 
         Element targetFilterCombo = ComboBox(
-            targetFilterItems.Select(t => t.Label).ToArray(),
+            targetFilterItems
+                .Select(t => AgentBrandIcon.RenderComboOption(t.Label, t.Key, FluentIcons.Globe))
+                .ToArray(),
             targetFilterIndex,
             idx =>
             {
@@ -2166,13 +2231,23 @@ public class McpPage : Component
             summaryBadgesRow
         };
 
-        if (isBusy)
+        if (busyText is not null)
         {
             headerChildren.Add(
                 HStack(10,
                     ProgressRing().IsActive(true).Size(18, 18).VAlign(VerticalAlignment.Center),
-                    Caption(busyText ?? L("Mcp.Scanning")).Foreground(Theme.SecondaryText).VAlign(VerticalAlignment.Center)
+                    Caption(busyText).Foreground(Theme.SecondaryText).VAlign(VerticalAlignment.Center)
                 ));
+        }
+        else if (isScanning && scanResult is not null && showDelayedRefreshBar)
+        {
+            headerChildren.Add(
+                ScanProgressViews.RenderCompactRefreshBar(
+                    isSkills: false,
+                    scanProgress,
+                    customBusyText: null,
+                    lang,
+                    automationPrefix: "Mcp"));
         }
 
         if (feedback is { } fb)
@@ -2221,19 +2296,15 @@ public class McpPage : Component
 
             int updatesReady = updateResults.Values.Count(u => u.Status == McpUpdateStatus.UpdateAvailable);
             int pkgChecked = updateResults.Values.Count(u => u.Ecosystem != McpPackageEcosystem.None);
-            int remoteChecked = updateResults.Values.Count(u => u.Status is McpUpdateStatus.RemoteOnline or McpUpdateStatus.RemoteUnreachable);
-            int remoteOnline = updateResults.Values.Count(u => u.Status == McpUpdateStatus.RemoteOnline);
-            int localChecked = updateResults.Values.Count(u => u.Status is McpUpdateStatus.LocalFound or McpUpdateStatus.LocalMissing);
-            int localReady = updateResults.Values.Count(u => u.Status == McpUpdateStatus.LocalFound);
-            int issueTotal = updateResults.Values.Count(u => u.Status is McpUpdateStatus.RemoteUnreachable or McpUpdateStatus.LocalMissing or McpUpdateStatus.Error);
+            int issueTotal = updateResults.Values.Count(u => u.Status == McpUpdateStatus.Error);
+            int skippedTotal = Math.Max(0, allItems.Count - pkgChecked);
             McpInventoryItem? firstIssueItem = allItems.FirstOrDefault(item =>
                 updateResults.TryGetValue(item.CanonicalId, out var u)
-                && u.Status is McpUpdateStatus.RemoteUnreachable or McpUpdateStatus.LocalMissing or McpUpdateStatus.Error);
+                && u.Status == McpUpdateStatus.Error);
 
             var summaryPieces = new List<string>();
             if (pkgChecked > 0) summaryPieces.Add(Lf("Mcp.CheckSummary.RegistryPart", pkgChecked, updatesReady));
-            if (remoteChecked > 0) summaryPieces.Add(Lf("Mcp.CheckSummary.RemotePart", remoteOnline, remoteChecked));
-            if (localChecked > 0) summaryPieces.Add(Lf("Mcp.CheckSummary.LocalPart", localReady, localChecked));
+            if (skippedTotal > 0) summaryPieces.Add(Lf("Mcp.CheckSummary.SkippedPart", skippedTotal));
             if (issueTotal > 0) summaryPieces.Add(Lf("Mcp.CheckSummary.IssuePart", issueTotal));
 
             Element summaryBar = Border(
@@ -2350,10 +2421,11 @@ public class McpPage : Component
         Element bodyContent;
         if (scanResource is AsyncValue<McpScanResult>.Loading && scanResult is null)
         {
-            bodyContent = VStack(12,
-                ProgressRing().IsActive(true).Size(32, 32),
-                Caption(L("Mcp.Scanning")).Foreground(Theme.SecondaryText)
-            ).HAlign(HorizontalAlignment.Center).VAlign(VerticalAlignment.Center).Flex(grow: 1, basis: 0);
+            bodyContent = ScanProgressViews.RenderInitialLoadingView(
+                isSkills: false,
+                scanProgress,
+                lang,
+                automationPrefix: "Mcp");
         }
         else if (scanResource is AsyncValue<McpScanResult>.Error scanErr && scanResult is null)
         {
@@ -3349,7 +3421,7 @@ public class McpPage : Component
     {
         public override Element Render()
         {
-            var (selectedTargetIds, setSelectedTargetIds) = UseState(EmptyIdSet);
+            var (selectionState, setSelectionState) = UseState<(string SyncKey, IReadOnlySet<string> Ids)>(("closed", EmptyIdSet));
 
             McpInventoryItem? item = Props.State?.Item;
             List<McpTargetInstance> removableTargets = item is null
@@ -3364,11 +3436,11 @@ public class McpPage : Component
                 ? $"open:{st.Sequence}:{st.Item.CanonicalId}:{st.PreselectedTargetId ?? "all"}"
                 : "closed";
 
-            UseEffect(() =>
+            IReadOnlySet<string> ComputeInitialSelection()
             {
                 if (Props.State is not { } openState)
                 {
-                    return;
+                    return EmptyIdSet;
                 }
 
                 var next = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -3384,8 +3456,12 @@ public class McpPage : Component
                         next.Add(target.TargetId);
                     }
                 }
-                setSelectedTargetIds(next);
-            }, syncKey);
+                return next;
+            }
+
+            IReadOnlySet<string> selectedTargetIds = string.Equals(selectionState.SyncKey, syncKey, StringComparison.Ordinal)
+                ? selectionState.Ids
+                : ComputeInitialSelection();
 
             void ToggleTarget(string targetId, bool isChecked)
             {
@@ -3398,11 +3474,11 @@ public class McpPage : Component
                 {
                     next.Remove(targetId);
                 }
-                setSelectedTargetIds(next);
+                setSelectionState((syncKey, next));
             }
 
-            void SelectAll() => setSelectedTargetIds(removableTargets.Select(t => t.TargetId).ToHashSet(StringComparer.OrdinalIgnoreCase));
-            void ClearAll() => setSelectedTargetIds(EmptyIdSet);
+            void SelectAll() => setSelectionState((syncKey, removableTargets.Select(t => t.TargetId).ToHashSet(StringComparer.OrdinalIgnoreCase)));
+            void ClearAll() => setSelectionState((syncKey, EmptyIdSet));
 
             List<McpTargetInstance> chosenTargets = removableTargets
                 .Where(t => selectedTargetIds.Contains(t.TargetId))
@@ -3547,6 +3623,10 @@ public class McpPage : Component
     {
         var sb = new StringBuilder();
         sb.Append(settings.ShowBuiltInMcps ? '1' : '0');
+        foreach (var kv in (settings.AgentVisibility ?? new Dictionary<string, AgentVisibilityMode>()).OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            sb.Append("|ag:").Append(kv.Key).Append('=').Append((int)kv.Value);
+        }
         foreach (WorkspaceFolderEntry ws in settings.WorkspaceFolders.Where(w => w is not null && w.IsEnabled && !string.IsNullOrWhiteSpace(w.Path)))
         {
             sb.Append("|ws:").Append(ws.Path).Append(':').Append(ws.DisplayName);

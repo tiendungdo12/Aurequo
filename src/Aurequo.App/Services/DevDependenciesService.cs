@@ -85,8 +85,7 @@ public sealed partial class DevDependenciesService
 
     private static readonly (string First, string Second)[] PairedGroups =
     [
-        ("Microsoft.WindowsAppSDK.WinUI", "Microsoft.WindowsAppSDK.Runtime"),
-        ("Microsoft.UI.Reactor", "Microsoft.UI.Reactor.Devtools")
+        ("Microsoft.WindowsAppSDK.WinUI", "Microsoft.WindowsAppSDK.Runtime")
     ];
 
     private readonly string? _repoRootOverride;

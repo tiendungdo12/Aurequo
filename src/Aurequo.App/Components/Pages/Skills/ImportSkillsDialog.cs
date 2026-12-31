@@ -116,8 +116,10 @@ public static class ImportSkillsDialog
             IsInstalledOnSelectedTarget(candidate, props.SelectedTargetId));
         int targetIndex = Math.Max(0, props.Targets.ToList().FindIndex(target =>
             string.Equals(target.TargetId, props.SelectedTargetId, StringComparison.OrdinalIgnoreCase)));
-        string[] targetLabels = props.Targets.Select(target => target.DisplayName).ToArray();
-        Element targetSelect = ComboBox(targetLabels, targetIndex, index =>
+        Element[] targetOptions = props.Targets
+            .Select(target => AgentBrandIcon.RenderComboOption(target.DisplayName, target.TargetId))
+            .ToArray();
+        Element targetSelect = ComboBox(targetOptions, targetIndex, index =>
         {
             if (index >= 0 && index < props.Targets.Count)
             {

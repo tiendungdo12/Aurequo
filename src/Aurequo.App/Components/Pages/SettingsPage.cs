@@ -143,8 +143,9 @@ public class SettingsPage : Component
     private readonly Func<CancellationToken, Task<AppUpdateCheckResult>>? _checkAppUpdatesAsync;
     private readonly Action<string> _openExternalUrl;
     private readonly AppDistributionChannel? _distributionChannelOverride;
+    private readonly Func<AppSettings, IReadOnlyList<AgentDetectionStatus>> _detectAgents;
 
-    public SettingsPage() : this(null, null, null, null, null, null, null, null, null, null, null, null, null, null) { }
+    public SettingsPage() : this(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null) { }
 
     public SettingsPage(
         AppStore? store,
@@ -160,7 +161,8 @@ public class SettingsPage : Component
         Func<bool>? deleteGitLabToken = null,
         Func<CancellationToken, Task<AppUpdateCheckResult>>? checkAppUpdatesAsync = null,
         Action<string>? openExternalUrl = null,
-        AppDistributionChannel? distributionChannelOverride = null)
+        AppDistributionChannel? distributionChannelOverride = null,
+        Func<AppSettings, IReadOnlyList<AgentDetectionStatus>>? detectAgents = null)
     {
         _store = store ?? AppStore.Current;
         _setStartup = setStartup ?? (enabled =>
@@ -193,6 +195,7 @@ public class SettingsPage : Component
         _checkAppUpdatesAsync = checkAppUpdatesAsync;
         _openExternalUrl = openExternalUrl ?? LaunchExternalUrl;
         _distributionChannelOverride = distributionChannelOverride;
+        _detectAgents = detectAgents ?? (s => AgentCatalog.DetectAll(s));
     }
 
     private SettingsSlice ReadSettingsSlice()
@@ -205,6 +208,7 @@ public class SettingsPage : Component
     {
         uint dpi = UseDpi();
         var settingsScrollRef = this.UseElementRef<Microsoft.UI.Xaml.Controls.ScrollViewer>();
+        var settingsHeaderRef = this.UseElementRef<Border>();
         var settingsHostRef = this.UseElementRef<Border>();
         var slice = UseExternalStore(_store.Subscribe, ReadSettingsSlice);
         AppSettings settings = slice.Settings;
@@ -220,23 +224,55 @@ public class SettingsPage : Component
                 ? initCustom
                 : Windows.UI.Color.FromArgb(0xFF, 0x00, 0x78, 0xD4));
         var (accentComboNonce, setAccentComboNonce) = UseState(0);
-        var (startupFeedback, setStartupFeedback) = UseState<SettingsFeedback?>(null);
-        var (workspaceFeedback, setWorkspaceFeedback) = UseState<SettingsFeedback?>(null);
+        var (startupFeedback, setStartupInlineFeedback) = UseState<SettingsFeedback?>(null);
+        var (workspaceFeedback, setWorkspaceInlineFeedback) = UseState<SettingsFeedback?>(null);
         var (patInput, setPatInput) = UseState(string.Empty);
         var (savedPat, setSavedPat) = UseState<string?>(null, threadSafe: true);
         var (revealPat, setRevealPat) = UseState(false);
-        var (patFeedback, setPatFeedback) = UseState<SettingsFeedback?>(null);
+        var (patFeedback, setPatInlineFeedback) = UseState<SettingsFeedback?>(null);
         var (gitLabTokenInput, setGitLabTokenInput) = UseState(string.Empty);
         var (savedGitLabToken, setSavedGitLabToken) = UseState<string?>(null, threadSafe: true);
         var (revealGitLabToken, setRevealGitLabToken) = UseState(false);
-        var (gitLabTokenFeedback, setGitLabTokenFeedback) = UseState<SettingsFeedback?>(null);
+        var (gitLabTokenFeedback, setGitLabTokenInlineFeedback) = UseState<SettingsFeedback?>(null);
+
+        void RouteSettingsFeedback(SettingsFeedback? next, Action<SettingsFeedback?> setInline, string toastId)
+        {
+            if (next is { IsSuccess: true })
+            {
+                setInline(null);
+                _store.ShowToast(AppToastTone.Success, next.ResolveTitle, next.ResolveMessage, automationId: toastId);
+                return;
+            }
+
+            setInline(next);
+        }
+
+        void setStartupFeedback(SettingsFeedback? next) => RouteSettingsFeedback(next, setStartupInlineFeedback, "Settings_StartupToast");
+        void setWorkspaceFeedback(SettingsFeedback? next) => RouteSettingsFeedback(next, setWorkspaceInlineFeedback, "Settings_WorkspaceToast");
+        void setPatFeedback(SettingsFeedback? next) => RouteSettingsFeedback(next, setPatInlineFeedback, "Settings_PatToast");
+        void setGitLabTokenFeedback(SettingsFeedback? next) => RouteSettingsFeedback(next, setGitLabTokenInlineFeedback, "Settings_GitLabToast");
         var (copiedTokenKey, setCopiedTokenKey) = UseState<string?>(null);
         bool hasPat = !string.IsNullOrEmpty(savedPat);
         bool hasGitLabToken = !string.IsNullOrEmpty(savedGitLabToken);
         var (aboutExpanded, setAboutExpanded) = UseState(_store.SessionAboutExpanded);
+        var (agentsExpanded, setAgentsExpanded) = UseState(false);
         var (workspacesExpanded, setWorkspacesExpanded) = UseState((settings.WorkspaceFolders ?? []).Count > 0);
         var (tokensExpanded, setTokensExpanded) = UseState(false);
         var (removingWorkspacePath, setRemovingWorkspacePath) = UseState<string?>(null);
+
+        string agentVisibilityKey = string.Join(',',
+            (settings.AgentVisibility ?? new Dictionary<string, AgentVisibilityMode>())
+            .OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(kv => $"{kv.Key}={(int)kv.Value}"));
+        var agentsProbe = UseResource(
+            ct => Task.Run(() => _detectAgents(settings), ct),
+            deps: [agentVisibilityKey]);
+        IReadOnlyList<AgentDetectionStatus> agentStatuses = agentsProbe switch
+        {
+            AsyncValue<IReadOnlyList<AgentDetectionStatus>>.Data data => data.Value,
+            AsyncValue<IReadOnlyList<AgentDetectionStatus>>.Reloading reloading => reloading.Previous,
+            _ => []
+        };
 
         string workspaceProbeKey = string.Join('\n', (settings.WorkspaceFolders ?? []).Select(static w => w.Path));
         var workspaceProbe = UseResource(
@@ -337,6 +373,7 @@ public class SettingsPage : Component
             SkillAgentTarget.ClaudeCode,
             SkillAgentTarget.GitHubCopilot,
             SkillAgentTarget.Cursor,
+            SkillAgentTarget.OpenCode,
             SkillAgentTarget.UniversalAgentsGlobal,
             SkillAgentTarget.Workspace
         ];
@@ -347,6 +384,7 @@ public class SettingsPage : Component
             "Claude Code (global)",
             "GitHub Copilot (global)",
             "Grok Build (global)",
+            "OpenCode (global)",
             "Universal agents (.agents)",
             L("Settings.Workspaces.TargetWorkspace")
         ];
@@ -421,6 +459,7 @@ public class SettingsPage : Component
                         .FontFamily("Cascadia Mono, Consolas")
                         .FontSize(12)
                         .IsTextSelectionEnabled(true)
+                        .Set(tb => TextContextMenuHelper.Attach(tb, lang))
                         .AutomationId($"{automationPrefix}_Value")
                         .AutomationName($"{L("Settings.Tokens.CurrentValue")}: {MaskTokenValue(storedValue)}"))
                 .Padding(10, 6)
@@ -841,6 +880,108 @@ public class SettingsPage : Component
             };
             BadgeTone tokensBadgeTone = configuredTokenCount > 0 ? BadgeTone.Success : BadgeTone.Neutral;
 
+            int detectedAgentCount = agentStatuses.Count(a => a.IsDetected);
+            int visibleAgentCount = agentStatuses.Count(a => a.IsVisible);
+
+            Element[] RenderAgentVisibilityItems()
+            {
+                string[] modeLabels =
+                [
+                    L("Settings.Agents.ModeAuto"),
+                    L("Settings.Agents.ModeAlwaysShow"),
+                    L("Settings.Agents.ModeHidden")
+                ];
+
+                var items = new List<Element>(agentStatuses.Count);
+                foreach (AgentDetectionStatus status in agentStatuses)
+                {
+                    AgentDetectionStatus captured = status;
+                    string capLabel = (captured.Entry.SupportsMcp, captured.Entry.SupportsSkills) switch
+                    {
+                        (true, true) => L("Settings.Agents.CapMcpSkills"),
+                        (true, false) => L("Settings.Agents.CapMcpOnly"),
+                        _ => L("Settings.Agents.CapSkillsOnly")
+                    };
+                    string pathPreview = captured.McpConfigPath ?? captured.SkillsRootPath ?? string.Empty;
+                    int selectedModeIdx = captured.ConfiguredMode switch
+                    {
+                        AgentVisibilityMode.AlwaysShow => 1,
+                        AgentVisibilityMode.Hidden => 2,
+                        _ => 0
+                    };
+
+                    Element statusBadge = AurequoTokens.FluentBadge(
+                        captured.IsDetected ? L("Settings.Agents.DetectedBadge") : L("Settings.Agents.NotFoundBadge"),
+                        captured.IsDetected ? BadgeTone.Success : BadgeTone.Neutral);
+
+                    Element modeCombo = WithThemeComboResources(ComboBox(modeLabels, selectedModeIdx, idx =>
+                    {
+                        AgentVisibilityMode nextMode = idx switch
+                        {
+                            1 => AgentVisibilityMode.AlwaysShow,
+                            2 => AgentVisibilityMode.Hidden,
+                            _ => AgentVisibilityMode.Auto
+                        };
+                        if (nextMode == captured.ConfiguredMode)
+                        {
+                            return;
+                        }
+
+                        _store.UpdateSettings(s =>
+                        {
+                            var map = new Dictionary<string, AgentVisibilityMode>(
+                                s.AgentVisibility ?? new Dictionary<string, AgentVisibilityMode>(),
+                                StringComparer.OrdinalIgnoreCase);
+                            if (nextMode == AgentVisibilityMode.Auto)
+                            {
+                                map.Remove(captured.Entry.Key);
+                            }
+                            else
+                            {
+                                map[captured.Entry.Key] = nextMode;
+                            }
+                            return s with { AgentVisibility = map };
+                        });
+                    }).AutomationName($"{captured.Entry.DisplayName} visibility"))
+                    .Width(196)
+                    .AutomationId($"Setting_AgentVisibility_{captured.Entry.Key}");
+
+                    items.Add(FluentCard(
+                        header: captured.Entry.DisplayName,
+                        description: string.IsNullOrWhiteSpace(pathPreview) ? capLabel : $"{capLabel} - {pathPreview}",
+                        headerIcon: AgentBrandIcon.RenderMini(captured.Entry.McpTargetId ?? captured.Entry.SkillTargetId ?? captured.Entry.Key, 18),
+                        content: HStack(8, statusBadge, modeCombo).VAlign(VerticalAlignment.Center),
+                        embedded: true,
+                        automationId: $"Setting_AgentRow_{captured.Entry.Key}")
+                        .WithKey($"agent-vis:{captured.Entry.Key}:{lang}"));
+                }
+
+                return items.ToArray();
+            }
+
+            Element agentsExpander = FluentExpander(
+                header: L("Settings.Agents.Title"),
+                description: L("Settings.Agents.Desc"),
+                headerIcon: Icon(FontIcon(FluentIcons.Bot)),
+                content: HStack(8,
+                    AurequoTokens.FluentBadge(
+                        Lf("Settings.Agents.Summary", detectedAgentCount, visibleAgentCount),
+                        detectedAgentCount > 0 ? BadgeTone.Success : BadgeTone.Neutral)
+                        .IsHitTestVisible(false),
+                    Button(
+                            Caption(L("Settings.Agents.RunSetup")).SemiBold(),
+                            () => _store.RequestOpenQuickSetup())
+                        .SubtleButton()
+                        .Padding(8, 4)
+                        .AutomationName(L("Settings.Agents.RunSetup"))
+                        .AutomationId("Setting_Agents_RunSetupButton"))
+                    .VAlign(VerticalAlignment.Center),
+                isExpanded: agentsExpanded,
+                onExpandedChanged: setAgentsExpanded,
+                items: agentsExpanded ? RenderAgentVisibilityItems() : [],
+                automationId: "Setting_Agents_Expander",
+                isContentInteractive: true);
+
             Element workspaceExpander = FluentExpander(
                 header: L("Settings.Workspaces.Header"),
                 description: folders.Count == 0
@@ -857,7 +998,8 @@ public class SettingsPage : Component
                 onExpandedChanged: setWorkspacesExpanded,
                 items: workspacesExpanded ? RenderWorkspaceItems() : [],
                 toolTip: L("Settings.Workspaces.ProbeTooltip"),
-                automationId: "WorkspaceFolders_Section");
+                automationId: "WorkspaceFolders_Section",
+                isContentInteractive: true);
 
             Element tokensExpander = FluentExpander(
                 header: L("Settings.Tokens.Header"),
@@ -870,6 +1012,7 @@ public class SettingsPage : Component
                 automationId: "Setting_SourceTokens_Expander");
 
             return Group(L("Settings.Group.Workspaces"),
+                agentsExpander,
                 workspaceExpander,
                 ifNotNull(workspaceFeedback, fb =>
                     ((fb.IsSuccess
@@ -887,13 +1030,22 @@ public class SettingsPage : Component
                     L("Settings.DefaultTarget.Title"),
                     L("Settings.DefaultTarget.Desc"),
                     FluentIcons.Download,
-                    ComboBox(installTargetLabels, defaultInstallTargetIndex, index =>
-                    {
-                        if (index >= 0 && index < installTargets.Length)
+                    ComboBox(
+                        installTargets
+                            .Select((target, idx) => AgentBrandIcon.RenderComboOption(
+                                installTargetLabels[idx],
+                                AgentBrandIcon.TargetIconKey(target)))
+                            .ToArray(),
+                        defaultInstallTargetIndex,
+                        index =>
                         {
-                            _store.UpdateSettings(s => s with { DefaultSkillInstallTarget = installTargets[index] });
-                        }
-                    }).Width(AurequoTokens.SettingsControlWidth),
+                            if (index >= 0 && index < installTargets.Length)
+                            {
+                                _store.UpdateSettings(s => s with { DefaultSkillInstallTarget = installTargets[index] });
+                            }
+                        })
+                    .AutomationName(L("Settings.DefaultTarget.Title"))
+                    .Width(AurequoTokens.SettingsControlWidth),
                     "Setting_DefaultSkillInstallTarget"),
                 tokensExpander)
             .AutomationId("AgentSkills_Section");
@@ -1013,11 +1165,10 @@ public class SettingsPage : Component
                 {
                     OpenCustomColorDialog();
                 }
-            }))
+            }).AutomationName(L("Settings.Accent.Title")))
             .WithKey($"accent-mode:{accentComboNonce}")
             .Width(AurequoTokens.SettingsControlWidth)
-            .AutomationId("Setting_AccentColor_Mode")
-            .AutomationName(L("Settings.Accent.Title"));
+            .AutomationId("Setting_AccentColor_Mode");
 
             Element trailingControl;
             if (settings.UseSystemAccentColor)
@@ -1073,7 +1224,6 @@ public class SettingsPage : Component
             [
                 L("Settings.Seasonal.ModeAuto"),
                 L("Settings.Seasonal.ModeNone"),
-                L("Settings.Seasonal.ModeChristmas"),
                 L("Settings.Seasonal.ModeNewYear"),
                 L("Settings.Seasonal.ModeLunarNewYear")
             ];
@@ -1081,7 +1231,6 @@ public class SettingsPage : Component
 
             string activeLabel = schedule.ActiveKind switch
             {
-                SeasonalThemeKind.Christmas => L("Settings.Seasonal.ModeChristmas"),
                 SeasonalThemeKind.NewYear => L("Settings.Seasonal.ModeNewYear"),
                 SeasonalThemeKind.LunarNewYear => L("Settings.Seasonal.ModeLunarNewYear"),
                 _ => L("Settings.Seasonal.NoneActive")
@@ -1096,7 +1245,7 @@ public class SettingsPage : Component
             return Row(
                 L("Settings.Seasonal.Title"),
                 descriptionText,
-                FluentIcons.Sparkle,
+                FluentIcons.Calendar,
                 ComboBox(modeLabels, modeIndex, index =>
                 {
                     if (index >= 0 && index < modeKeys.Length &&
@@ -1104,7 +1253,9 @@ public class SettingsPage : Component
                     {
                         _store.UpdateSettings(s => s with { SeasonalTheme = modeKeys[index] });
                     }
-                }).Width(AurequoTokens.SettingsControlWidth),
+                })
+                .AutomationName(L("Settings.Seasonal.Title"))
+                .Width(AurequoTokens.SettingsControlWidth),
                 "Setting_SeasonalTheme");
         }
 
@@ -1178,7 +1329,7 @@ public class SettingsPage : Component
                     {
                         _store.UpdateSettings(s => s with { Language = nextLang });
                     }
-                }).Width(AurequoTokens.SettingsControlWidth), "Setting_Language"),
+                }).AutomationName(L("Settings.Language.Title")).Width(AurequoTokens.SettingsControlWidth), "Setting_Language"),
             Row(L("Settings.Theme.Title"), L("Settings.Theme.Desc"), FluentIcons.Color,
                 ComboBox(themes, theme, index =>
                 {
@@ -1187,7 +1338,7 @@ public class SettingsPage : Component
                     {
                         _store.UpdateSettings(s => s with { Theme = nextTheme });
                     }
-                }).Width(AurequoTokens.SettingsControlWidth), "Setting_ThemeMode"),
+                }).AutomationName(L("Settings.Theme.Title")).Width(AurequoTokens.SettingsControlWidth), "Setting_ThemeMode"),
             RenderAccentColorRow(),
             RenderSeasonalThemeSection(),
             FluentCard(
@@ -1212,7 +1363,7 @@ public class SettingsPage : Component
                     {
                         _store.UpdateSettings(s => s with { Backdrop = backdrops[index] });
                     }
-                }).Width(AurequoTokens.SettingsControlWidth), "Setting_Backdrop"),
+                }).AutomationName(L("Settings.Backdrop.Title")).Width(AurequoTokens.SettingsControlWidth), "Setting_Backdrop"),
             Row(L("Settings.WidgetBackdrop.Title"), L("Settings.WidgetBackdrop.Desc"), FluentIcons.Widget,
                 ComboBox(localizedBackdropLabels, widgetBackdrop, index =>
                 {
@@ -1221,7 +1372,7 @@ public class SettingsPage : Component
                     {
                         _store.UpdateSettings(s => s with { WidgetBackdrop = backdrops[index] });
                     }
-                }).Width(AurequoTokens.SettingsControlWidth), "Setting_WidgetBackdrop"),
+                }).AutomationName(L("Settings.WidgetBackdrop.Title")).Width(AurequoTokens.SettingsControlWidth), "Setting_WidgetBackdrop"),
             Row(L("Settings.KeepLit.Title"), L("Settings.KeepLit.Desc"), FluentIcons.Brightness,
                 SettingsToggle(settings.KeepBackdropLitWhenInactive, value => _store.UpdateSettings(s => s with { KeepBackdropLitWhenInactive = value }), L("Common.On"), L("Common.Off")), "Setting_KeepBackdropLit"));
 
@@ -1326,13 +1477,20 @@ public class SettingsPage : Component
             ActionCard(L("Settings.About.IssueTitle"), L("Settings.About.IssueDesc"), FluentIcons.Warning, AppBuildInfo.ReportIssueUrl, "About_ReportIssue"),
             ActionCard(L("Settings.About.LicenseTitle"), L("Settings.About.LicenseDesc"), FluentIcons.Shield, AppBuildInfo.LicenseUrl, "About_License"));
 
-        Element settingsContent = VStack(24,
+        Element settingsHeader = Border(
                 VStack(4,
                     Title(L("Settings.Title"))
                         .HeadingLevel(Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1),
                     Caption(L("Settings.Subtitle"))
                         .TextWrapping(TextWrapping.Wrap)
-                        .Foreground(Theme.SecondaryText)),
+                        .Foreground(Theme.SecondaryText)))
+            .Ref(settingsHeaderRef)
+            .Margin(AurequoTokens.PageHorizontalMargin, AurequoTokens.PageVerticalMargin, AurequoTokens.PageHorizontalMargin, 12)
+            .HAlign(HorizontalAlignment.Stretch)
+            .Set(static b => b.UseLayoutRounding = true)
+            .AutomationId("SettingsHeader");
+
+        Element settingsContent = VStack(24,
                 appearanceSection,
                 integrationSection,
                 workspacesSection,
@@ -1341,7 +1499,11 @@ public class SettingsPage : Component
             .AutomationId("SettingsContent")
             .Set(static el => el.UseLayoutRounding = true);
 
-        static void SnapSettingsSymmetricMargins(Microsoft.UI.Xaml.Controls.ScrollViewer sv, FrameworkElement target, uint fallbackDpi)
+        static void SnapSettingsSymmetricMargins(
+            Microsoft.UI.Xaml.Controls.ScrollViewer sv,
+            FrameworkElement? header,
+            FrameworkElement target,
+            uint fallbackDpi)
         {
             // Always read ActualWidth (never ViewportWidth) so Auto scrollbar toggles never cause mid-scroll margin shifts.
             double vw = sv.ActualWidth;
@@ -1362,15 +1524,25 @@ public class SettingsPage : Component
             double leftDip = Math.Floor(rawLeftDip * scale) / scale;
             double rawRightDip = Math.Max(minMargin, vw - contentWidth - leftDip);
             double rightDip = Math.Floor(rawRightDip * scale) / scale;
-            double topDip = Math.Round(AurequoTokens.PageVerticalMargin * scale) / scale;
+            double headerTopDip = Math.Round(AurequoTokens.PageVerticalMargin * scale) / scale;
+            double headerBottomDip = Math.Round(12.0 * scale) / scale;
+            double bodyTopDip = Math.Round(4.0 * scale) / scale;
             double bottomDip = Math.Round(32.0 * scale) / scale;
 
             double epsilon = 0.25 / scale;
+            if (header is not null
+                && (Math.Abs(header.Margin.Left - leftDip) >= epsilon
+                    || Math.Abs(header.Margin.Right - rightDip) >= epsilon
+                    || Math.Abs(header.Margin.Top - headerTopDip) >= epsilon))
+            {
+                header.Margin = new Thickness(leftDip, headerTopDip, rightDip, headerBottomDip);
+            }
+
             if (Math.Abs(target.Margin.Left - leftDip) >= epsilon
                 || Math.Abs(target.Margin.Right - rightDip) >= epsilon
-                || Math.Abs(target.Margin.Top - topDip) >= epsilon)
+                || Math.Abs(target.Margin.Top - bodyTopDip) >= epsilon)
             {
-                target.Margin = new Thickness(leftDip, topDip, rightDip, bottomDip);
+                target.Margin = new Thickness(leftDip, bodyTopDip, rightDip, bottomDip);
             }
         }
 
@@ -1378,14 +1550,14 @@ public class SettingsPage : Component
         {
             if (settingsScrollRef.Current is { } sv && settingsHostRef.Current is { } host)
             {
-                SnapSettingsSymmetricMargins(sv, host, dpi);
+                SnapSettingsSymmetricMargins(sv, settingsHeaderRef.Current, host, dpi);
             }
         }, dpi);
 
         Element scrollHost = ScrollViewer(
             Border(settingsContent)
                 .Ref(settingsHostRef)
-                .Margin(AurequoTokens.PageHorizontalMargin, AurequoTokens.PageVerticalMargin, AurequoTokens.PageHorizontalMargin, 32)
+                .Margin(AurequoTokens.PageHorizontalMargin, 4, AurequoTokens.PageHorizontalMargin, 32)
                 .HAlign(HorizontalAlignment.Stretch)
                 .Set(static b => b.UseLayoutRounding = true))
             .Ref(settingsScrollRef)
@@ -1396,7 +1568,7 @@ public class SettingsPage : Component
                 {
                     if (settingsHostRef.Current is { } host)
                     {
-                        SnapSettingsSymmetricMargins(sv, host, dpi);
+                        SnapSettingsSymmetricMargins(sv, settingsHeaderRef.Current, host, dpi);
                     }
                 }
                 sv.Loaded += (_, _) => Resnap();
@@ -1404,16 +1576,23 @@ public class SettingsPage : Component
             })
             .Set(static sv =>
             {
-                sv.UseLayoutRounding = true;
                 sv.IsScrollInertiaEnabled = true;
+                sv.IsVerticalRailEnabled = true;
+                sv.VerticalScrollMode = ScrollMode.Auto;
                 sv.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
                 sv.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
                 sv.HorizontalScrollMode = ScrollMode.Disabled;
             })
             .AutomationId("SettingsPage");
 
+        Element pageLayout = Grid(
+            [GridSize.Star()],
+            [GridSize.Auto, GridSize.Star()],
+            settingsHeader.Grid(0, 0),
+            Border(scrollHost).Grid(1, 0));
+
         return Grid([GridSize.Star()], [GridSize.Star()],
-            scrollHost.Grid(0, 0),
+            pageLayout.Grid(0, 0),
             removeWorkspaceDialog.Grid(0, 0),
             accentColorDialog.Grid(0, 0));
     }

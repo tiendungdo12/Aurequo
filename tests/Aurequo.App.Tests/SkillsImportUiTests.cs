@@ -21,6 +21,7 @@ public sealed class SkillsImportUiTests
     public async Task SkillsPage_ShowsInstalledDetailsAndImportsOnlySelectedLinkSkill()
     {
         using var paths = new TestPathsScope();
+        Directory.CreateDirectory(Path.Combine(paths.UserProfileDir, ".gemini", "config", "skills"));
         using var scope = new IsolatedStoreScope();
         string workspace = paths.CreateWorkspace("ImportFixture", ".agents/skills");
         scope.Store.UpdateSettings(settings => settings with
@@ -109,6 +110,7 @@ public sealed class SkillsImportUiTests
     public async Task SkillsPage_MissingSourceShowsInfoBarAndKeepLocalRemovesTrackingOnce()
     {
         using var paths = new TestPathsScope();
+        Directory.CreateDirectory(Path.Combine(paths.UserProfileDir, ".gemini", "config", "skills"));
         using var scope = new IsolatedStoreScope();
         string workspace = paths.CreateWorkspace("MissingSourceFixture", ".agents/skills");
         scope.Store.UpdateSettings(settings => settings with
@@ -170,6 +172,7 @@ public sealed class SkillsImportUiTests
     public async Task SkillsPage_ImportDialog_ShowsInstalledAgents_AllowsSecondTarget_AndSurfacesErrors()
     {
         using var paths = new TestPathsScope();
+        Directory.CreateDirectory(Path.Combine(paths.UserProfileDir, ".gemini", "config", "skills"));
         using var scope = new IsolatedStoreScope();
         string workspace = paths.CreateWorkspace("AgentMatrixFixture", ".agents/skills");
         scope.Store.UpdateSettings(settings => settings with

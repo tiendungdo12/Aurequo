@@ -1,7 +1,10 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using Aurequo.App.Styling;
+using Aurequo.Core.Models;
+using Aurequo.Core.Skills;
 using Microsoft.UI.Reactor;
+using Microsoft.UI.Reactor.Layout;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -41,6 +44,89 @@ public static class AgentBrandIcon
     /// <summary>Renders the adaptive Aurequo brand prism logo (Light/Dark aware, matching Assets/Icons/aurequo-*.svg).</summary>
     public static Element RenderAppLogo(double size = 20) =>
         BuildSvgImage(new BrandSpec("aurequo", HasLightDarkPair: true), size);
+
+    /// <summary>
+    /// Renders the adaptive Aurequo brand prism logo with an optional delicate seasonal micro-charm
+    /// docked at the top-right corner when a seasonal theme is active.
+    /// </summary>
+    public static Element RenderAppLogoWithSeasonalCharm(
+        double size,
+        SeasonalThemeKind seasonalKind,
+        bool isDark,
+        string charmAutomationId = "AppTitleBar_LogoCharm")
+    {
+        Element baseLogo = RenderAppLogo(size)
+            .HAlign(HorizontalAlignment.Center)
+            .VAlign(VerticalAlignment.Center);
+
+        if (seasonalKind == SeasonalThemeKind.None)
+        {
+            return baseLogo;
+        }
+
+        double charmSize = Math.Max(9.0, Math.Round(size * 0.54));
+        Element charm = Border()
+            .Size(charmSize, charmSize)
+            .HAlign(HorizontalAlignment.Right)
+            .VAlign(VerticalAlignment.Top)
+            .Margin(0, -3, -4, 0)
+            .IsHitTestVisible(false)
+            .AccessibilityHidden()
+            .AutomationId(charmAutomationId)
+            .WithKey($"logo-charm:{seasonalKind}:{isDark}:{charmSize}")
+            .Set(b => b.Child = SeasonalAmbientOverlay.BuildMainLogoCharmCanvas(seasonalKind, isDark, charmSize));
+
+        return Grid([GridSize.Auto], [GridSize.Auto],
+                baseLogo.Grid(0, 0),
+                charm.Grid(0, 0))
+            .Size(size + 4, size + 2)
+            .VAlign(VerticalAlignment.Center);
+    }
+
+    /// <summary>Maps a <see cref="SkillAgentTarget"/> enum value to a canonical brand icon key.</summary>
+    public static string TargetIconKey(SkillAgentTarget target) => target switch
+    {
+        SkillAgentTarget.AntigravityGlobal => "global:antigravity",
+        SkillAgentTarget.OpenAiCodex => "global:codex",
+        SkillAgentTarget.ClaudeCode => "global:claude",
+        SkillAgentTarget.GitHubCopilot => "global:copilot",
+        SkillAgentTarget.Cursor => "global:cursor",
+        SkillAgentTarget.OpenCode => "global:opencode",
+        SkillAgentTarget.UniversalAgentsGlobal => "global:agents",
+        SkillAgentTarget.Workspace => "workspace:default",
+        _ => "global:agents"
+    };
+
+    /// <summary>
+    /// Renders an icon + label option row for native WinUI <c>ComboBox(Element[])</c> dropdowns,
+    /// displaying the original brand SVG icon (or a subtle Fluent fallback glyph for aggregate / workspace options).
+    /// </summary>
+    public static Element RenderComboOption(string label, string? targetKey, string fallbackGlyph = FluentIcons.Bot)
+    {
+        bool isAggregate = string.IsNullOrWhiteSpace(targetKey)
+            || string.Equals(targetKey, "All", StringComparison.OrdinalIgnoreCase);
+
+        Element iconElement = isAggregate
+            ? FluentGlyph(fallbackGlyph, 13, Theme.SecondaryText)
+                .Size(16, 16)
+                .HAlign(HorizontalAlignment.Center)
+                .VAlign(VerticalAlignment.Center)
+            : RenderMini(targetKey, 16)
+                .VAlign(VerticalAlignment.Center);
+
+        return (Grid([GridSize.Auto, GridSize.Star()], [GridSize.Auto],
+                iconElement.Grid(0, 0),
+                TextBlock(label)
+                    .TextTrimming(TextTrimming.CharacterEllipsis)
+                    .VAlign(VerticalAlignment.Center)
+                    .Grid(0, 1)) with
+            {
+                ColumnSpacing = 8
+            })
+            .VAlign(VerticalAlignment.Center)
+            .AutomationName(label)
+            .WithKey($"combo-opt:{(isAggregate ? "all" : targetKey)}:{label}");
+    }
 
     /// <summary>Renders the official Model Context Protocol (MCP) mark (Light/Dark aware, matching Assets/Icons/mcp-*.svg).</summary>
     public static Element RenderMcpIcon(double size = 16, bool invertOnAccent = false) =>
@@ -181,7 +267,12 @@ public static class AgentBrandIcon
         if (lower.Contains("claude-desktop", StringComparison.Ordinal)) return "Claude Desktop";
         if (lower.Contains("claude", StringComparison.Ordinal)) return "Claude Code";
         if (lower.Contains("cursor", StringComparison.Ordinal) || lower.Contains("grok", StringComparison.Ordinal)) return "Grok Build";
+        if (lower.Contains("vscode-insiders", StringComparison.Ordinal)) return "VS Code Insiders";
         if (lower.Contains("vscode", StringComparison.Ordinal) || lower.Contains("vs-code", StringComparison.Ordinal)) return "VS Code";
+        if (lower.Contains("jetbrains", StringComparison.Ordinal) || lower.Contains("rider", StringComparison.Ordinal)) return "JetBrains";
+        if (lower.Contains("opencode", StringComparison.Ordinal)) return "OpenCode";
+        if (lower.Contains("global:zed", StringComparison.Ordinal) || lower.Equals("zed", StringComparison.Ordinal)) return "Zed";
+        if (lower.Contains("visual-studio", StringComparison.Ordinal)) return "Visual Studio";
         if (lower.Contains(":agents", StringComparison.Ordinal) || lower.Contains(".agents", StringComparison.Ordinal) || lower.Contains("universal", StringComparison.Ordinal)) return "Agents (.agents)";
         if (lower.StartsWith("workspace:", StringComparison.Ordinal)) return "Workspace";
         return targetId;
@@ -320,9 +411,34 @@ public static class AgentBrandIcon
             spec = new BrandSpec("grok-build", HasLightDarkPair: false);
             return true;
         }
+        if (normalized.Contains("vscode-insiders", StringComparison.Ordinal))
+        {
+            spec = new BrandSpec("vscode-insiders", HasLightDarkPair: false);
+            return true;
+        }
         if (normalized.Contains("vscode", StringComparison.Ordinal) || normalized.Contains("vs-code", StringComparison.Ordinal))
         {
             spec = new BrandSpec("vscode", HasLightDarkPair: false);
+            return true;
+        }
+        if (normalized.Contains("jetbrains", StringComparison.Ordinal) || normalized.Contains("rider", StringComparison.Ordinal))
+        {
+            spec = new BrandSpec("jetbrains", HasLightDarkPair: false);
+            return true;
+        }
+        if (normalized.Contains("opencode", StringComparison.Ordinal))
+        {
+            spec = new BrandSpec("opencode", HasLightDarkPair: false);
+            return true;
+        }
+        if (normalized.Contains("global:zed", StringComparison.Ordinal) || normalized.Equals("zed", StringComparison.Ordinal))
+        {
+            spec = new BrandSpec("zed", HasLightDarkPair: false);
+            return true;
+        }
+        if (normalized.Contains("visual-studio", StringComparison.Ordinal))
+        {
+            spec = new BrandSpec("visual-studio", HasLightDarkPair: false);
             return true;
         }
         if (normalized.Contains(":agents", StringComparison.Ordinal)

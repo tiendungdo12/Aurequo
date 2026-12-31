@@ -224,4 +224,87 @@ public class McpUpdateServiceTests
         pinned.Should().NotBeNull();
         pinned!.Args.Should().Equal("--exclude-newer=1s", "ida-mcp==0.9.0", "stdio");
     }
+
+    [TestMethod]
+    public async Task CheckUpdatesAsync_SkipsWebMcpAndLocalBinary_WithoutNetworkPing()
+    {
+        int httpCallCount = 0;
+        using var http = new HttpClient(new MockHttpHandler(req =>
+        {
+            Interlocked.Increment(ref httpCallCount);
+            if (req.RequestUri!.AbsoluteUri.Contains("registry.npmjs.org/@upstash/context7-mcp/latest", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"version":"2.1.0"}""", Encoding.UTF8, "application/json")
+                };
+            }
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }));
+
+        var updateService = new McpUpdateService(httpClient: http, enableNetwork: true);
+
+        var items = new McpInventoryItem[]
+        {
+            new()
+            {
+                CanonicalId = "context7",
+                DisplayName = "context7",
+                PrimaryDefinition = new McpServerDefinition
+                {
+                    Id = "context7",
+                    Transport = McpTransportKind.Stdio,
+                    Command = "npx",
+                    Args = ["-y", "@upstash/context7-mcp@1.0.0"]
+                }
+            },
+            new()
+            {
+                CanonicalId = "remote-http",
+                DisplayName = "Remote Web MCP",
+                PrimaryDefinition = new McpServerDefinition
+                {
+                    Id = "remote-http",
+                    Transport = McpTransportKind.StreamableHttp,
+                    Url = "https://mcp.example.invalid/mcp"
+                }
+            },
+            new()
+            {
+                CanonicalId = "remote-sse",
+                DisplayName = "Remote SSE MCP",
+                PrimaryDefinition = new McpServerDefinition
+                {
+                    Id = "remote-sse",
+                    Transport = McpTransportKind.Sse,
+                    Url = "https://sse.example.invalid/sse"
+                }
+            },
+            new()
+            {
+                CanonicalId = "nativescreen",
+                DisplayName = "Native Screen",
+                PrimaryDefinition = new McpServerDefinition
+                {
+                    Id = "nativescreen",
+                    Transport = McpTransportKind.Stdio,
+                    Command = @"C:\Users\demo\AppData\Local\Microsoft\WindowsApps\nativescreen.exe",
+                    Args = ["--mcp"]
+                }
+            }
+        };
+
+        var results = await updateService.CheckUpdatesAsync(items);
+
+        httpCallCount.Should().Be(1, "only package-managed npm/PyPI MCPs should trigger registry HTTP requests");
+        results.Keys.Should().Equal("context7");
+        results["context7"].Status.Should().Be(McpUpdateStatus.UpdateAvailable);
+
+        // Single-server check on non-package-managed MCPs returns neutral Unknown without network ping
+        McpUpdateCheckResult remoteSingle = await updateService.CheckSingleServerAsync(items[1]);
+        remoteSingle.Status.Should().Be(McpUpdateStatus.Unknown);
+        McpUpdateCheckResult localSingle = await updateService.CheckSingleServerAsync(items[3]);
+        localSingle.Status.Should().Be(McpUpdateStatus.Unknown);
+        httpCallCount.Should().Be(1);
+    }
 }

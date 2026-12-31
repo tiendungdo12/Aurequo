@@ -166,9 +166,27 @@ public class SkillsPage : Component
         // Concurrency gate and revision tracking to serialize all scans & mutations safely
         var operationGate = UseMemo(() => new SemaphoreSlim(1, 1), []);
         var (scanNonce, bumpScanNonce) = UseReducer(0);
-        var (freshScanResult, setFreshScanResult) = UseState<SkillsScanResult?>(null, threadSafe: true);
+        var (freshScanEntry, setFreshScanEntry) = UseState<(string DepsKey, int Nonce, SkillsScanResult Result)?>(null, threadSafe: true);
+        var (localPreviewScan, setLocalPreviewScan) = UseState<SkillsScanResult?>(null, threadSafe: true);
+        var (scanProgress, setScanProgress) = UseState<ScanProgress?>(null, threadSafe: true);
+        var (showDelayedRefreshBar, setShowDelayedRefreshBar) = UseState(false, threadSafe: true);
         var (busyText, setBusyText) = UseState<string?>(null, threadSafe: true);
-        var (feedback, setFeedback) = UseState<SkillFeedback?>(null, threadSafe: true);
+        var (feedback, setInlineFeedback) = UseState<SkillFeedback?>(null, threadSafe: true);
+        void setFeedback(SkillFeedback? next)
+        {
+            if (next is { IsSuccess: true })
+            {
+                setInlineFeedback(null);
+                _store.ShowToast(
+                    AppToastTone.Success,
+                    next.ResolveTitle,
+                    next.ResolveMessage,
+                    automationId: "Skills_FeedbackToast");
+                return;
+            }
+
+            setInlineFeedback(next);
+        }
         var (selectedSkillKey, setSelectedSkillKey) = UseState<string?>(null);
 
         UseEffect(() =>
@@ -211,8 +229,6 @@ public class SkillsPage : Component
 
         string settingsDepsKey = BuildSettingsDependencyKey(settings);
 
-        UseEffect(() => setFreshScanResult(null), settingsDepsKey, scanNonce);
-
         // Read-only scan resource (serialized with operationGate so mutations never race with scans)
         var scanResource = UseResource(
             fetcher: async ct =>
@@ -220,14 +236,42 @@ public class SkillsPage : Component
                 await operationGate.WaitAsync(ct).ConfigureAwait(false);
                 try
                 {
-                    SkillsScanResult result = await Task.Run(() => _scanner.ScanAsync(settings, forceRefresh: false, ct), ct)
-                        .ConfigureAwait(false);
-                    setFreshScanResult(null);
-                    _store.SetSkillsInventory(result);
+                    long lastReportTick = 0;
+                    ScanStage lastStage = (ScanStage)(-1);
+                    var progress = new Progress<ScanProgress>(p =>
+                    {
+                        long now = Environment.TickCount64;
+                        if (p.Stage != lastStage || p.Percent >= 100 || now - lastReportTick >= 45)
+                        {
+                            lastReportTick = now;
+                            lastStage = p.Stage;
+                            setScanProgress(p);
+                            _store.SetSkillsScanProgress(p);
+                        }
+                    });
+
+                    SkillsScanResult result = await Task.Run(
+                        () => _scanner.ScanAsync(
+                            settings,
+                            forceRefresh: false,
+                            progress,
+                            onLocalReady: localPreview =>
+                            {
+                                setLocalPreviewScan(localPreview);
+                                _store.SetSkillsInventory(localPreview, persistSnapshot: false);
+                            },
+                            cancellationToken: ct),
+                        ct).ConfigureAwait(false);
+
+                    setLocalPreviewScan(null);
+                    setFreshScanEntry(null);
+                    _store.SetSkillsInventory(result, persistSnapshot: true);
                     return result;
                 }
                 finally
                 {
+                    setScanProgress(null);
+                    _store.SetSkillsScanProgress(null);
                     operationGate.Release();
                 }
             },
@@ -357,11 +401,38 @@ public class SkillsPage : Component
                 try
                 {
                     _store.SetIsScanning(true);
-                    return await Task.Run(() => _scanner.ScanAsync(currentSettings, forceRefresh: true, ct), ct)
-                        .ConfigureAwait(false);
+                    long lastReportTick = 0;
+                    ScanStage lastStage = (ScanStage)(-1);
+                    var progress = new Progress<ScanProgress>(p =>
+                    {
+                        long now = Environment.TickCount64;
+                        if (p.Stage != lastStage || p.Percent >= 100 || now - lastReportTick >= 45)
+                        {
+                            lastReportTick = now;
+                            lastStage = p.Stage;
+                            setScanProgress(p);
+                            _store.SetSkillsScanProgress(p);
+                        }
+                    });
+
+                    return await Task.Run(
+                        () => _scanner.ScanAsync(
+                            currentSettings,
+                            forceRefresh: true,
+                            progress,
+                            onLocalReady: localPreview =>
+                            {
+                                setLocalPreviewScan(localPreview);
+                                _store.SetSkillsInventory(localPreview, persistSnapshot: false);
+                            },
+                            cancellationToken: ct),
+                        ct).ConfigureAwait(false);
                 }
                 finally
                 {
+                    setLocalPreviewScan(null);
+                    setScanProgress(null);
+                    _store.SetSkillsScanProgress(null);
                     _store.SetIsScanning(false);
                     operationGate.Release();
                 }
@@ -371,7 +442,7 @@ public class SkillsPage : Component
                 OnSuccess: (result, _) =>
                 {
                     setBusyText(null);
-                    setFreshScanResult(result);
+                    setFreshScanEntry((settingsDepsKey, scanNonce, result));
                     _store.SetSkillsInventory(result);
                     int sourceBacked = result.Skills.Count(skill =>
                         !skill.IsBuiltIn
@@ -674,10 +745,48 @@ public class SkillsPage : Component
             AsyncValue<SkillsScanResult>.Reloading r => r.Previous,
             _ => null
         };
-        SkillsScanResult? scanResult = freshScanResult ?? resourceScanResult ?? state.SkillsInventory;
+        SkillsScanResult? freshScanResult = freshScanEntry is { } entry
+            && string.Equals(entry.DepsKey, settingsDepsKey, StringComparison.Ordinal)
+            && entry.Nonce == scanNonce
+            ? entry.Result
+            : null;
+        SkillsScanResult? scanResult = freshScanResult ?? resourceScanResult ?? localPreviewScan ?? state.SkillsInventory;
 
         bool isScanning = scanResource is AsyncValue<SkillsScanResult>.Loading
             or AsyncValue<SkillsScanResult>.Reloading;
+        bool hasScanResult = scanResult is not null;
+        bool isCheckingUpstream = scanProgress?.Stage == ScanStage.CheckingUpstream;
+
+        // Show SWR compact progress bar immediately during upstream network checks, or after 250ms for local refreshes.
+        UseEffect(() =>
+        {
+            if (!isScanning || !hasScanResult)
+            {
+                setShowDelayedRefreshBar(false);
+                return static () => { };
+            }
+
+            if (isCheckingUpstream)
+            {
+                setShowDelayedRefreshBar(true);
+                return static () => { };
+            }
+
+            var cts = new CancellationTokenSource();
+            _ = Task.Delay(250, cts.Token).ContinueWith(t =>
+            {
+                if (!t.IsCanceled)
+                {
+                    setShowDelayedRefreshBar(true);
+                }
+            }, TaskScheduler.Default);
+
+            return () =>
+            {
+                cts.Cancel();
+                cts.Dispose();
+            };
+        }, isScanning, hasScanResult, isCheckingUpstream);
 
         int syncedUpdateCount = scanResult?.UpdateAvailableCount ?? -1;
         SkillItem[] missingSourceSkills = scanResult?.Skills
@@ -1481,13 +1590,23 @@ public class SkillsPage : Component
             .WithKey($"skills-stats:{lang}")
         };
 
-        if (isMutating || isScanning)
+        if (isMutating && !refreshMutation.IsPending)
         {
             skillsHeaderChildren.Add(
                 HStack(8,
                     ProgressRing().IsActive(true).Size(18, 18).VAlign(VerticalAlignment.Center),
                     Caption(busyText ?? L("Skills.Scanning")).Foreground(Theme.SecondaryText).VAlign(VerticalAlignment.Center)
                 ));
+        }
+        else if ((isScanning || refreshMutation.IsPending) && scanResult is not null && (showDelayedRefreshBar || refreshMutation.IsPending))
+        {
+            skillsHeaderChildren.Add(
+                ScanProgressViews.RenderCompactRefreshBar(
+                    isSkills: true,
+                    scanProgress,
+                    refreshMutation.IsPending && scanProgress is null ? busyText : null,
+                    lang,
+                    automationPrefix: "Skills"));
         }
 
         if (feedback is { } fb)
@@ -1532,7 +1651,9 @@ public class SkillsPage : Component
                 new[]
                 {
                     ComboBox(
-                        targetFilterItems.Select(t => t.Label).ToArray(),
+                        targetFilterItems
+                            .Select(t => AgentBrandIcon.RenderComboOption(t.Label, t.Key, FluentIcons.Globe))
+                            .ToArray(),
                         targetFilterIndex,
                         idx => { if (idx >= 0 && idx < targetFilterItems.Count) setSelectedTargetFilter(targetFilterItems[idx].Key); })
                         .Header(L("Filter.Target"))
@@ -1593,7 +1714,15 @@ public class SkillsPage : Component
             .AutomationId("SkillsContent");
 
         Element bodyContent;
-        if (scanResource is AsyncValue<SkillsScanResult>.Error scanErr && scanResult is null)
+        if (isScanning && scanResult is null)
+        {
+            bodyContent = ScanProgressViews.RenderInitialLoadingView(
+                isSkills: true,
+                scanProgress,
+                lang,
+                automationPrefix: "Skills");
+        }
+        else if (scanResource is AsyncValue<SkillsScanResult>.Error scanErr && scanResult is null)
         {
             bodyContent = Border(
                 FluentCard(
@@ -1943,6 +2072,10 @@ public class SkillsPage : Component
         var sb = new StringBuilder();
         sb.Append(settings.ShowBuiltInAgentSkills ? '1' : '0');
         sb.Append("|install:").Append(settings.DefaultSkillInstallTarget);
+        foreach (var kv in (settings.AgentVisibility ?? new Dictionary<string, AgentVisibilityMode>()).OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            sb.Append("|ag:").Append(kv.Key).Append('=').Append((int)kv.Value);
+        }
         foreach (WorkspaceFolderEntry ws in settings.WorkspaceFolders.Where(w => w is not null && w.IsEnabled && !string.IsNullOrWhiteSpace(w.Path)))
         {
             sb.Append("|ws:").Append(ws.Path).Append(':').Append(ws.PreferredSkillFolder);
@@ -2041,7 +2174,7 @@ public class SkillsPage : Component
 
         public override Element Render()
         {
-            var (selectedTargetIds, setSelectedTargetIds) = UseState(EmptySelection);
+            var (selectionState, setSelectionState) = UseState<(string SyncKey, IReadOnlySet<string> Ids)>(("closed", EmptySelection));
 
             SkillItem? skill = Props.State?.Skill;
             SkillTargetInstance[] installedTargets = skill is null
@@ -2054,11 +2187,11 @@ public class SkillsPage : Component
                 ? $"open:{st.Sequence}:{st.Skill.CatalogKey}:{st.PreselectedTargetId ?? "all"}"
                 : "closed";
 
-            UseEffect(() =>
+            IReadOnlySet<string> ComputeInitialSelection()
             {
                 if (Props.State is not { } openState)
                 {
-                    return;
+                    return EmptySelection;
                 }
 
                 var next = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -2075,8 +2208,12 @@ public class SkillsPage : Component
                     }
                 }
 
-                setSelectedTargetIds(next);
-            }, syncKey);
+                return next;
+            }
+
+            IReadOnlySet<string> selectedTargetIds = string.Equals(selectionState.SyncKey, syncKey, StringComparison.Ordinal)
+                ? selectionState.Ids
+                : ComputeInitialSelection();
 
             void ToggleTarget(string targetId, bool isChecked)
             {
@@ -2089,11 +2226,11 @@ public class SkillsPage : Component
                 {
                     next.Remove(targetId);
                 }
-                setSelectedTargetIds(next);
+                setSelectionState((syncKey, next));
             }
 
-            void SelectAll() => setSelectedTargetIds(installedTargets.Select(t => t.TargetId).ToHashSet(StringComparer.OrdinalIgnoreCase));
-            void ClearAll() => setSelectedTargetIds(EmptySelection);
+            void SelectAll() => setSelectionState((syncKey, installedTargets.Select(t => t.TargetId).ToHashSet(StringComparer.OrdinalIgnoreCase)));
+            void ClearAll() => setSelectionState((syncKey, EmptySelection));
 
             SkillTargetInstance[] chosenTargets = installedTargets
                 .Where(t => selectedTargetIds.Contains(t.TargetId))

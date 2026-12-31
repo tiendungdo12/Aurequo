@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$Configuration = "Release",
-    [string]$Version = "1.0.2.0",
+    [string]$Version = "",
     [string]$OutputPath = "",
     [switch]$Offline
 )
@@ -11,8 +11,14 @@ Set-StrictMode -Version Latest
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $projectPath = Join-Path $repoRoot "src\Aurequo.App\Aurequo.App.csproj"
+$manifestPath = Join-Path $repoRoot "src\Aurequo.App\Package.appxmanifest"
 $storeOutDir = Join-Path $repoRoot "artifacts\store"
 New-Item -ItemType Directory -Force -Path $storeOutDir | Out-Null
+
+if ([string]::IsNullOrWhiteSpace($Version)) {
+    [xml]$manifestXml = Get-Content -Path $manifestPath -Raw
+    $Version = [string]$manifestXml.Package.Identity.Version
+}
 
 if ([string]::IsNullOrWhiteSpace($OutputPath)) {
     $OutputPath = Join-Path $storeOutDir "Aurequo_${Version}_x64_Store.msix"

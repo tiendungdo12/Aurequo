@@ -56,7 +56,7 @@ public sealed class JsonMcpConfigAdapter : IMcpConfigAdapter
     public bool CanHandle(McpTargetInstance target)
     {
         ArgumentNullException.ThrowIfNull(target);
-        return target.AgentTarget != McpAgentTarget.OpenAiCodex;
+        return target.AgentTarget is not (McpAgentTarget.OpenAiCodex or McpAgentTarget.Zed or McpAgentTarget.OpenCode);
     }
 
     /// <inheritdoc />
@@ -293,7 +293,7 @@ public sealed class JsonMcpConfigAdapter : IMcpConfigAdapter
 
         if (effectiveTransport == McpTransportKind.Stdio)
         {
-            if (agentTarget == McpAgentTarget.VsCode)
+            if (agentTarget is McpAgentTarget.VsCode or McpAgentTarget.VsCodeInsiders or McpAgentTarget.VisualStudio)
             {
                 obj["type"] = "stdio";
             }
@@ -320,7 +320,7 @@ public sealed class JsonMcpConfigAdapter : IMcpConfigAdapter
         }
         else if (effectiveTransport is McpTransportKind.StreamableHttp or McpTransportKind.Sse)
         {
-            if (agentTarget is McpAgentTarget.VsCode or McpAgentTarget.GitHubCopilot or McpAgentTarget.ClaudeCode)
+            if (agentTarget is McpAgentTarget.VsCode or McpAgentTarget.VsCodeInsiders or McpAgentTarget.VisualStudio or McpAgentTarget.GitHubCopilot or McpAgentTarget.ClaudeCode)
             {
                 obj["type"] = effectiveTransport == McpTransportKind.Sse ? "sse" : "http";
             }

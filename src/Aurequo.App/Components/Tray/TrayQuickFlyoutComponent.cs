@@ -672,7 +672,7 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
                 Border(FlexColumn(
                     // 1. Header
                     Grid([GridSize.Auto, GridSize.Star(), GridSize.Auto], [GridSize.Auto],
-                        AgentBrandIcon.RenderAppLogo(22)
+                        AgentBrandIcon.RenderAppLogoWithSeasonalCharm(22, activeSeasonal, resolvedTheme == ElementTheme.Dark, charmAutomationId: "Tray_LogoCharm")
                             .Grid(0, 0)
                             .Margin(0, 0, 10, 0)
                             .VAlign(VerticalAlignment.Center),
@@ -761,8 +761,7 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
                         _onOpenSettings
                     )
                     .SubtleButton()
-                    .Width(36)
-                    .Height(36)
+                    .Size(36, 36)
                     .CornerRadius(8)
                     .Padding(0)
                     .Margin(0, 0, 4, 0)
@@ -778,8 +777,7 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
                         _onExit
                     )
                     .SubtleButton()
-                    .Width(36)
-                    .Height(36)
+                    .Size(36, 36)
                     .CornerRadius(8)
                     .Padding(0)
                     .ToolTip(AppStrings.Get(lang, "Tray.Exit"))
@@ -798,35 +796,12 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
 
         Element backdropVeil = RenderBackdropVeil(backdropState, "Tray_BackdropTransitionVeil", cornerRadius: 8);
 
-        Element seasonalOverlay = SeasonalAmbientOverlay.Render(
-            activeSeasonal,
-            resolvedTheme,
-            settings.EnableSeasonalEffects,
-            highContrast,
-            animationsEnabled);
-
         return Grid([GridSize.Star()], [GridSize.Star()],
             backdropVeil.Grid(0, 0),
-            mainContent.Grid(0, 0),
-            seasonalOverlay.Grid(0, 0))
+            mainContent.Grid(0, 0))
             .Backdrop(backdropState.BackdropFactory)
             .RequestedTheme(resolvedTheme)
             .AutomationId("TrayQuickView");
-    }
-
-    private static Element BuildAgentFilterSlot(string selectedTargetKey, Element filterCombo)
-    {
-        bool showFilterIcon = !string.Equals(selectedTargetKey, "All", StringComparison.OrdinalIgnoreCase);
-
-        Element iconSlot = showFilterIcon
-            ? AgentBrandIcon.RenderMini(selectedTargetKey, 16)
-                .VAlign(VerticalAlignment.Center)
-                .Margin(0, 0, 8, 0)
-            : Border().Size(0, 0);
-
-        return Grid([GridSize.Auto, GridSize.Star()], [GridSize.Auto],
-            iconSlot.Grid(0, 0),
-            filterCombo.Grid(0, 1));
     }
 
     private static Element BuildMcpToolbar(
@@ -838,20 +813,21 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
         bool isBusy,
         Action onCheckUpdates)
     {
+        _ = selectedTargetKey;
         string checkUpdatesText = AppStrings.Get(lang, "Common.CheckUpdates");
 
         Element filterCombo = ComboBox(
-                agentFilterItems.Select(a => a.Label).ToArray(),
+                agentFilterItems
+                    .Select(a => AgentBrandIcon.RenderComboOption(a.Label, a.Key, FluentIcons.Globe))
+                    .ToArray(),
                 selectedIndex,
                 onSelectionChanged)
             .HAlign(HorizontalAlignment.Stretch)
             .AutomationName(AppStrings.Get(lang, "Common.AllAgents"))
             .AutomationId("Tray_McpAgentFilter");
 
-        Element filterSlot = BuildAgentFilterSlot(selectedTargetKey, filterCombo);
-
         return (Grid([GridSize.Star(), GridSize.Auto], [GridSize.Auto],
-            filterSlot.Grid(0, 0),
+            filterCombo.Grid(0, 0),
             Button(
                     HStack(6,
                         Icon(FontIcon(FluentIcons.Refresh, 12)),
@@ -883,6 +859,7 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
         Action onCheckUpdates,
         Action onUpdateAll)
     {
+        _ = selectedTargetKey;
         int updateCount = skillsData?.UpdateAvailableCount ?? storeUpdateCount;
         string checkUpdatesText = AppStrings.Get(lang, "Common.CheckUpdates");
         string updateAllText = AppStrings.Format(lang, "Tray.UpdateAll", updateCount);
@@ -891,19 +868,19 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
             : AppStrings.Format(lang, "Tray.SkillUpdateManyShort", updateCount);
 
         Element filterCombo = ComboBox(
-                agentFilterItems.Select(a => a.Label).ToArray(),
+                agentFilterItems
+                    .Select(a => AgentBrandIcon.RenderComboOption(a.Label, a.Key, FluentIcons.Globe))
+                    .ToArray(),
                 selectedIndex,
                 onSelectionChanged)
             .HAlign(HorizontalAlignment.Stretch)
             .AutomationName(AppStrings.Get(lang, "Common.AllAgents"))
             .AutomationId("Tray_SkillAgentFilter");
 
-        Element filterSlot = BuildAgentFilterSlot(selectedTargetKey, filterCombo);
-
         var rows = new List<Element>
         {
             Grid([GridSize.Star(), GridSize.Auto], [GridSize.Auto],
-                filterSlot.Grid(0, 0),
+                filterCombo.Grid(0, 0),
                 Button(
                         HStack(6,
                             Icon(FontIcon(FluentIcons.Refresh, 12)),
@@ -1407,6 +1384,7 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
         SkillAgentTarget.GitHubCopilot         => "Copilot",
         SkillAgentTarget.ClaudeCode            => "Claude Code",
         SkillAgentTarget.Cursor                => "Grok Build",
+        SkillAgentTarget.OpenCode              => "OpenCode",
         SkillAgentTarget.UniversalAgentsGlobal => "Universal (.agents)",
         _                                      => target.DisplayName
     };
@@ -1417,19 +1395,28 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
             (settings.WorkspaceFolders ?? [])
             .Where(w => w is not null && w.IsEnabled && !string.IsNullOrWhiteSpace(w.Path))
             .Select(w => w.Path.Trim()));
-        return $"{settings.ShowBuiltInAgentSkills}:{workspaces}";
+        string agents = string.Join(',',
+            (settings.AgentVisibility ?? new Dictionary<string, AgentVisibilityMode>())
+            .OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(kv => $"{kv.Key}={(int)kv.Value}"));
+        return $"{settings.ShowBuiltInAgentSkills}:{workspaces}:{agents}";
     }
 
     private static string ShortTargetLabel(McpTargetInstance target) => target.AgentTarget switch
     {
-        McpAgentTarget.Antigravity   => "Antigravity",
-        McpAgentTarget.OpenAiCodex   => "Codex",
-        McpAgentTarget.GitHubCopilot => "Copilot",
-        McpAgentTarget.ClaudeCode    => target.IsGlobal ? "Claude Code" : target.DisplayName,
-        McpAgentTarget.VsCode        => target.IsGlobal ? "VS Code" : target.DisplayName,
-        McpAgentTarget.Cursor        => "Grok Build",
-        McpAgentTarget.ClaudeDesktop => "Claude Desktop",
-        _                            => target.DisplayName
+        McpAgentTarget.Antigravity    => "Antigravity",
+        McpAgentTarget.OpenAiCodex    => "Codex",
+        McpAgentTarget.GitHubCopilot  => "Copilot",
+        McpAgentTarget.ClaudeCode     => target.IsGlobal ? "Claude Code" : target.DisplayName,
+        McpAgentTarget.VsCode         => target.IsGlobal ? "VS Code" : target.DisplayName,
+        McpAgentTarget.VsCodeInsiders => "VS Code Insiders",
+        McpAgentTarget.Cursor         => "Grok Build",
+        McpAgentTarget.ClaudeDesktop  => "Claude Desktop",
+        McpAgentTarget.JetBrains      => "JetBrains",
+        McpAgentTarget.OpenCode       => "OpenCode",
+        McpAgentTarget.Zed            => "Zed",
+        McpAgentTarget.VisualStudio   => "Visual Studio",
+        _                             => target.DisplayName
     };
 
     private static string FormatTransportLabel(McpTransportKind transport) => transport switch
@@ -1457,6 +1444,10 @@ public class TrayQuickFlyoutComponent : AurequoThemedComponent
             (settings.WorkspaceFolders ?? [])
             .Where(w => w is not null && w.IsEnabled && !string.IsNullOrWhiteSpace(w.Path))
             .Select(w => w.Path.Trim()));
-        return $"{settings.ShowBuiltInMcps}:{workspaces}";
+        string agents = string.Join(',',
+            (settings.AgentVisibility ?? new Dictionary<string, AgentVisibilityMode>())
+            .OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(kv => $"{kv.Key}={(int)kv.Value}"));
+        return $"{settings.ShowBuiltInMcps}:{workspaces}:{agents}";
     }
 }

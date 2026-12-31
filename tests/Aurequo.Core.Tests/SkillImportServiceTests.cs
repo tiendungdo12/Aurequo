@@ -120,6 +120,9 @@ public sealed class SkillImportServiceTests
     {
         string userProfile = Path.Combine(Path.GetTempPath(), "AurequoMultiAgentImport_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(userProfile);
+        Directory.CreateDirectory(Path.Combine(userProfile, ".agents", "skills"));
+        Directory.CreateDirectory(Path.Combine(userProfile, ".gemini", "config", "skills"));
+        Directory.CreateDirectory(Path.Combine(userProfile, ".codex", "skills"));
         try
         {
             const string sharedContent = "---\nname: shared-skill\ndescription: Installed in Agents and Local Antigravity\n---\nShared";

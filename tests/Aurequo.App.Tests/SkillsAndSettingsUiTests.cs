@@ -118,6 +118,9 @@ public sealed class SkillsAndSettingsUiTests
         var transitionHost = Tree(section).OfType<Panel>().Single(panel =>
             panel.ChildrenTransitions?.Any(t => t is Microsoft.UI.Xaml.Media.Animation.EntranceThemeTransition) == true);
         var expanderToggle = FindByAutomationId<Button>("WorkspaceFolders_Section_Toggle");
+        Assert.IsTrue(expanderToggle.ActualWidth >= section.ActualWidth - 4,
+            $"WorkspaceFolders_Section_Toggle ({expanderToggle.ActualWidth:F1}) must span the full expander header ({section.ActualWidth:F1}).");
+        Assert.IsTrue(addBtn.IsHitTestVisible, "Interactive Add folder button must remain hit-testable above the full-width expander toggle.");
         await InvokeAsync(expanderToggle, 180);
         Assert.AreEqual(0, transitionHost.Children.Count);
         Assert.IsNull(TryFindByAutomationId<Grid>("WorkspaceFolder_Row_0"));
@@ -133,7 +136,7 @@ public sealed class SkillsAndSettingsUiTests
         await ResetSkillsPageFiltersAsync();
 
         var targetFilter = FindByAutomationId<ComboBox>("Skills_TargetFilter");
-        var targetLabels = targetFilter.Items.Select(i => i?.ToString() ?? string.Empty).ToArray();
+        var targetLabels = targetFilter.Items.Select(GetComboItemLabel).ToArray();
         Assert.IsTrue(targetLabels.Any(l => l.Contains("ProjectAlpha", StringComparison.OrdinalIgnoreCase)), $"Expected ProjectAlpha in [{string.Join(", ", targetLabels)}]");
         Assert.IsFalse(targetLabels.Any(l => l.Contains("ProjectBeta", StringComparison.OrdinalIgnoreCase)), $"Disabled ProjectBeta must not appear in [{string.Join(", ", targetLabels)}]");
         Assert.IsTrue(Texts().Contains("alpha-ws-skill"));
@@ -297,6 +300,10 @@ public sealed class SkillsAndSettingsUiTests
             await MountAsync(page);
 
             var installTarget = FindByAutomationId<ComboBox>("Setting_DefaultSkillInstallTarget");
+            Assert.IsTrue(installTarget.Items.Count >= 7, "Default skill install target dropdown must list all agent targets.");
+            Assert.IsTrue(
+                installTarget.Items[0] is FrameworkElement firstOption && Tree(firstOption).OfType<Image>().Any(),
+                "Default skill install target dropdown options must render official agent brand SVG icons.");
             await SelectComboAsync(installTarget, 1, 180);
             Assert.AreEqual(SkillAgentTarget.OpenAiCodex, scope.Store.GetSnapshot().Settings.DefaultSkillInstallTarget);
 
@@ -310,7 +317,11 @@ public sealed class SkillsAndSettingsUiTests
             await InvokeAsync(FindByAutomationId<Button>("Setting_GitHubSkillsPat_Save"), 200);
             Assert.AreEqual("pat_hermetic_sample_123", patStore.Pat);
             Assert.AreEqual(1, patStore.SaveCount);
-            Assert.AreEqual("GitHub token saved", FindByAutomationId<InfoBar>("Setting_GitHubSkillsPat_Feedback").Title);
+            Assert.IsNull(TryFindByAutomationId<InfoBar>("Setting_GitHubSkillsPat_Feedback"),
+                "Successful PAT save should route to the stacked toast overlay instead of pushing an inline InfoBar.");
+            var patToast = scope.Store.GetSnapshot().Toasts?.LastOrDefault(t => t.AutomationId == "Settings_PatToast");
+            Assert.IsNotNull(patToast);
+            Assert.AreEqual("GitHub token saved", patToast.ResolveTitle("en-US"));
 
             var patValueText = await WaitForElementAsync<TextBlock>("Setting_GitHubSkillsPat_Value");
             Assert.IsTrue(patValueText.Text.Contains("pat_", StringComparison.Ordinal) && patValueText.Text.Contains("_123", StringComparison.Ordinal) && patValueText.Text.Contains("••••", StringComparison.Ordinal),
@@ -458,11 +469,19 @@ public sealed class SkillsAndSettingsUiTests
             await WaitForUiAsync(280);
 
             var page = FindByAutomationId<ScrollViewer>("SettingsPage");
+            var header = FindByAutomationId<FrameworkElement>("SettingsHeader");
             var content = FindByAutomationId<FrameworkElement>("SettingsContent");
             var bounds = BoundsRelativeTo(content, page);
+            var headerBounds = BoundsRelativeTo(header, RootElement);
+            var pageBounds = BoundsRelativeTo(page, RootElement);
             double leftGap = bounds.Left;
             double rightGap = page.ActualWidth - bounds.Right;
             double physicalLeft = leftGap * scale;
+
+            Assert.IsTrue(headerBounds.Bottom <= pageBounds.Top + 1.0,
+                $"Pinned PowerToys-style SettingsHeader ({headerBounds.Bottom:F1}) must sit above ScrollViewer ({pageBounds.Top:F1}).");
+            Assert.IsTrue(Math.Abs((headerBounds.Left - pageBounds.Left) - leftGap) <= 1.5,
+                $"SettingsHeader left ({headerBounds.Left - pageBounds.Left:F1}) must align with SettingsContent left ({leftGap:F1}).");
 
             Assert.IsTrue(content.ActualWidth >= 960,
                 $"SettingsContent should expand to configured MaxWidth (1160), but was {content.ActualWidth:F1} DIP.");
@@ -513,8 +532,8 @@ public sealed class SkillsAndSettingsUiTests
                 <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
               </PropertyGroup>
               <ItemGroup>
-                <PackageVersion Include="Microsoft.UI.Reactor" Version="0.1.0-preview.18" />
-                <PackageVersion Include="Microsoft.UI.Reactor.Devtools" Version="0.1.0-preview.18" />
+                <PackageVersion Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.1" />
+                <PackageVersion Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.1" />
                 <PackageVersion Include="Tomlyn" Version="2.11.2" />
               </ItemGroup>
             </Project>
@@ -531,8 +550,8 @@ public sealed class SkillsAndSettingsUiTests
                 {
                     return Task.FromResult(new Aurequo.App.Services.DevCliResult(0, """
                         {"projects":[{"path":"Aurequo.App.csproj","frameworks":[{"topLevelPackages":[
-                          {"id":"Microsoft.UI.Reactor","resolvedVersion":"0.1.0-preview.18"},
-                          {"id":"Microsoft.UI.Reactor.Devtools","resolvedVersion":"0.1.0-preview.18"},
+                          {"id":"Microsoft.WindowsAppSDK.WinUI","resolvedVersion":"2.7.1"},
+                          {"id":"Microsoft.WindowsAppSDK.Runtime","resolvedVersion":"2.7.1"},
                           {"id":"Tomlyn","resolvedVersion":"2.11.2"}
                         ]}]}]}
                         """));
@@ -541,14 +560,19 @@ public sealed class SkillsAndSettingsUiTests
                 {
                     return Task.FromResult(new Aurequo.App.Services.DevCliResult(0, """
                         {"projects":[{"frameworks":[{"topLevelPackages":[
-                          {"id":"Microsoft.UI.Reactor","latestVersion":"0.1.0-preview.19"},
-                          {"id":"Microsoft.UI.Reactor.Devtools","latestVersion":"0.1.0-preview.18"}
+                          {"id":"Microsoft.WindowsAppSDK.WinUI","latestVersion":"2.7.2"},
+                          {"id":"Microsoft.WindowsAppSDK.Runtime","latestVersion":"2.7.1"}
                         ]}]}]}
                         """));
                 }
                 if (joined.Contains("--outdated", StringComparison.Ordinal))
                 {
-                    return Task.FromResult(new Aurequo.App.Services.DevCliResult(0, """{"projects":[]}"""));
+                    return Task.FromResult(new Aurequo.App.Services.DevCliResult(0, """
+                        {"projects":[{"frameworks":[{"topLevelPackages":[
+                          {"id":"Microsoft.WindowsAppSDK.WinUI","latestVersion":"2.7.2"},
+                          {"id":"Microsoft.WindowsAppSDK.Runtime","latestVersion":"2.7.1"}
+                        ]}]}]}
+                        """));
                 }
                 if (joined.Contains("new uninstall", StringComparison.Ordinal))
                 {
@@ -585,29 +609,32 @@ public sealed class SkillsAndSettingsUiTests
         {
             await MountAsync(new Aurequo.App.Components.Pages.DevDependenciesCard(service, languageOverride: "en-US"), settleMs: 160);
 
-            // 1. Check expands card and shows outdated paired Reactor + template update
+            // 1. Check expands card and shows outdated paired WinAppSDK + template update
             await InvokeAsync(FindByAutomationId<Button>("Setting_DevDeps_CheckButton"), 260);
             Assert.IsNotNull(await WaitForElementAsync<Button>("Setting_DevDeps_UpdateNuGetButton"));
             Assert.IsNotNull(TryFindByAutomationId<Button>("Setting_DevDeps_UpdateTemplatesButton"));
-            Assert.IsNotNull(TryFindByAutomationId<Button>("Setting_DevDeps_UpdatePkg_Microsoft_UI_Reactor"));
+            Assert.IsNotNull(TryFindByAutomationId<Button>("Setting_DevDeps_UpdatePkg_Microsoft_WindowsAppSDK_WinUI"));
 
             // 2. Failing Release build must roll back Directory.Packages.props cleanly
             buildExitCode = 1;
-            await InvokeAsync(FindByAutomationId<Button>("Setting_DevDeps_UpdatePkg_Microsoft_UI_Reactor"), 280);
+            await InvokeAsync(FindByAutomationId<Button>("Setting_DevDeps_UpdatePkg_Microsoft_WindowsAppSDK_WinUI"), 280);
             var failInfo = await WaitForElementAsync<InfoBar>("Setting_DevDeps_Feedback");
             Assert.IsTrue(failInfo.Title.Contains("rolled back", StringComparison.OrdinalIgnoreCase), $"Expected rollback message, got '{failInfo.Title}'.");
             string rolledBackProps = File.ReadAllText(propsPath);
-            Assert.IsTrue(rolledBackProps.Contains("Include=\"Microsoft.UI.Reactor\" Version=\"0.1.0-preview.18\"", StringComparison.Ordinal));
-            Assert.IsTrue(rolledBackProps.Contains("Include=\"Microsoft.UI.Reactor.Devtools\" Version=\"0.1.0-preview.18\"", StringComparison.Ordinal));
+            Assert.IsTrue(rolledBackProps.Contains("Include=\"Microsoft.WindowsAppSDK.WinUI\" Version=\"2.7.1\"", StringComparison.Ordinal));
+            Assert.IsTrue(rolledBackProps.Contains("Include=\"Microsoft.WindowsAppSDK.Runtime\" Version=\"2.7.1\"", StringComparison.Ordinal));
 
-            // 3. Succeeding Release build updates BOTH paired Reactor + Devtools versions together
+            // 3. Succeeding Release build updates BOTH paired WinAppSDK WinUI + Runtime versions together
             buildExitCode = 0;
-            await InvokeAsync(FindByAutomationId<Button>("Setting_DevDeps_UpdatePkg_Microsoft_UI_Reactor"), 280);
-            var okInfo = await WaitForElementAsync<InfoBar>("Setting_DevDeps_Feedback");
-            Assert.AreEqual(InfoBarSeverity.Success, okInfo.Severity);
+            await InvokeAsync(FindByAutomationId<Button>("Setting_DevDeps_UpdatePkg_Microsoft_WindowsAppSDK_WinUI"), 280);
+            Assert.IsNull(TryFindByAutomationId<InfoBar>("Setting_DevDeps_Feedback"),
+                "Successful update should route to the stacked toast overlay instead of a sticky inline InfoBar.");
+            var okToast = Aurequo.App.State.AppStore.Current.GetSnapshot().Toasts?.LastOrDefault(t => t.AutomationId == "DevDeps_FeedbackToast");
+            Assert.IsNotNull(okToast, "Successful update must emit DevDeps_FeedbackToast.");
+            Assert.AreEqual(Aurequo.App.State.AppToastTone.Success, okToast.Tone);
             string updatedProps = File.ReadAllText(propsPath);
-            Assert.IsTrue(updatedProps.Contains("Include=\"Microsoft.UI.Reactor\" Version=\"0.1.0-preview.19\"", StringComparison.Ordinal));
-            Assert.IsTrue(updatedProps.Contains("Include=\"Microsoft.UI.Reactor.Devtools\" Version=\"0.1.0-preview.19\"", StringComparison.Ordinal));
+            Assert.IsTrue(updatedProps.Contains("Include=\"Microsoft.WindowsAppSDK.WinUI\" Version=\"2.7.2\"", StringComparison.Ordinal));
+            Assert.IsTrue(updatedProps.Contains("Include=\"Microsoft.WindowsAppSDK.Runtime\" Version=\"2.7.2\"", StringComparison.Ordinal));
         }
         finally
         {
@@ -889,6 +916,58 @@ public sealed class SkillsAndSettingsUiTests
                 box.IsChecked = desired;
             }
             await WaitForUiAsync(140);
+        }
+    }
+
+    [UITestMethod]
+    public async Task SettingsPage_AgentsExpander_TogglesVisibilityAndPersistsToStore()
+    {
+        using var scope = new IsolatedStoreScope();
+        string tempRoot = Path.Combine(UiTestHarness.TestTempRoot, "agents-ui-" + Guid.NewGuid().ToString("N"));
+        string profile = Path.Combine(tempRoot, "profile");
+        string roaming = Path.Combine(tempRoot, "roaming");
+        string local = Path.Combine(tempRoot, "local");
+        Directory.CreateDirectory(Path.Combine(roaming, "Zed"));
+        Directory.CreateDirectory(Path.Combine(roaming, "Code - Insiders"));
+
+        try
+        {
+            var page = new SettingsPage(
+                scope.Store,
+                detectAgents: s => AgentCatalog.DetectAll(s, profile, roaming, local));
+
+            await MountAsync(page, settleMs: 220);
+
+            var expander = await WaitForElementAsync<Border>("Setting_Agents_Expander");
+            var expanderToggle = await WaitForElementAsync<Button>("Setting_Agents_Expander_Toggle");
+            Assert.IsTrue(expanderToggle.ActualWidth >= expander.ActualWidth - 4,
+                $"Setting_Agents_Expander_Toggle ({expanderToggle.ActualWidth:F1}) must span the full expander header ({expander.ActualWidth:F1}).");
+            Assert.IsNull(TryFindByAutomationId<Button>("Setting_Agents_Expander_HeaderButton"));
+            await InvokeAsync(expanderToggle, 260);
+
+            var zedCombo = await WaitForElementAsync<ComboBox>("Setting_AgentVisibility_zed");
+            Assert.AreEqual(0, zedCombo.SelectedIndex, "Detected agent should start in Auto mode.");
+
+            // Switch Zed to Hidden (index 2)
+            zedCombo.SelectedIndex = 2;
+            await WaitForUiAsync(180);
+            Assert.AreEqual(AgentVisibilityMode.Hidden, scope.Store.GetSnapshot().Settings.GetAgentVisibility(AgentCatalog.KeyZed));
+
+            // Switch Visual Studio (not detected) to AlwaysShow (index 1)
+            var vsCombo = await WaitForElementAsync<ComboBox>("Setting_AgentVisibility_visual-studio");
+            vsCombo.SelectedIndex = 1;
+            await WaitForUiAsync(180);
+            Assert.AreEqual(AgentVisibilityMode.AlwaysShow, scope.Store.GetSnapshot().Settings.GetAgentVisibility(AgentCatalog.KeyVisualStudio));
+
+            // Switch Zed back to Auto (index 0) -> override removed
+            zedCombo = await WaitForElementAsync<ComboBox>("Setting_AgentVisibility_zed");
+            zedCombo.SelectedIndex = 0;
+            await WaitForUiAsync(180);
+            Assert.AreEqual(AgentVisibilityMode.Auto, scope.Store.GetSnapshot().Settings.GetAgentVisibility(AgentCatalog.KeyZed));
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true); } catch { }
         }
     }
 

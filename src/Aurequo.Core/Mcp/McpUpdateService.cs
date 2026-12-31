@@ -122,8 +122,20 @@ public sealed class McpUpdateService : IMcpUpdateService
             return results;
         }
 
+        // Scope update checking strictly to package-managed MCP servers (npm / PyPI).
+        // Remote HTTP/SSE web MCPs and local binaries/scripts remain fully managed and
+        // can be verified individually via Test connection (CheckHealthAsync).
+        McpInventoryItem[] packageManagedItems = items
+            .Where(item => TryDetectPackageSpec(item.PrimaryDefinition, out _))
+            .ToArray();
+
+        if (packageManagedItems.Length == 0)
+        {
+            return results;
+        }
+
         using var throttle = new SemaphoreSlim(4, 4);
-        var tasks = items.Select(async item =>
+        var tasks = packageManagedItems.Select(async item =>
         {
             await throttle.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
@@ -212,6 +224,13 @@ public sealed class McpUpdateService : IMcpUpdateService
 
         return current with { Args = nextArgs };
     }
+
+    /// <summary>
+    /// Returns <see langword="true"/> when the MCP server definition references a version-managed
+    /// package registry (npm or PyPI) eligible for update checking.
+    /// </summary>
+    public static bool IsVersionManaged(McpServerDefinition definition) =>
+        TryDetectPackageSpec(definition, out _);
 
     public static bool TryDetectPackageSpec(McpServerDefinition definition, out McpPackageSpec? spec)
     {
@@ -491,121 +510,110 @@ public sealed class McpUpdateService : IMcpUpdateService
         McpServerDefinition def = item.PrimaryDefinition;
         DateTimeOffset now = DateTimeOffset.UtcNow;
 
-        McpPackageSpec? detectedPkgSpec = null;
-        bool registryLookupAttempted = false;
-        if (_enableNetwork && TryDetectPackageSpec(def, out detectedPkgSpec) && detectedPkgSpec is not null)
+        if (!TryDetectPackageSpec(def, out McpPackageSpec? detectedPkgSpec) || detectedPkgSpec is null)
         {
-            registryLookupAttempted = true;
-            try
-            {
-                string? latest = detectedPkgSpec.Ecosystem == McpPackageEcosystem.Npm
-                    ? await FetchLatestNpmVersionAsync(detectedPkgSpec.PackageName, ct).ConfigureAwait(false)
-                    : await FetchLatestPyPiVersionAsync(detectedPkgSpec.PackageName, ct).ConfigureAwait(false);
-
-                string ecoLabel = detectedPkgSpec.Ecosystem == McpPackageEcosystem.Npm ? "npm" : "PyPI";
-                if (!string.IsNullOrWhiteSpace(latest))
-                {
-                    if (!string.IsNullOrWhiteSpace(detectedPkgSpec.PinnedVersion)
-                        && !VersionsEqual(detectedPkgSpec.PinnedVersion, latest))
-                    {
-                        return new McpUpdateCheckResult(
-                            item.CanonicalId,
-                            McpUpdateStatus.UpdateAvailable,
-                            detectedPkgSpec.Ecosystem,
-                            detectedPkgSpec.PackageName,
-                            detectedPkgSpec.PinnedVersion,
-                            latest,
-                            $"Update: v{latest}",
-                            $"Pinned {detectedPkgSpec.PackageName} ({detectedPkgSpec.PinnedVersion}) -> latest on {ecoLabel}: {latest}.",
-                            now);
-                    }
-
-                    string summary = !string.IsNullOrWhiteSpace(detectedPkgSpec.PinnedVersion)
-                        ? $"v{latest} · {ecoLabel}"
-                        : $"v{latest} · {ecoLabel} (auto)";
-                    string detail = !string.IsNullOrWhiteSpace(detectedPkgSpec.PinnedVersion)
-                        ? $"Pinned to latest {ecoLabel} release ({latest})."
-                        : $"Uses floating latest {ecoLabel} release (current latest: {latest}).";
-                    return new McpUpdateCheckResult(
-                        item.CanonicalId,
-                        McpUpdateStatus.UpToDate,
-                        detectedPkgSpec.Ecosystem,
-                        detectedPkgSpec.PackageName,
-                        detectedPkgSpec.PinnedVersion,
-                        latest,
-                        summary,
-                        detail,
-                        now);
-                }
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                return new McpUpdateCheckResult(
-                    item.CanonicalId,
-                    McpUpdateStatus.Error,
-                    detectedPkgSpec.Ecosystem,
-                    detectedPkgSpec.PackageName,
-                    detectedPkgSpec.PinnedVersion,
-                    LatestVersion: null,
-                    "Check failed",
-                    ex.Message,
-                    now);
-            }
-        }
-
-        if (!_enableNetwork)
-        {
-            if (def.Transport is McpTransportKind.StreamableHttp or McpTransportKind.Sse)
-            {
-                return new McpUpdateCheckResult(
-                    item.CanonicalId,
-                    McpUpdateStatus.RemoteOnline,
-                    McpPackageEcosystem.None,
-                    null,
-                    null,
-                    null,
-                    "Remote endpoint",
-                    def.Url,
-                    now);
-            }
-        }
-
-        McpHealthCheckResult health = await _syncService.CheckHealthAsync(def, ct).ConfigureAwait(false);
-        if (def.Transport is McpTransportKind.StreamableHttp or McpTransportKind.Sse)
-        {
+            string summary = def.Transport is McpTransportKind.StreamableHttp or McpTransportKind.Sse
+                ? "Remote endpoint"
+                : "Local command";
+            string detail = def.Transport is McpTransportKind.StreamableHttp or McpTransportKind.Sse
+                ? "Managed remotely (not package-versioned). Use Test connection to check endpoint availability."
+                : "Not managed via npm or PyPI. Use Test connection to verify command availability.";
             return new McpUpdateCheckResult(
                 item.CanonicalId,
-                health.IsHealthy ? McpUpdateStatus.RemoteOnline : McpUpdateStatus.RemoteUnreachable,
+                McpUpdateStatus.Unknown,
                 McpPackageEcosystem.None,
                 PackageName: null,
                 PinnedVersion: null,
                 LatestVersion: null,
-                health.IsHealthy ? "Remote · Online" : "Remote · Unreachable",
-                health.Detail ?? health.Summary,
+                summary,
+                detail,
                 now);
         }
 
-        string localDetail = health.Detail ?? health.Summary;
-        if (registryLookupAttempted && detectedPkgSpec is not null)
+        if (!_enableNetwork)
         {
-            string ecoLabel = detectedPkgSpec.Ecosystem == McpPackageEcosystem.Npm ? "npm" : "PyPI";
-            localDetail = $"{localDetail} ({ecoLabel} package '{detectedPkgSpec.PackageName}' could not be resolved from registry.)";
+            return new McpUpdateCheckResult(
+                item.CanonicalId,
+                McpUpdateStatus.Unknown,
+                detectedPkgSpec.Ecosystem,
+                detectedPkgSpec.PackageName,
+                detectedPkgSpec.PinnedVersion,
+                LatestVersion: null,
+                "Offline",
+                "Network registry checks are disabled.",
+                now);
         }
 
-        return new McpUpdateCheckResult(
-            item.CanonicalId,
-            health.IsHealthy ? McpUpdateStatus.LocalFound : McpUpdateStatus.LocalMissing,
-            detectedPkgSpec?.Ecosystem ?? McpPackageEcosystem.None,
-            PackageName: detectedPkgSpec?.PackageName,
-            PinnedVersion: detectedPkgSpec?.PinnedVersion,
-            LatestVersion: null,
-            health.IsHealthy ? "Local · Ready" : "Local · Missing",
-            localDetail,
-            now);
+        string ecoLabel = detectedPkgSpec.Ecosystem == McpPackageEcosystem.Npm ? "npm" : "PyPI";
+        try
+        {
+            string? latest = detectedPkgSpec.Ecosystem == McpPackageEcosystem.Npm
+                ? await FetchLatestNpmVersionAsync(detectedPkgSpec.PackageName, ct).ConfigureAwait(false)
+                : await FetchLatestPyPiVersionAsync(detectedPkgSpec.PackageName, ct).ConfigureAwait(false);
+
+            if (!string.IsNullOrWhiteSpace(latest))
+            {
+                if (!string.IsNullOrWhiteSpace(detectedPkgSpec.PinnedVersion)
+                    && !VersionsEqual(detectedPkgSpec.PinnedVersion, latest))
+                {
+                    return new McpUpdateCheckResult(
+                        item.CanonicalId,
+                        McpUpdateStatus.UpdateAvailable,
+                        detectedPkgSpec.Ecosystem,
+                        detectedPkgSpec.PackageName,
+                        detectedPkgSpec.PinnedVersion,
+                        latest,
+                        $"Update: v{latest}",
+                        $"Pinned {detectedPkgSpec.PackageName} ({detectedPkgSpec.PinnedVersion}) -> latest on {ecoLabel}: {latest}.",
+                        now);
+                }
+
+                string summary = !string.IsNullOrWhiteSpace(detectedPkgSpec.PinnedVersion)
+                    ? $"v{latest} · {ecoLabel}"
+                    : $"v{latest} · {ecoLabel} (auto)";
+                string detail = !string.IsNullOrWhiteSpace(detectedPkgSpec.PinnedVersion)
+                    ? $"Pinned to latest {ecoLabel} release ({latest})."
+                    : $"Uses floating latest {ecoLabel} release (current latest: {latest}).";
+                return new McpUpdateCheckResult(
+                    item.CanonicalId,
+                    McpUpdateStatus.UpToDate,
+                    detectedPkgSpec.Ecosystem,
+                    detectedPkgSpec.PackageName,
+                    detectedPkgSpec.PinnedVersion,
+                    latest,
+                    summary,
+                    detail,
+                    now);
+            }
+
+            return new McpUpdateCheckResult(
+                item.CanonicalId,
+                McpUpdateStatus.Error,
+                detectedPkgSpec.Ecosystem,
+                detectedPkgSpec.PackageName,
+                detectedPkgSpec.PinnedVersion,
+                LatestVersion: null,
+                "Package not found",
+                $"{ecoLabel} package '{detectedPkgSpec.PackageName}' could not be resolved from registry.",
+                now);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return new McpUpdateCheckResult(
+                item.CanonicalId,
+                McpUpdateStatus.Error,
+                detectedPkgSpec.Ecosystem,
+                detectedPkgSpec.PackageName,
+                detectedPkgSpec.PinnedVersion,
+                LatestVersion: null,
+                "Check failed",
+                ex.Message,
+                now);
+        }
     }
 
     private async Task<string?> FetchLatestNpmVersionAsync(string packageName, CancellationToken ct)

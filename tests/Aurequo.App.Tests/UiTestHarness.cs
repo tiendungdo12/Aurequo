@@ -331,6 +331,34 @@ internal static class UiTestHarness
         await WaitForUiAsync(settleMs);
     }
 
+    public static string GetComboItemLabel(object? item)
+    {
+        if (item is string text)
+        {
+            return text;
+        }
+
+        if (item is DependencyObject dep)
+        {
+            string autoName = AutomationProperties.GetName(dep);
+            if (!string.IsNullOrWhiteSpace(autoName))
+            {
+                return autoName;
+            }
+
+            if (item is FrameworkElement fe)
+            {
+                string? tbText = Tree(fe).OfType<TextBlock>().Select(tb => tb.Text).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t));
+                if (!string.IsNullOrWhiteSpace(tbText))
+                {
+                    return tbText;
+                }
+            }
+        }
+
+        return item?.ToString() ?? string.Empty;
+    }
+
     public static async Task SelectComboAsync(ComboBox combo, int index, int settleMs = 180)
     {
         combo.SelectedIndex = index;
@@ -801,6 +829,9 @@ internal sealed class IsolatedStoreScope : IDisposable
         Directory.CreateDirectory(TempDir);
         SettingsPath = Path.Combine(TempDir, "settings.json");
         SettingsService = new AppSettingsService(SettingsPath);
+        // Existing UI tests expect pages to mount directly without a first-run modal dialog;
+        // QuickSetupDialog tests opt in explicitly via configureSettings: s => s with { HasCompletedInitialSetup = false }.
+        SettingsService.Update(s => s with { HasCompletedInitialSetup = true });
         if (configureSettings is not null)
         {
             SettingsService.Update(configureSettings);

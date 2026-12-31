@@ -21,6 +21,18 @@ public interface ISkillsScannerService
         AppSettings settings,
         CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Scans skills with live <see cref="ScanProgress"/> milestones and an optional <paramref name="onLocalReady"/>
+    /// callback invoked once local disk scanning completes (before upstream GitHub/GitLab checks begin).
+    /// </summary>
+    Task<SkillsScanResult> ScanAsync(
+        AppSettings settings,
+        bool forceRefresh,
+        IProgress<ScanProgress>? progress,
+        Action<SkillsScanResult>? onLocalReady = null,
+        CancellationToken cancellationToken = default) =>
+        ScanAsync(settings, forceRefresh, cancellationToken);
+
     IReadOnlyList<SkillTargetInstance> ResolveTargetInstances(AppSettings settings);
 
     string ResolveTargetDirectory(SkillAgentTarget target, string? customWorkspacePath = null);
@@ -40,13 +52,17 @@ public class SkillsScannerService : ISkillsScannerService
 
     private readonly ISkillSourceProviderResolver _providers;
     private readonly string? _userProfileOverride;
+    private readonly string? _appDataOverride;
+    private readonly string? _localAppDataOverride;
 
-    public SkillsScannerService() : this(null, null, null) { }
+    public SkillsScannerService() : this(null, null, null, null, null) { }
 
     public SkillsScannerService(
         IGitHubSkillsRegistryService? registry,
         string? userProfileOverride = null,
-        ISkillSourceProviderResolver? providers = null)
+        ISkillSourceProviderResolver? providers = null,
+        string? appDataOverride = null,
+        string? localAppDataOverride = null)
     {
         var githubRegistry = registry ?? new GitHubSkillsRegistryService();
         _providers = providers ?? new SkillSourceProviderResolver(
@@ -55,6 +71,8 @@ public class SkillsScannerService : ISkillsScannerService
             new GitLabSkillSourceProvider()
         ]);
         _userProfileOverride = string.IsNullOrWhiteSpace(userProfileOverride) ? null : userProfileOverride;
+        _appDataOverride = string.IsNullOrWhiteSpace(appDataOverride) ? null : appDataOverride;
+        _localAppDataOverride = string.IsNullOrWhiteSpace(localAppDataOverride) ? null : localAppDataOverride;
     }
 
     public string ResolveTargetDirectory(SkillAgentTarget target, string? customWorkspacePath = null)
@@ -68,6 +86,7 @@ public class SkillsScannerService : ISkillsScannerService
             SkillAgentTarget.GitHubCopilot => Path.Combine(userProfile, ".copilot", "skills"),
             SkillAgentTarget.Cursor => Path.Combine(userProfile, ".cursor", "skills"),
             SkillAgentTarget.UniversalAgentsGlobal => Path.Combine(userProfile, ".agents", "skills"),
+            SkillAgentTarget.OpenCode => Path.Combine(userProfile, ".config", "opencode", "skills"),
             SkillAgentTarget.Workspace => Path.Combine(customWorkspacePath ?? Directory.GetCurrentDirectory(), ".agents", "skills"),
             _ => Path.Combine(userProfile, ".gemini", "config", "skills")
         };
@@ -77,63 +96,98 @@ public class SkillsScannerService : ISkillsScannerService
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        string userProfile = SkillSafetyGuard.ResolveUserProfile(_userProfileOverride);
-        var targets = new List<SkillTargetInstance>
+        var (userProfile, appData, localAppData) = AgentCatalog.ResolveEffectiveEnvironment(
+            _userProfileOverride,
+            _appDataOverride,
+            _localAppDataOverride);
+
+        bool agyDetected = AgentCatalog.IsAgentDetected(AgentCatalog.KeyAntigravity, userProfile, appData, localAppData);
+        bool codexDetected = AgentCatalog.IsAgentDetected(AgentCatalog.KeyCodex, userProfile, appData, localAppData);
+        bool claudeDetected = AgentCatalog.IsAgentDetected(AgentCatalog.KeyClaudeCode, userProfile, appData, localAppData);
+        bool copilotDetected = AgentCatalog.IsAgentDetected(AgentCatalog.KeyCopilot, userProfile, appData, localAppData);
+        bool cursorDetected = AgentCatalog.IsAgentDetected(AgentCatalog.KeyCursor, userProfile, appData, localAppData);
+        bool openCodeDetected = AgentCatalog.IsAgentDetected(AgentCatalog.KeyOpenCode, userProfile, appData, localAppData);
+        bool agentsDetected = AgentCatalog.IsAgentDetected(AgentCatalog.KeyUniversalAgents, userProfile, appData, localAppData);
+
+        var allGlobalTargets = new List<SkillTargetInstance>
         {
             // Writable global targets
             new()
             {
                 TargetId = "global:antigravity",
                 AgentTarget = SkillAgentTarget.AntigravityGlobal,
+                AgentKey = AgentCatalog.KeyAntigravity,
                 DisplayName = "Antigravity Global",
                 RootPath = Path.Combine(userProfile, ".gemini", "config", "skills"),
                 IsGlobal = true,
-                IsReadOnly = false
+                IsReadOnly = false,
+                IsInstalledOrDetected = agyDetected
             },
             new()
             {
                 TargetId = "global:codex",
                 AgentTarget = SkillAgentTarget.OpenAiCodex,
+                AgentKey = AgentCatalog.KeyCodex,
                 DisplayName = "OpenAI Codex",
                 RootPath = Path.Combine(userProfile, ".codex", "skills"),
                 IsGlobal = true,
-                IsReadOnly = false
+                IsReadOnly = false,
+                IsInstalledOrDetected = codexDetected
             },
             new()
             {
                 TargetId = "global:claude",
                 AgentTarget = SkillAgentTarget.ClaudeCode,
+                AgentKey = AgentCatalog.KeyClaudeCode,
                 DisplayName = "Claude Code",
                 RootPath = Path.Combine(userProfile, ".claude", "skills"),
                 IsGlobal = true,
-                IsReadOnly = false
+                IsReadOnly = false,
+                IsInstalledOrDetected = claudeDetected
             },
             new()
             {
                 TargetId = "global:copilot",
                 AgentTarget = SkillAgentTarget.GitHubCopilot,
+                AgentKey = AgentCatalog.KeyCopilot,
                 DisplayName = "GitHub Copilot",
                 RootPath = Path.Combine(userProfile, ".copilot", "skills"),
                 IsGlobal = true,
-                IsReadOnly = false
+                IsReadOnly = false,
+                IsInstalledOrDetected = copilotDetected
             },
             new()
             {
                 TargetId = "global:cursor",
                 AgentTarget = SkillAgentTarget.Cursor,
+                AgentKey = AgentCatalog.KeyCursor,
                 DisplayName = "Grok Build",
                 RootPath = Path.Combine(userProfile, ".cursor", "skills"),
                 IsGlobal = true,
-                IsReadOnly = false
+                IsReadOnly = false,
+                IsInstalledOrDetected = cursorDetected
+            },
+            new()
+            {
+                TargetId = "global:opencode",
+                AgentTarget = SkillAgentTarget.OpenCode,
+                AgentKey = AgentCatalog.KeyOpenCode,
+                DisplayName = "OpenCode",
+                RootPath = Path.Combine(userProfile, ".config", "opencode", "skills"),
+                IsGlobal = true,
+                IsReadOnly = false,
+                IsInstalledOrDetected = openCodeDetected
             },
             new()
             {
                 TargetId = "global:agents",
                 AgentTarget = SkillAgentTarget.UniversalAgentsGlobal,
+                AgentKey = AgentCatalog.KeyUniversalAgents,
                 DisplayName = "Universal Agents (.agents)",
                 RootPath = Path.Combine(userProfile, ".agents", "skills"),
                 IsGlobal = true,
-                IsReadOnly = false
+                IsReadOnly = false,
+                IsInstalledOrDetected = agentsDetected
             },
 
             // Read-only structural built-in and plugin targets
@@ -141,57 +195,90 @@ public class SkillsScannerService : ISkillsScannerService
             {
                 TargetId = "readonly:antigravity-builtin",
                 AgentTarget = SkillAgentTarget.AntigravityGlobal,
+                AgentKey = AgentCatalog.KeyAntigravity,
                 DisplayName = "Antigravity Built-in",
                 RootPath = Path.Combine(userProfile, ".gemini", "antigravity", "builtin", "skills"),
                 IsGlobal = true,
-                IsReadOnly = true
+                IsReadOnly = true,
+                IsInstalledOrDetected = agyDetected
             },
             new()
             {
                 TargetId = "readonly:antigravity-insiders-builtin",
                 AgentTarget = SkillAgentTarget.AntigravityGlobal,
+                AgentKey = AgentCatalog.KeyAntigravity,
                 DisplayName = "Antigravity Insiders Built-in",
                 RootPath = Path.Combine(userProfile, ".gemini", "antigravity-insiders", "builtin", "skills"),
                 IsGlobal = true,
-                IsReadOnly = true
+                IsReadOnly = true,
+                IsInstalledOrDetected = agyDetected
             },
             new()
             {
                 TargetId = "readonly:antigravity-plugins",
                 AgentTarget = SkillAgentTarget.AntigravityGlobal,
+                AgentKey = AgentCatalog.KeyAntigravity,
                 DisplayName = "Antigravity Plugins",
                 RootPath = Path.Combine(userProfile, ".gemini", "config", "plugins"),
                 IsGlobal = true,
-                IsReadOnly = true
+                IsReadOnly = true,
+                IsInstalledOrDetected = agyDetected
             },
             new()
             {
                 TargetId = "readonly:codex-system",
                 AgentTarget = SkillAgentTarget.OpenAiCodex,
+                AgentKey = AgentCatalog.KeyCodex,
                 DisplayName = "Codex System Skills",
                 RootPath = Path.Combine(userProfile, ".codex", "skills", ".system"),
                 IsGlobal = true,
-                IsReadOnly = true
+                IsReadOnly = true,
+                IsInstalledOrDetected = codexDetected
             },
             new()
             {
                 TargetId = "readonly:cursor-builtin",
                 AgentTarget = SkillAgentTarget.Cursor,
+                AgentKey = AgentCatalog.KeyCursor,
                 DisplayName = "Grok Build Built-in",
                 RootPath = Path.Combine(userProfile, ".cursor", "skills-cursor"),
                 IsGlobal = true,
-                IsReadOnly = true
+                IsReadOnly = true,
+                IsInstalledOrDetected = cursorDetected
             },
             new()
             {
                 TargetId = "readonly:claude-plugins",
                 AgentTarget = SkillAgentTarget.ClaudeCode,
+                AgentKey = AgentCatalog.KeyClaudeCode,
                 DisplayName = "Claude Plugins",
                 RootPath = Path.Combine(userProfile, ".claude", "plugins"),
                 IsGlobal = true,
-                IsReadOnly = true
+                IsReadOnly = true,
+                IsInstalledOrDetected = claudeDetected
             }
         };
+
+        var targets = new List<SkillTargetInstance>(allGlobalTargets.Count + 4);
+        foreach (SkillTargetInstance candidate in allGlobalTargets)
+        {
+            if (AgentCatalog.IsAgentVisible(settings, candidate.AgentKey, candidate.IsInstalledOrDetected))
+            {
+                targets.Add(candidate);
+            }
+        }
+
+        // Clean-machine fallback: if zero writable global skill targets were detected/visible and
+        // Universal (.agents) was not explicitly hidden, keep global:agents available as a safe default target.
+        bool hasAnyWritableGlobal = targets.Any(t => t.IsGlobal && !t.IsReadOnly);
+        if (!hasAnyWritableGlobal && settings.GetAgentVisibility(AgentCatalog.KeyUniversalAgents) != AgentVisibilityMode.Hidden)
+        {
+            SkillTargetInstance? universal = allGlobalTargets.FirstOrDefault(t => t.TargetId == "global:agents");
+            if (universal is not null)
+            {
+                targets.Add(universal);
+            }
+        }
 
         // Workspace targets
         var seenWorkspaceTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -268,23 +355,46 @@ public class SkillsScannerService : ISkillsScannerService
     public Task<SkillsScanResult> ScanAsync(
         AppSettings settings,
         CancellationToken cancellationToken) =>
-        ScanAsync(settings, forceRefresh: false, cancellationToken);
+        ScanAsync(settings, forceRefresh: false, progress: null, onLocalReady: null, cancellationToken);
+
+    public Task<SkillsScanResult> ScanAsync(
+        AppSettings settings,
+        bool forceRefresh = false,
+        CancellationToken cancellationToken = default) =>
+        ScanAsync(settings, forceRefresh, progress: null, onLocalReady: null, cancellationToken);
 
     public async Task<SkillsScanResult> ScanAsync(
         AppSettings settings,
-        bool forceRefresh = false,
+        bool forceRefresh,
+        IProgress<ScanProgress>? progress,
+        Action<SkillsScanResult>? onLocalReady = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        progress?.Report(new ScanProgress(4, ScanStage.ResolvingTargets, 0, 0, 0));
 
         var targets = ResolveTargetInstances(settings);
         var writableTargets = targets.Where(t => !t.IsReadOnly).ToList();
+        int totalTargets = targets.Count;
+
+        progress?.Report(new ScanProgress(10, ScanStage.ScanningLocal, 0, totalTargets, 0));
 
         var warnings = new List<string>();
-        var discoveredSkills = new List<(SkillTargetInstance Target, DiscoveredSkillDir Skill, AurequoSkillMetadata? Metadata)>();
+        var discoveredSkills = new List<(SkillTargetInstance Target, DiscoveredSkillDir Skill, AurequoSkillMetadata? Metadata, SkillManifest Manifest)>();
+        int scannedTargets = 0;
         foreach (SkillTargetInstance target in targets)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            scannedTargets++;
+            int pct = totalTargets > 0 ? 10 + (int)Math.Round(45.0 * scannedTargets / totalTargets) : 55;
+            progress?.Report(new ScanProgress(
+                Math.Clamp(pct, 10, 55),
+                ScanStage.ScanningLocal,
+                scannedTargets,
+                totalTargets,
+                discoveredSkills.Count,
+                target.DisplayName));
+
             if (!Directory.Exists(target.RootPath))
             {
                 continue;
@@ -300,8 +410,10 @@ public class SkillsScannerService : ISkillsScannerService
 
             foreach (DiscoveredSkillDir discovered in DiscoverSkillDirectories(target.RootPath, maxDepth, allowDotRoot))
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 string skillDirectory = discovered.SkillDir;
-                discoveredSkills.Add((target, discovered, ReadAurequoMetadata(skillDirectory)));
+                SkillManifest manifest = SkillManifestParser.ParseDirectory(skillDirectory, discovered.SkillId);
+                discoveredSkills.Add((target, discovered, ReadAurequoMetadata(skillDirectory), manifest));
             }
         }
 
@@ -328,9 +440,38 @@ public class SkillsScannerService : ISkillsScannerService
 
         var sourceTrees = new Dictionary<string, SkillSourceTree>(StringComparer.OrdinalIgnoreCase);
         var sourceFailures = new Dictionary<string, SkillSourceException>(StringComparer.OrdinalIgnoreCase);
+
+        // Phase 1 local-first atomic publish: if upstream network checks are needed, let the UI display
+        // the complete local Skills list immediately while upstream update badges resolve in the background.
+        if (sourceRequests.Count > 0 && onLocalReady is not null)
+        {
+            SkillsScanResult localPreview = AssembleScanResult(
+                settings,
+                targets,
+                writableTargets,
+                discoveredSkills,
+                sourceKeysBySkillPath,
+                sourceTrees,
+                sourceFailures,
+                warnings,
+                cancellationToken);
+            onLocalReady(localPreview);
+        }
+
+        int totalSources = sourceRequests.Count;
+        int checkedSources = 0;
         foreach (var (sourceKey, source) in sourceRequests)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            int pct = totalSources > 0 ? 55 + (int)Math.Round(35.0 * checkedSources / totalSources) : 90;
+            progress?.Report(new ScanProgress(
+                Math.Clamp(pct, 55, 90),
+                ScanStage.CheckingUpstream,
+                checkedSources + 1,
+                totalSources,
+                discoveredSkills.Count,
+                source.Repo));
+
             try
             {
                 ISkillSourceProvider provider = _providers.GetProvider(source.Host);
@@ -355,18 +496,49 @@ public class SkillsScannerService : ISkillsScannerService
                 sourceFailures[sourceKey] = failure;
                 warnings.Add(failure.Message);
             }
+            finally
+            {
+                checkedSources++;
+            }
         }
 
+        progress?.Report(new ScanProgress(92, ScanStage.Indexing, totalTargets, totalTargets, discoveredSkills.Count));
+
+        SkillsScanResult finalResult = AssembleScanResult(
+            settings,
+            targets,
+            writableTargets,
+            discoveredSkills,
+            sourceKeysBySkillPath,
+            sourceTrees,
+            sourceFailures,
+            warnings,
+            cancellationToken);
+
+        progress?.Report(new ScanProgress(100, ScanStage.Completed, totalTargets, totalTargets, finalResult.TotalSkills));
+        return finalResult;
+    }
+
+    private SkillsScanResult AssembleScanResult(
+        AppSettings settings,
+        IReadOnlyList<SkillTargetInstance> targets,
+        List<SkillTargetInstance> writableTargets,
+        List<(SkillTargetInstance Target, DiscoveredSkillDir Skill, AurequoSkillMetadata? Metadata, SkillManifest Manifest)> discoveredSkills,
+        Dictionary<string, string> sourceKeysBySkillPath,
+        Dictionary<string, SkillSourceTree> sourceTrees,
+        Dictionary<string, SkillSourceException> sourceFailures,
+        List<string> warnings,
+        CancellationToken cancellationToken)
+    {
         // Scan installed skills only; upstream requests are limited to metadata-backed sources above.
         var builders = new Dictionary<string, SkillItemBuilder>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var (target, discovered, aurequoMeta) in discoveredSkills)
+        foreach (var (target, discovered, aurequoMeta, manifest) in discoveredSkills)
         {
             cancellationToken.ThrowIfCancellationRequested();
             bool isBuiltIn = target.IsReadOnly ||
                              SkillSafetyGuard.IsBuiltInSkillDirectory(discovered.SkillDir, _userProfileOverride);
 
-            SkillManifest manifest = SkillManifestParser.ParseDirectory(discovered.SkillDir, discovered.SkillId);
             string? originRepo = !isBuiltIn ? aurequoMeta?.SourceRepo : null;
             string? originBranch = !isBuiltIn ? aurequoMeta?.Branch : null;
             string? originRelPath = !isBuiltIn ? aurequoMeta?.RelativePath : null;

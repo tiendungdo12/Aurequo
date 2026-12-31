@@ -8,7 +8,6 @@ namespace Aurequo.Core.Models;
 public enum SeasonalThemeKind
 {
     None = 0,
-    Christmas = 1,
     NewYear = 2,
     LunarNewYear = 3
 }
@@ -18,20 +17,18 @@ public enum SeasonalThemeKind
 /// </summary>
 public sealed record SeasonalHolidaySchedule(
     SeasonalThemeKind ActiveKind,
-    DateOnly ChristmasStart,
     DateOnly NewYearDate,
     DateOnly LunarNewYearDate,
     string LunarCanChiYear);
 
 /// <summary>
 /// Resolves seasonal theme settings and exact Vietnam UTC+7 holiday windows
-/// for Christmas (December), Gregorian New Year (Jan 1), and Vietnamese Lunar New Year (Tết Âm Lịch).
+/// for Gregorian New Year (Jan 1) and Vietnamese Lunar New Year (Tết Nguyên Đán).
 /// </summary>
 public static class SeasonalThemeResolver
 {
     public const string AutoMode = "Auto";
     public const string NoneMode = "None";
-    public const string ChristmasMode = "Christmas";
     public const string NewYearMode = "NewYear";
     public const string LunarNewYearMode = "LunarNewYear";
 
@@ -39,7 +36,6 @@ public static class SeasonalThemeResolver
     [
         AutoMode,
         NoneMode,
-        ChristmasMode,
         NewYearMode,
         LunarNewYearMode
     ];
@@ -69,6 +65,7 @@ public static class SeasonalThemeResolver
 
     /// <summary>
     /// Normalizes a persisted seasonal theme setting value to one of the canonical mode strings.
+    /// Legacy values from earlier releases (such as <c>"Christmas"</c>) fall back safely to <see cref="AutoMode"/>.
     /// </summary>
     public static string NormalizeSetting(string? value)
     {
@@ -81,7 +78,6 @@ public static class SeasonalThemeResolver
         {
             "auto" => AutoMode,
             "none" or "off" or "disabled" => NoneMode,
-            "christmas" or "xmas" or "giangsinh" => ChristmasMode,
             "newyear" or "new-year" or "new_year" or "jan1" or "tetduonglich" => NewYearMode,
             "lunarnewyear" or "lunar-new-year" or "lunar_new_year" or "tet" or "tetamlich" => LunarNewYearMode,
             _ => AutoMode
@@ -94,32 +90,21 @@ public static class SeasonalThemeResolver
     public static SeasonalThemeKind Resolve(string? setting, DateOnly? localDate = null)
     {
         string normalized = NormalizeSetting(setting);
-        switch (normalized)
+        return normalized switch
         {
-            case NoneMode:
-                return SeasonalThemeKind.None;
-            case ChristmasMode:
-                return SeasonalThemeKind.Christmas;
-            case NewYearMode:
-                return SeasonalThemeKind.NewYear;
-            case LunarNewYearMode:
-                return SeasonalThemeKind.LunarNewYear;
-            default:
-                return ResolveForDate(localDate ?? DateOnly.FromDateTime(DateTime.Now));
-        }
+            NoneMode => SeasonalThemeKind.None,
+            NewYearMode => SeasonalThemeKind.NewYear,
+            LunarNewYearMode => SeasonalThemeKind.LunarNewYear,
+            _ => ResolveForDate(localDate ?? DateOnly.FromDateTime(DateTime.Now))
+        };
     }
 
     /// <summary>
     /// Resolves the automatic seasonal celebration for <paramref name="date"/>:
-    /// Christmas (Dec 1 – Dec 30), New Year (Dec 31 – Jan 3), and Lunar New Year (23 tháng Chạp through Mùng 7 Tết).
+    /// New Year (Dec 31 - Jan 3) and Lunar New Year (23 tháng Chạp through Mùng 7 Tết).
     /// </summary>
     public static SeasonalThemeKind ResolveForDate(DateOnly date)
     {
-        if (date.Month == 12 && date.Day >= 1 && date.Day <= 30)
-        {
-            return SeasonalThemeKind.Christmas;
-        }
-
         if ((date.Month == 12 && date.Day == 31) || (date.Month == 1 && date.Day <= 3))
         {
             return SeasonalThemeKind.NewYear;
@@ -174,10 +159,6 @@ public static class SeasonalThemeResolver
         DateOnly today = localDate ?? DateOnly.FromDateTime(DateTime.Now);
         SeasonalThemeKind active = Resolve(setting, today);
 
-        DateOnly christmasStart = today.Month == 12 && today.Day <= 30
-            ? new DateOnly(today.Year, 12, 1)
-            : (today.Month < 12 ? new DateOnly(today.Year, 12, 1) : new DateOnly(today.Year + 1, 12, 1));
-
         DateOnly newYearDate = today.Month == 1 && today.Day <= 3
             ? new DateOnly(today.Year, 1, 1)
             : new DateOnly(today.Year + 1, 1, 1);
@@ -188,7 +169,6 @@ public static class SeasonalThemeResolver
 
         return new SeasonalHolidaySchedule(
             ActiveKind: active,
-            ChristmasStart: christmasStart,
             NewYearDate: newYearDate,
             LunarNewYearDate: lunarDate,
             LunarCanChiYear: GetLunarYearCanChi(lunarTargetYear));

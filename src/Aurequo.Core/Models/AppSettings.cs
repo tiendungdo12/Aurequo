@@ -292,6 +292,27 @@ public sealed record SkillSourceRepo
 }
 
 /// <summary>
+/// Per-agent visibility and scanning mode controlled in Settings -&gt; Agents.
+/// </summary>
+public enum AgentVisibilityMode
+{
+    /// <summary>
+    /// Automatically show and scan when the agent's app folder or config/skills path is detected on disk.
+    /// </summary>
+    Auto = 0,
+
+    /// <summary>
+    /// Always show and scan this agent even if no app folder or config file exists yet.
+    /// </summary>
+    AlwaysShow = 1,
+
+    /// <summary>
+    /// Hide from all lists, filters, sync pickers, and tray, and skip scanning this agent.
+    /// </summary>
+    Hidden = 2
+}
+
+/// <summary>
 /// Persistent user configuration for Aurequo.
 /// Stored atomically as JSON at %LOCALAPPDATA%\Aurequo\settings.json.
 /// </summary>
@@ -388,7 +409,8 @@ public sealed record AppSettings
     public string CustomAccentColor { get; init; } = "#0078D4";
 
     /// <summary>
-    /// Seasonal celebration theme mode: "Auto", "None", "Christmas", "NewYear", or "LunarNewYear".
+    /// Seasonal celebration theme mode: "Auto", "None", "NewYear", or "LunarNewYear".
+    /// Legacy values (e.g. "Christmas") fall back safely to "Auto".
     /// </summary>
     public string SeasonalTheme { get; init; } = SeasonalThemeResolver.AutoMode;
 
@@ -396,6 +418,51 @@ public sealed record AppSettings
     /// Whether subtle GPU-accelerated seasonal ambient animations (snow, sparkles, blossom petals) are enabled.
     /// </summary>
     public bool EnableSeasonalEffects { get; init; } = true;
+
+    /// <summary>
+    /// Per-agent visibility and scanning overrides keyed by canonical agent key
+    /// (e.g. <c>"antigravity"</c>, <c>"vscode-insiders"</c>, <c>"jetbrains"</c>, <c>"opencode"</c>, <c>"zed"</c>).
+    /// Missing entries default to <see cref="AgentVisibilityMode.Auto"/>.
+    /// </summary>
+    public IReadOnlyDictionary<string, AgentVisibilityMode> AgentVisibility { get; init; } =
+        new Dictionary<string, AgentVisibilityMode>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Legacy flag from the removed onboarding InfoBar (kept for backwards JSON compatibility).
+    /// </summary>
+    public bool HasDismissedOnboardingBanner { get; init; } = false;
+
+    /// <summary>
+    /// Whether the one-time first-run Quick Setup Dialog has been completed or skipped.
+    /// Existing installations upgrading from earlier versions default to <see langword="true"/> on load.
+    /// </summary>
+    public bool HasCompletedInitialSetup { get; init; } = false;
+
+    /// <summary>
+    /// Resolves the effective <see cref="AgentVisibilityMode"/> for <paramref name="agentKey"/>.
+    /// </summary>
+    public AgentVisibilityMode GetAgentVisibility(string? agentKey)
+    {
+        if (string.IsNullOrWhiteSpace(agentKey) || AgentVisibility is null || AgentVisibility.Count == 0)
+        {
+            return AgentVisibilityMode.Auto;
+        }
+
+        if (AgentVisibility.TryGetValue(agentKey, out AgentVisibilityMode mode))
+        {
+            return mode;
+        }
+
+        foreach (var kv in AgentVisibility)
+        {
+            if (string.Equals(kv.Key, agentKey, StringComparison.OrdinalIgnoreCase))
+            {
+                return kv.Value;
+            }
+        }
+
+        return AgentVisibilityMode.Auto;
+    }
 
     /// <summary>
     /// Default settings instance.

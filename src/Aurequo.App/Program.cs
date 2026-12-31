@@ -11,6 +11,7 @@ using Aurequo.Core.Services;
 using Aurequo.Core.Skills;
 using Microsoft.UI.Reactor;
 using Microsoft.UI.Reactor.Hosting.Persistence;
+using Microsoft.UI.Reactor.Localization;
 using Microsoft.UI.Windowing;
 using Windows.Graphics;
 
@@ -425,7 +426,27 @@ internal static class Program
             // Window state persistence store under LocalAppData (works for both unpackaged and packaged full-trust)
             ReactorApp.WindowPersistenceStore = new UnpackagedAppDataStore("Aurequo", "Aurequo");
 
-            // Centralized render error logging (Reactor preview 18)
+            // Centralized render error logging & localized built-in Reactor strings (Reactor preview 19)
+            ReactorStrings.Resolver = (key, englishDefault) =>
+            {
+                string effectiveLang = Aurequo.Core.Localization.AppLanguage.ResolveEffectiveCode(store.GetSnapshot().Settings.Language);
+                if (!string.Equals(effectiveLang, Aurequo.Core.Localization.AppLanguage.VietnameseCode, StringComparison.OrdinalIgnoreCase))
+                {
+                    return englishDefault;
+                }
+
+                return key switch
+                {
+                    ReactorStringKeys.ErrorFallbackSafeMessage => "Đã xảy ra sự cố khi hiển thị giao diện.",
+                    ReactorStringKeys.ContentDialogPrimaryButton => "Đồng ý",
+                    ReactorStringKeys.ValidationRequired => "Trường này là bắt buộc.",
+                    ReactorStringKeys.ValidationUrl => "Vui lòng nhập URL hợp lệ.",
+                    ReactorStringKeys.AutoSuggestEmpty => "Không tìm thấy kết quả phù hợp.",
+                    ReactorStringKeys.AutoSuggestError => "Tìm kiếm thất bại. Vui lòng thử lại.",
+                    _ => englishDefault
+                };
+            };
+
             ReactorApp.DefaultRenderErrorHandler = error =>
             {
                 TryAppendLog(logPath, $"[RENDER_ERROR] Source: {error.Source}, Exception: {error.Exception}\n");
@@ -572,9 +593,12 @@ internal static class Program
 
                         try
                         {
-                            if (File.Exists(iconPath))
+                            SeasonalThemeKind initialSeasonal = SeasonalThemeResolver.Resolve(currentSettings.SeasonalTheme);
+                            bool initialDark = initialTheme == Microsoft.UI.Xaml.ElementTheme.Dark;
+                            string resolvedIconPath = IconGenerator.ResolveSeasonalIconPath(initialSeasonal, initialDark, iconPath);
+                            if (File.Exists(resolvedIconPath))
                             {
-                                mainWindow.AppWindow.SetIcon(iconPath);
+                                mainWindow.AppWindow.SetIcon(resolvedIconPath);
                             }
                         }
                         catch

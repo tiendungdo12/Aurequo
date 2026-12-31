@@ -85,8 +85,8 @@ public sealed class SkillsLayoutUiTests
         AssertVisibleBoundsInside(detail, listDetail, "Skills detail pane");
         Assert.IsTrue(Tree(detail).OfType<TextBlock>().Any(text => text.Text == skillName),
             "Selecting a skill must show its title in the detail pane.");
-        Assert.AreEqual(0, Tree(detail).OfType<RichTextBlock>().Count(),
-            "SkillDetail must use native TextBlock inlines rather than RichTextBlock.");
+        Assert.AreEqual(1, Tree(detail).OfType<RichTextBlock>().Count(),
+            "SkillDetail Preview must mount exactly 1 unified RichTextBlock for full-document selection.");
 
         // Selecting another skill moves the visual selection indicator cleanly
         var firstRowId = AutomationProperties.GetAutomationId(rowButton);
@@ -324,8 +324,8 @@ public sealed class SkillsLayoutUiTests
             var detail = FindByAutomationId<FrameworkElement>("Skills_DetailPane");
             Assert.IsTrue(Tree(detail).OfType<TextBlock>().Any(t => t.Text == targetName),
                 $"Detail pane should display '{targetName}'.");
-            Assert.AreEqual(0, Tree(detail).OfType<RichTextBlock>().Count(),
-                $"Detail pane for '{targetName}' must not mount RichTextBlock controls.");
+            Assert.AreEqual(1, Tree(detail).OfType<RichTextBlock>().Count(),
+                $"Detail pane for '{targetName}' must reuse a single RichTextBlock without leaking instances.");
         }
     }
 
@@ -470,7 +470,8 @@ public sealed class SkillsLayoutUiTests
         await InvokeAsync(FindByAutomationId<Button>("Skills_ImportLocalFolder"), 520);
         Assert.IsTrue(File.Exists(Path.Combine(antigravitySkills, "local-folder-fixture", "SKILL.md")),
             "Import folder action must install local-folder-fixture to the default writable target.");
-        Assert.AreEqual(0, Tree(detail).OfType<RichTextBlock>().Count(), "Zero RichTextBlock invariant must remain intact.");
+        Assert.AreEqual(1, Tree(detail).OfType<RichTextBlock>().Count(),
+            "Single unified RichTextBlock invariant must remain intact.");
     }
 
     [UITestMethod]
@@ -768,6 +769,87 @@ public sealed class SkillsLayoutUiTests
             appWindow.Resize(originalSize);
             await WaitForUiAsync(150);
         }
+    }
+
+    [UITestMethod]
+    public async Task SkillDetail_PreviewRichTextBlock_SelectAllSpansEntireDocument_AndUsesWinUi11MenuFlyout()
+    {
+        using var scope = new IsolatedStoreScope(configureSettings: s => s with
+        {
+            Language = "en-US",
+            Theme = "Dark"
+        });
+        using var paths = new TestPathsScope();
+
+        string skillDir = Path.Combine(paths.UserProfileDir, ".gemini", "config", "skills", "rich-preview-skill");
+        Directory.CreateDirectory(skillDir);
+        File.WriteAllText(Path.Combine(skillDir, "SKILL.md"), """
+            ---
+            name: rich-preview-skill
+            description: Verifies full-document Select All and WinUI 11 MenuFlyout context menu.
+            ---
+            # Workflow Guide
+
+            First intro paragraph with **bold** and `inline-cmd`.
+
+            ## Steps
+            1. First numbered step for verification.
+            2. Second numbered step at the bottom.
+
+            ```bash
+            echo "select-all-includes-code"
+            ```
+            """);
+
+        await MountAsync(CreateHermeticSkillsPage(scope.Store, paths, registry: new StubGitHubSkillsRegistryService([])), settleMs: 360);
+        var list = await WaitForElementAsync<FrameworkElement>("Skills_InstalledList");
+        var rowBtn = Tree(list).OfType<Button>().FirstOrDefault(button =>
+            Tree(button).OfType<TextBlock>().Any(text => text.Text == "rich-preview-skill"));
+        Assert.IsNotNull(rowBtn, "Skill row 'rich-preview-skill' must be rendered in Skills_InstalledList.");
+        await InvokeAsync(rowBtn, 220);
+
+        // 1. Preview tab uses a single RichTextBlock with native WinUI 11 MenuFlyout (no flat TextCommandBarFlyout)
+        var rtb = await WaitForElementAsync<RichTextBlock>("Skills_DetailMarkdownRichText");
+        Assert.IsTrue(rtb.IsTextSelectionEnabled, "Preview RichTextBlock must support continuous text selection.");
+        Assert.IsNull(rtb.ContextFlyout, "Built-in TextCommandBarFlyout must be cleared in favor of ContextRequested WinUI 11 MenuFlyout.");
+        Assert.IsNull(rtb.SelectionFlyout, "Built-in SelectionFlyout must be cleared so WinUI 11 MenuFlyout is used consistently.");
+
+        // 2. Context menu before selection exposes Select all + Copy full SKILL.md (no Copy when empty)
+        MenuFlyout? menuBefore = Aurequo.App.Components.Common.TextContextMenuHelper.TryBuildFlyout(rtb);
+        Assert.IsNotNull(menuBefore, "Preview RichTextBlock must have TextContextMenuHelper attached.");
+        var itemsBefore = menuBefore.Items.OfType<MenuFlyoutItem>().ToArray();
+        Assert.IsFalse(itemsBefore.Any(i => AutomationProperties.GetAutomationId(i) == "TextCtx_Copy"),
+            "Copy item should be omitted when no text is selected.");
+        Assert.IsTrue(itemsBefore.Any(i => AutomationProperties.GetAutomationId(i) == "TextCtx_SelectAll"),
+            "Select all item must always be present.");
+        Assert.IsTrue(itemsBefore.Any(i => AutomationProperties.GetAutomationId(i) == "TextCtx_CopyFull"),
+            "Copy full SKILL.md item must be present.");
+
+        // 3. SelectAll spans across heading + intro paragraph + numbered list + fenced code block!
+        rtb.SelectAll();
+        await WaitForUiAsync(100);
+        string selected = rtb.SelectedText;
+        Assert.IsTrue(selected.Contains("Workflow Guide", StringComparison.Ordinal), $"SelectAll must include top heading. Got: '{selected}'");
+        Assert.IsTrue(selected.Contains("First intro paragraph", StringComparison.Ordinal), $"SelectAll must include intro paragraph. Got: '{selected}'");
+        Assert.IsTrue(selected.Contains("Second numbered step", StringComparison.Ordinal), $"SelectAll must include list items. Got: '{selected}'");
+        Assert.IsTrue(selected.Contains("select-all-includes-code", StringComparison.Ordinal), $"SelectAll must include fenced code block text. Got: '{selected}'");
+
+        // 4. Context menu with active selection exposes Copy (Ctrl+C) + Select all (Ctrl+A) + Copy full SKILL.md
+        MenuFlyout? menuSelected = Aurequo.App.Components.Common.TextContextMenuHelper.TryBuildFlyout(rtb);
+        Assert.IsNotNull(menuSelected);
+        var itemsSelected = menuSelected.Items.OfType<MenuFlyoutItem>().ToArray();
+        Assert.IsTrue(itemsSelected.Any(i => AutomationProperties.GetAutomationId(i) == "TextCtx_Copy" && i.KeyboardAcceleratorTextOverride == "Ctrl+C"));
+        Assert.IsTrue(itemsSelected.Any(i => AutomationProperties.GetAutomationId(i) == "TextCtx_SelectAll" && i.KeyboardAcceleratorTextOverride == "Ctrl+A"));
+
+        // 5. Raw tab also uses unified WinUI 11 MenuFlyout
+        await SelectTabAsync(FindByAutomationId<FrameworkElement>("Skills_DetailModeSelector"), 1, 180);
+        var rawTb = FindByAutomationId<TextBlock>("Skills_DetailMarkdownText");
+        Assert.IsNull(rawTb.ContextFlyout);
+        Assert.IsNull(rawTb.SelectionFlyout);
+        MenuFlyout? rawMenu = Aurequo.App.Components.Common.TextContextMenuHelper.TryBuildFlyout(rawTb);
+        Assert.IsNotNull(rawMenu);
+        Assert.IsTrue(rawMenu.Items.OfType<MenuFlyoutItem>().Any(i => AutomationProperties.GetAutomationId(i) == "TextCtx_SelectAll"));
+        Assert.IsTrue(rawMenu.Items.OfType<MenuFlyoutItem>().Any(i => AutomationProperties.GetAutomationId(i) == "TextCtx_CopyFull"));
     }
 
     private static void AssertControlsDoNotOverlap(IReadOnlyList<FrameworkElement> controls, string context)

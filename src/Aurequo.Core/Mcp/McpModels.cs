@@ -51,7 +51,32 @@ public enum McpAgentTarget
     /// <summary>
     /// Read-only Antigravity plugin MCP configuration (<c>~/.gemini/config/plugins/*/mcp_config.json</c>).
     /// </summary>
-    AntigravityPlugin = 8
+    AntigravityPlugin = 8,
+
+    /// <summary>
+    /// Visual Studio Code Insiders MCP configuration (<c>%APPDATA%\Code - Insiders\User\mcp.json</c>).
+    /// </summary>
+    VsCodeInsiders = 9,
+
+    /// <summary>
+    /// JetBrains IDEs (Rider, IntelliJ IDEA, etc.) shared MCP configuration (<c>~/.jetbrains/mcp/mcp.json</c>).
+    /// </summary>
+    JetBrains = 10,
+
+    /// <summary>
+    /// OpenCode MCP configuration (<c>~/.config/opencode/opencode.jsonc</c> or <c>opencode.json</c>).
+    /// </summary>
+    OpenCode = 11,
+
+    /// <summary>
+    /// Zed / Zed Preview MCP configuration (<c>%APPDATA%\Zed\settings.json</c> under <c>context_servers</c>).
+    /// </summary>
+    Zed = 12,
+
+    /// <summary>
+    /// Visual Studio global MCP configuration (<c>~/.mcp.json</c>).
+    /// </summary>
+    VisualStudio = 13
 }
 
 /// <summary>
@@ -290,6 +315,16 @@ public sealed record McpTargetInstance
     /// Whether the underlying configuration file currently exists on disk.
     /// </summary>
     public bool ExistsOnDisk { get; init; }
+
+    /// <summary>
+    /// Canonical agent family key used for visibility/auto-detection settings (e.g. <c>antigravity</c>, <c>zed</c>).
+    /// </summary>
+    public string AgentKey { get; init; } = string.Empty;
+
+    /// <summary>
+    /// Whether this agent's application directory or configuration file was detected on disk.
+    /// </summary>
+    public bool IsInstalledOrDetected { get; init; } = true;
 
     /// <summary>
     /// Root section/property name storing MCP servers in this file (<c>mcpServers</c>, <c>servers</c>, or <c>mcp_servers</c>).

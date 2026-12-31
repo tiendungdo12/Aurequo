@@ -36,6 +36,19 @@ public static class WindowBreakpoints
     }
 
     /// <summary>
+    /// Returns the current DIP height of <paramref name="window"/>, or <c>0.0</c> if unavailable.
+    /// </summary>
+    public static double GetCurrentHeight(ReactorWindow? window)
+    {
+        if (window?.NativeWindow is not { } nativeWindow)
+        {
+            return 0.0;
+        }
+
+        return GetOrCreateObserver(nativeWindow).RefreshAndGetHeight();
+    }
+
+    /// <summary>
     /// Returns a stable <c>UseExternalStore</c> subscribe delegate for <paramref name="window"/>.
     /// When <paramref name="isActive"/> is <see langword="false"/> or <paramref name="window"/> has no native window,
     /// returns a shared no-op delegate.
@@ -56,6 +69,13 @@ public static class WindowBreakpoints
     /// </summary>
     public static bool Matches(ReactorWindow? window, double minWidth) =>
         GetCurrentWidth(window) >= minWidth;
+
+    /// <summary>
+    /// Returns <see langword="true"/> when the current DIP height of <paramref name="window"/> is at least
+    /// <paramref name="minHeight"/>.
+    /// </summary>
+    public static bool MatchesHeight(ReactorWindow? window, double minHeight) =>
+        GetCurrentHeight(window) >= minHeight;
 
     /// <summary>
     /// Binds a mounted WinUI <see cref="FrameworkElement"/> to synchronous DIP-width updates from its
@@ -243,13 +263,14 @@ public static class WindowBreakpoints
         private readonly List<Action> _listeners = [];
         private readonly List<WeakReference<FrameworkElement>> _weakElements = [];
         private double _currentWidth;
+        private double _currentHeight;
 
         public Func<Action, Action> SubscribeDelegate { get; }
 
         public WindowWidthObserver(Window nativeWindow)
         {
             _window = nativeWindow;
-            _currentWidth = TryReadDipWidth(nativeWindow);
+            (_currentWidth, _currentHeight) = TryReadDipSize(nativeWindow);
             SubscribeDelegate = Subscribe;
 
             nativeWindow.SizeChanged += OnWindowSizeChanged;
@@ -279,17 +300,38 @@ public static class WindowBreakpoints
                 }
             }
 
-            double read = TryReadDipWidth(_window);
-            if (read > 0)
+            (double readW, double readH) = TryReadDipSize(_window);
+            if (readW > 0 || readH > 0)
             {
                 lock (_gate)
                 {
-                    if (_currentWidth <= 0)
-                    {
-                        _currentWidth = read;
-                    }
-
+                    if (_currentWidth <= 0 && readW > 0) _currentWidth = readW;
+                    if (_currentHeight <= 0 && readH > 0) _currentHeight = readH;
                     return _currentWidth;
+                }
+            }
+
+            return 0.0;
+        }
+
+        public double RefreshAndGetHeight()
+        {
+            lock (_gate)
+            {
+                if (_currentHeight > 0)
+                {
+                    return _currentHeight;
+                }
+            }
+
+            (double readW, double readH) = TryReadDipSize(_window);
+            if (readW > 0 || readH > 0)
+            {
+                lock (_gate)
+                {
+                    if (_currentWidth <= 0 && readW > 0) _currentWidth = readW;
+                    if (_currentHeight <= 0 && readH > 0) _currentHeight = readH;
+                    return _currentHeight;
                 }
             }
 
@@ -358,7 +400,7 @@ public static class WindowBreakpoints
 
         private void OnWindowSizeChanged(object sender, WindowSizeChangedEventArgs args)
         {
-            UpdateWidth(args.Size.Width);
+            UpdateSize(args.Size.Width, args.Size.Height);
         }
 
         private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
@@ -368,20 +410,28 @@ public static class WindowBreakpoints
                 return;
             }
 
-            double next;
+            double nextW;
+            double nextH;
             try
             {
                 double scale = _window.Content?.XamlRoot?.RasterizationScale ?? 0;
-                next = scale > 0
-                    ? sender.ClientSize.Width / scale
-                    : _window.Bounds.Width;
+                if (scale > 0)
+                {
+                    nextW = sender.ClientSize.Width / scale;
+                    nextH = sender.ClientSize.Height / scale;
+                }
+                else
+                {
+                    nextW = _window.Bounds.Width;
+                    nextH = _window.Bounds.Height;
+                }
             }
             catch
             {
                 return;
             }
 
-            UpdateWidth(next);
+            UpdateSize(nextW, nextH);
         }
 
         private void OnWindowClosed(object sender, WindowEventArgs args)
@@ -406,29 +456,38 @@ public static class WindowBreakpoints
             }
         }
 
-        private void UpdateWidth(double next)
+        private void UpdateSize(double nextWidth, double nextHeight)
         {
-            if (next <= 0 || double.IsNaN(next) || double.IsInfinity(next))
+            bool validW = nextWidth > 0 && !double.IsNaN(nextWidth) && !double.IsInfinity(nextWidth);
+            bool validH = nextHeight > 0 && !double.IsNaN(nextHeight) && !double.IsInfinity(nextHeight);
+            if (!validW && !validH)
             {
                 return;
             }
 
             Action[]? listenerSnapshot = null;
             List<FrameworkElement>? elementSnapshot = null;
+            bool widthChanged = false;
+            double effectiveWidth;
             lock (_gate)
             {
-                if (Math.Abs(next - _currentWidth) <= 0.01)
+                widthChanged = validW && Math.Abs(nextWidth - _currentWidth) > 0.01;
+                bool heightChanged = validH && Math.Abs(nextHeight - _currentHeight) > 0.01;
+                if (!widthChanged && !heightChanged)
                 {
                     return;
                 }
 
-                _currentWidth = next;
+                if (widthChanged) _currentWidth = nextWidth;
+                if (heightChanged) _currentHeight = nextHeight;
+                effectiveWidth = _currentWidth;
+
                 if (_listeners.Count > 0)
                 {
                     listenerSnapshot = [.. _listeners];
                 }
 
-                if (_weakElements.Count > 0)
+                if (widthChanged && _weakElements.Count > 0)
                 {
                     int writeIndex = 0;
                     for (int i = 0; i < _weakElements.Count; i++)
@@ -457,26 +516,26 @@ public static class WindowBreakpoints
                 }
             }
 
-            if (elementSnapshot is not null)
+            if (widthChanged && elementSnapshot is not null)
             {
                 foreach (FrameworkElement element in elementSnapshot)
                 {
                     if (element.IsLoaded && TryGetBinding(element) is { } binding)
                     {
-                        binding.Apply?.Invoke(element, next);
+                        binding.Apply?.Invoke(element, effectiveWidth);
                     }
                 }
             }
         }
 
-        private static double TryReadDipWidth(Window nativeWindow)
+        private static (double Width, double Height) TryReadDipSize(Window nativeWindow)
         {
             try
             {
                 double scale = nativeWindow.Content?.XamlRoot?.RasterizationScale ?? 0;
-                if (scale > 0 && nativeWindow.AppWindow is { } appWindow && appWindow.ClientSize.Width > 0)
+                if (scale > 0 && nativeWindow.AppWindow is { } appWindow && appWindow.ClientSize.Width > 0 && appWindow.ClientSize.Height > 0)
                 {
-                    return appWindow.ClientSize.Width / scale;
+                    return (appWindow.ClientSize.Width / scale, appWindow.ClientSize.Height / scale);
                 }
             }
             catch
@@ -486,16 +545,17 @@ public static class WindowBreakpoints
             try
             {
                 double boundsWidth = nativeWindow.Bounds.Width;
-                if (boundsWidth > 0)
+                double boundsHeight = nativeWindow.Bounds.Height;
+                if (boundsWidth > 0 || boundsHeight > 0)
                 {
-                    return boundsWidth;
+                    return (boundsWidth, boundsHeight);
                 }
             }
             catch
             {
             }
 
-            return 0.0;
+            return (0.0, 0.0);
         }
     }
 }
